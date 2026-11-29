@@ -24,7 +24,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap">
-    <link rel="stylesheet" href="./aviteca.css?v=24">
+    <link rel="stylesheet" href="./aviteca.css?v=25">
 </head>
 <body class="overflow-hidden">
 
@@ -144,7 +144,10 @@
                             <input type="search" id="filter-text" placeholder="Cerca per espècie o lloc..." aria-label="Cerca per espècie o lloc">
                         </label>
                         <select id="filter-location" aria-label="Ubicació"><option value="">Totes les ubicacions</option></select>
-                        <select id="filter-destination" class="hidden" aria-label="Destinació"><option value="">Totes les destinacions</option></select>
+                        <div class="registry-scope">
+                            <select id="filter-destination" class="hidden" aria-label="Destinació"><option value="">Totes les destinacions</option></select>
+                            <select id="filter-habitat" aria-label="Hàbitat"><option value="">Tots els hàbitats</option></select>
+                        </div>
                         <button id="btn-toggle-filters" class="action icon-button" aria-expanded="false" aria-controls="advanced-filters" aria-label="Filtres avançats">
                             <i data-lucide="sliders-horizontal" aria-hidden="true"></i>
                             <span class="header-action-label">Filtres</span>
@@ -172,6 +175,10 @@
                 </div>
 
                 <div id="location-summary" class="result-count" role="status"></div>
+                <details id="habitat-species" class="registry-species panel hidden">
+                    <summary>Espècies dels resultats</summary>
+                    <ul id="habitat-species-list"></ul>
+                </details>
                 <div id="observations-list">
                     <!-- Targetes d'observació generades via JS -->
                 </div>
@@ -818,8 +825,9 @@
         const timeLabels = {M:'Matí', T:'Tarda', D:'Tot el dia'};
         const observationTime = time => Object.hasOwn(timeLabels, time) ? timeLabels[time] : time || 'Horari no indicat';
         const hasObservationPhoto = photo => typeof photo === 'string' && /^data:image\/(jpeg|png|webp|gif);base64,/i.test(photo);
-        const observationHabitatLabel = observation => outingHabitats
-            .filter(({id}) => Array.isArray(observation.habitats) && observation.habitats.includes(id))
+        const recordedHabitats = observation => outingHabitats
+            .filter(({id}) => Array.isArray(observation.habitats) && observation.habitats.includes(id));
+        const observationHabitatLabel = observation => recordedHabitats(observation)
             .map(({label}) => label).join(' · ');
 
         // ==========================================
@@ -1097,6 +1105,10 @@
         let travelGroups = new Map();
         const registryDestination = document.getElementById('filter-destination');
         const registryLocation = document.getElementById('filter-location');
+        const registryHabitat = document.getElementById('filter-habitat');
+        registryHabitat.append(...outingHabitats.map(({id,label}) => new Option(label,id)), new Option('Sense hàbitat indicat','unrecorded'));
+        const habitatSpecies = document.getElementById('habitat-species');
+        const habitatSpeciesList = document.getElementById('habitat-species-list');
         const guideDestination = document.getElementById('guide-destination');
         const guideCollections = [
             {id:'collection-ES-CT', region:'ES-CT', name:'Catalunya'},
@@ -1105,7 +1117,7 @@
         const selectedGuideCollection = () => guideCollections.find(collection => collection.id === guideDestination.value);
         const historyBatchSize = 24;
         let historyLimit = historyBatchSize;
-        const registryFilters = ['filter-text', 'filter-family', 'filter-order', 'filter-date-start', 'filter-date-end', 'filter-location', 'filter-destination'];
+        const registryFilters = ['filter-text', 'filter-family', 'filter-order', 'filter-date-start', 'filter-date-end', 'filter-location', 'filter-destination', 'filter-habitat'];
         const clearRegistryFilters = () => registryFilters.forEach(id => { document.getElementById(id).value = ''; });
         const historyPlaces = () => registryDestination.value
             ? travelGroups.get(registryDestination.value)?.places || []
@@ -1622,6 +1634,7 @@
             const fDStart = document.getElementById('filter-date-start').value;
             const fDEnd = document.getElementById('filter-date-end').value;
             const fDestination = registryDestination.value;
+            const fHabitat = registryHabitat.value;
             const destinationObservations = fDestination ? travelGroups.get(fDestination)?.observations || [] : state.observations;
             const places = historyPlaces();
             updateHistoryPlaceOptions(places);
@@ -1634,7 +1647,10 @@
                 const famMatch = !fFam || (o.family && o.family.toLowerCase().includes(fFam));
                 const ordMatch = !fOrd || (o.order && o.order.toLowerCase().includes(fOrd));
                 const dateMatch = observationInDateRange(o.date || '', fDStart, fDEnd);
-                return textMatch && famMatch && ordMatch && dateMatch;
+                if (!textMatch || !famMatch || !ordMatch || !dateMatch) return false;
+                if (!fHabitat) return true;
+                const habitats = recordedHabitats(o);
+                return fHabitat === 'unrecorded' ? habitats.length === 0 : habitats.some(({id}) => id === fHabitat);
             });
             const speciesCount = observedSpeciesKeys(filtered).size;
             const observationLabel = filtered.length === 1 ? 'observació' : 'observacions';
@@ -1642,6 +1658,22 @@
             const more = filtered.length > historyLimit;
             const count = more ? `${historyLimit} de ${filtered.length}` : filtered.length;
             document.getElementById('location-summary').textContent = `${count} ${observationLabel} · ${speciesCount} ${speciesLabel}`;
+            habitatSpecies.classList.toggle('hidden', !fHabitat || !speciesCount);
+            if (fHabitat && speciesCount) {
+                const names = new Map();
+                for (const observation of filtered) {
+                    const key = speciesKey(observation);
+                    if (key && !names.has(key)) names.set(key, birdsBySpeciesKey.get(key)?.commonName || observation.species || observation.scientificName);
+                }
+                habitatSpeciesList.replaceChildren(...[...names.values()].sort((a,b) => a.localeCompare(b, 'ca')).map(name => {
+                    const item = document.createElement('li');
+                    item.textContent = name;
+                    return item;
+                }));
+            } else {
+                habitatSpecies.open = false;
+                habitatSpeciesList.replaceChildren();
+            }
             document.getElementById('btn-more-observations').classList.toggle('hidden', !more);
             
             filtered.sort(compareObservationDates);
