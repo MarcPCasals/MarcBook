@@ -62,3 +62,9 @@ Obre la miniapp des de la pantalla d’inici, entra amb el compte autoritzat i t
 El flux [Resum diari de Les meves tasques](.github/workflows/resum-tasques.yml) està programat a les 9 del matí en el fus `Europe/Andorra`. L’iPhone rep un avís Web Push i consulta les quantitats pendents a Firestore amb la sessió del dispositiu. Si no pot consultar-les, l’avís convida a obrir la llista. El secret d’Actions `MARCBOOK_DAILY_PUSH` permet enviar l’avís a l’iPhone inscrit. Els títols de les tasques es queden a Firestore.
 
 L’execució manual del flux comprova la connexió i prepara el registre privat per al primer dispositiu. GitHub pot endarrerir l’hora d’execució i desactiva les programacions dels repositoris públics després de 60 dies sense activitat. Per reprendre-la, obre el flux a **Actions** i prem **Enable workflow**. [Programacions de GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+
+## Llista de la compra
+
+La targeta de l’espai personal i el manifest del mòbil obren [Llista de la compra](https://marcpcasals.github.io/MarcBook/Personal/compra/). Comparteix la sessió de Google amb Les meves tasques al mateix navegador. Firestore desa els productes a `marcbookShopping/{uid}/lists/menjar` i `marcbookShopping/{uid}/lists/llar`. Cada compte de Google verificat pot llegir i modificar exclusivament les seves llistes. Al navegador només es recorda la pestanya triada per cada compte.
+
+Quan s’autoritzi la publicació, aplica les regles conjuntes de `Personal/tasques/firestore.rules` al projecte `checklist-7cdaf` i publica els canvis locals de MarcBook a GitHub Pages. Comprova l’enllaç directe i l’accés amb Google al Mac i al mòbil. A l’iPhone, obre l’enllaç a Safari i tria **Compartir → Afegir a la pantalla d’inici**.

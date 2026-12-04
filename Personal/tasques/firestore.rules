@@ -24,6 +24,17 @@ service cloud.firestore {
         && (request.resource.data.endpoint == '' ||
           (verifiedOwner() && request.resource.data.endpoint.matches('https://([a-z0-9-]+[.])*push[.]apple[.]com/[^?#]+')));
     }
+    match /marcbookShopping/{uid}/lists/{section} {
+      function shoppingOwner() {
+        return request.auth != null && request.auth.uid == uid
+          && request.auth.token.firebase.sign_in_provider == 'google.com'
+          && request.auth.token.email_verified == true;
+      }
+      allow get: if shoppingOwner() && section in ['menjar', 'llar'];
+      allow create, update: if shoppingOwner() && section in ['menjar', 'llar']
+        && request.resource.data.keys().hasOnly(['products'])
+        && request.resource.data.products is map;
+    }
     match /marcbookTasks/{uid} {
       function owner() {
         return verifiedOwner() && request.auth.uid == uid;
