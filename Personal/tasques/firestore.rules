@@ -1,0 +1,33 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /marcbookTasks/{uid} {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid
+          && request.auth.token.firebase.sign_in_provider == 'google.com'
+          && request.auth.token.email_verified == true
+          && request.auth.token.email == get(/databases/$(database)/documents/marcbookConfig/owner).data.email;
+      }
+      match /tasks/{taskId} {
+        allow read, delete: if owner();
+        allow create, update: if owner()
+          && request.resource.data.keys().hasOnly(['menu', 'category', 'title', 'done', 'due', 'createdAt', 'position'])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 500
+          && request.resource.data.done is bool
+          && request.resource.data.due is string
+          && (request.resource.data.due == '' || request.resource.data.due.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'))
+          && request.resource.data.createdAt is timestamp
+          && (request.resource.data.menu == 'personal'
+            && request.resource.data.category in ['Mudança', 'Compra de neteja', 'Rebost', 'Casa i gestions', 'Plans i encàrrecs', 'Per classificar']
+            || request.resource.data.menu == 'feina'
+            && request.resource.data.category in ['Aquesta setmana', 'CFN', 'Projecte Integrador', 'Tutoria', 'Eines docents i TICE', 'Per classificar']);
+      }
+      match /imports/{key} {
+        allow read: if owner();
+        allow create: if owner() && request.resource.data.keys().hasOnly(['importedAt'])
+          && request.resource.data.importedAt == request.time;
+      }
+    }
+  }
+}
