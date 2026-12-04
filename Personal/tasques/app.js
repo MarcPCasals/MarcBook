@@ -19,6 +19,35 @@ function feedback(text, error = false) {
   $('#feedback').textContent = text;
   $('#feedback').classList.toggle('error', error);
 }
+const badgeSupported = (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches)
+  && typeof navigator.setAppBadge === 'function' && typeof window.Notification?.requestPermission === 'function';
+const badgeButton = $('#enable-badge');
+async function refreshBadge() {
+  if (!badgeSupported) return;
+  const allowed = Notification.permission === 'granted';
+  badgeButton.hidden = !ready || allowed;
+  if (!allowed || (uid && !ready)) return;
+  const pending = tasks.filter(task => !task.done).length;
+  try {
+    await navigator.setAppBadge(pending); // Zero clears the Home Screen badge.
+  } catch {
+    if (ready) feedback('No s’ha pogut actualitzar el globus de la icona.', true);
+  }
+}
+badgeButton.onclick = async () => {
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission === 'granted') await refreshBadge();
+    else feedback(permission === 'denied'
+      ? 'Pots activar els globus als ajustos de notificacions de Les meves tasques.'
+      : 'Torna a tocar el botó quan vulguis activar el globus.');
+  } catch {
+    feedback('No s’ha pogut demanar permís per mostrar el globus.', true);
+  }
+};
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') refreshBadge();
+});
 function syncControls() {
   for (const b of all('[data-menu]')) b.setAttribute('aria-pressed', String(b.dataset.menu === menu));
   for (const b of all('[data-done]')) b.setAttribute('aria-pressed', String(b.dataset.done === String(done)));
@@ -207,6 +236,7 @@ observeAccount(user => {
   $('#access').hidden = Boolean(user);
   $('#account').textContent = user?.email || '';
   feedback(user ? 'Carregant les tasques…' : '');
+  refreshBadge();
   render();
   if (!user) return;
   unsubscribe = watchTasks(uid, (rows, metadata) => {
@@ -216,10 +246,11 @@ observeAccount(user => {
       return;
     }
     if (!ready) feedback('');
-    ready = true; tasks = rows; render();
+    ready = true; tasks = rows; render(); refreshBadge();
   }, error => {
     if (uid !== current) return;
-    ready = false; tasks = [];
+    ready = false; tasks = []; badgeButton.hidden = true;
+    if (badgeSupported) navigator.setAppBadge(0).catch(() => {});
     for (const d of all('dialog[open]')) d.close();
     render(); feedback('No s’han pogut carregar les tasques. ' + message(error), true);
   });
