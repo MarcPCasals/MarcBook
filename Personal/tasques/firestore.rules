@@ -1,12 +1,32 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function verifiedOwner() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == get(/databases/$(database)/documents/marcbookConfig/owner).data.email;
+    }
+    // The sender has a random 256-bit capability for this single delivery address.
+    // Only the owner can discover the address or subscribe an iPhone.
+    match /marcbookDailyPush/{channel} {
+      function senderChannel() {
+        return channel.size() == 64
+          && hashing.sha256(channel).toHexString().lower() == '8f0db855fed3c326149ed5e3ed87c103cfdd9aad501f10ba0d5e48170ec3962e';
+      }
+      allow list: if verifiedOwner();
+      allow get: if senderChannel();
+      allow create: if senderChannel() && request.resource.data.keys().hasOnly(['endpoint'])
+        && request.resource.data.endpoint == '';
+      allow update: if senderChannel()
+        && request.resource.data.keys().hasOnly(['endpoint'])
+        && request.resource.data.endpoint is string && request.resource.data.endpoint.size() <= 2048
+        && (request.resource.data.endpoint == '' ||
+          (verifiedOwner() && request.resource.data.endpoint.matches('https://([a-z0-9-]+[.])*push[.]apple[.]com/[^?#]+')));
+    }
     match /marcbookTasks/{uid} {
       function owner() {
-        return request.auth != null && request.auth.uid == uid
-          && request.auth.token.firebase.sign_in_provider == 'google.com'
-          && request.auth.token.email_verified == true
-          && request.auth.token.email == get(/databases/$(database)/documents/marcbookConfig/owner).data.email;
+        return verifiedOwner() && request.auth.uid == uid;
       }
       match /tasks/{taskId} {
         allow read, delete: if owner();

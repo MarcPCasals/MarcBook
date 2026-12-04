@@ -1,3 +1,4 @@
+import { initDailyPush } from './daily-push.js';
 import { menus, fallback, parseList } from './model.js';
 import { observeAccount, login, logout, watchTasks, addTask, editTask, removeTask, importTasks } from './firebase.js';
 
@@ -19,6 +20,8 @@ function feedback(text, error = false) {
   $('#feedback').textContent = text;
   $('#feedback').classList.toggle('error', error);
 }
+const dailyPush = initDailyPush($('#daily-push'), feedback);
+$('#reload').onclick = () => { if (!busy) window.location.reload(); };
 const badgeSupported = (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches)
   && typeof navigator.setAppBadge === 'function' && typeof window.Notification?.requestPermission === 'function';
 const badgeButton = $('#enable-badge');
@@ -49,6 +52,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') refreshBadge();
 });
 function syncControls() {
+  $('#reload').disabled = busy;
   for (const b of all('[data-menu]')) b.setAttribute('aria-pressed', String(b.dataset.menu === menu));
   for (const b of all('[data-done]')) b.setAttribute('aria-pressed', String(b.dataset.done === String(done)));
   for (const b of all('#add,#import-open,.check input,.edit')) b.disabled = !ready || busy;
@@ -223,10 +227,12 @@ $('#login').onclick = async () => {
   finally { $('#login').disabled = false; }
 };
 $('#logout').onclick = async () => {
-  try { await logout(); } catch { feedback('No s’ha pogut tancar la sessió. Torna-ho a provar.', true); }
+  try { await dailyPush.beforeLogout(); await logout(); }
+  catch { feedback('No s’ha pogut tancar la sessió. Torna-ho a provar.', true); }
 };
 observeAccount(user => {
   unsubscribe?.();
+  dailyPush.reset();
   const current = uid = user?.uid;
   actionId++; busy = false; ready = false; done = false; tasks = []; original = null; editing = null;
   for (const d of all('dialog')) { d.close(); d.querySelector('form').reset(); }
@@ -245,11 +251,11 @@ observeAccount(user => {
       feedback('Esperant la connexió amb el servidor…');
       return;
     }
-    if (!ready) feedback('');
+    if (!ready) { feedback(''); dailyPush.prepare(uid); }
     ready = true; tasks = rows; render(); refreshBadge();
   }, error => {
     if (uid !== current) return;
-    ready = false; tasks = []; badgeButton.hidden = true;
+    ready = false; tasks = []; badgeButton.hidden = true; dailyPush.reset();
     if (badgeSupported) navigator.setAppBadge(0).catch(() => {});
     for (const d of all('dialog[open]')) d.close();
     render(); feedback('No s’han pogut carregar les tasques. ' + message(error), true);

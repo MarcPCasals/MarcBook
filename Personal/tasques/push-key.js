@@ -1,0 +1,1 @@
+export const pushPublicKey = 'BFta_pW-1BVQmsEuxzJqVezZLbEjm_DdNvEJ5G_wbcLUOjYqukOthHMRh6XOaX9tGXM02dbjPDUDLNgVqeIsbi4';

@@ -1,17 +1,10 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js';
-import { getFirestore, collection, doc, onSnapshot, setDoc, updateDoc, deleteDoc, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
+import { getFirestore, getDocsFromServer, collection, doc, onSnapshot, setDoc, updateDoc, deleteDoc, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
 import { keyFor } from './model.js';
 
-const app = initializeApp({
-  apiKey: 'AIzaSyCF0OL6GJ9i0lUzSM9rB4HrBr-FSvQhgDs',
-  authDomain: 'checklist-7cdaf.firebaseapp.com',
-  projectId: 'checklist-7cdaf',
-  storageBucket: 'checklist-7cdaf.firebasestorage.app',
-  messagingSenderId: '395954476073',
-  appId: '1:395954476073:web:2c71bdeb2acd6540df7838',
-  measurementId: 'G-CTMK7PSYF7',
-}, 'marcbook-tasques');
+import { config, appName } from './firebase-config.js';
+const app = initializeApp(config, appName);
 const auth = getAuth(app);
 const db = getFirestore(app);
 export const observeAccount = listener => onAuthStateChanged(auth, listener);
@@ -64,4 +57,20 @@ export async function importTasks(uid, items, currentTasks) {
     });
     return added;
   });
+}
+
+// Only the authenticated owner can discover this private delivery document.
+export async function dailyDelivery(uid) {
+  if (!uid || auth.currentUser?.uid !== uid) throw new Error('El compte ha canviat.');
+  const result = await getDocsFromServer(collection(db, 'marcbookDailyPush'));
+  if (result.size !== 1) throw new Error('El servei d’avisos encara no està preparat.');
+  const record = result.docs[0];
+  return {
+    endpoint:record.data().endpoint,
+    enable:endpoint => updateDoc(record.ref, {endpoint}),
+    disable:endpoint => runTransaction(db, async tx => {
+      const saved = await tx.get(record.ref);
+      if (saved.data()?.endpoint === endpoint) tx.update(record.ref, {endpoint:''});
+    }),
+  };
 }

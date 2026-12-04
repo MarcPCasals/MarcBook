@@ -54,3 +54,11 @@ La miniapp `Personal/tasques/` té un projecte Firebase propi, `checklist-7cdaf`
 ### Importar la checklist privada
 
 Obre **Vida personal → Importa una llista**, selecciona el fitxer Markdown privat i prem **Importa**. Les capçaleres reconegudes trien la categoria, i les caselles marcades es conserven a **Fetes**. La importació desa un registre privat per element per evitar duplicats i impedir que una segona importació recuperi una tasca ja eliminada.
+
+### Resum diari a l’iPhone
+
+Obre la miniapp des de la pantalla d’inici, entra amb el compte autoritzat i toca **Activa el resum de les 9**. Permet les notificacions quan t’ho demani iOS. El botó permet desactivar l’avís més endavant. Cada activació en un altre iPhone trasllada l’enviament a aquell dispositiu.
+
+El flux [Resum diari de Les meves tasques](.github/workflows/resum-tasques.yml) està programat a les 9 del matí en el fus `Europe/Andorra`. L’iPhone rep un avís Web Push i consulta les quantitats pendents a Firestore amb la sessió del dispositiu. Si no pot consultar-les, l’avís convida a obrir la llista. El secret d’Actions `MARCBOOK_DAILY_PUSH` permet enviar l’avís a l’iPhone inscrit. Els títols de les tasques es queden a Firestore.
+
+L’execució manual del flux comprova la connexió i prepara el registre privat per al primer dispositiu. GitHub pot endarrerir l’hora d’execució i desactiva les programacions dels repositoris públics després de 60 dies sense activitat. Per reprendre-la, obre el flux a **Actions** i prem **Enable workflow**. [Programacions de GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
