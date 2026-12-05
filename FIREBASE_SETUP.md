@@ -51,10 +51,6 @@ La miniapp `Personal/tasques/` té un projecte Firebase propi, `checklist-7cdaf`
 4. Publica a la branca `main` la carpeta `Personal/tasques/`, el catàleg arrel `marcbook-catalog.json`, l’actualització de `renovacio/tests/catalog.test.mjs` i aquesta guia. Pages serveix l’arrel i el portal llegeix el catàleg en obrir-se.
 5. Obre [Les meves tasques](https://marcpcasals.github.io/MarcBook/Personal/tasques/) al Mac i al mòbil amb el mateix compte. Comprova la sincronització amb una tasca de prova abans de carregar dades personals. Per desar l’accés, afegeix l’adreça als favorits del Mac o a la pantalla d’inici des del menú del navegador al mòbil.
 
-### Importar la checklist privada
-
-Obre **Vida personal → Importa una llista**, selecciona el fitxer Markdown privat i prem **Importa**. Les capçaleres reconegudes trien la categoria, i les caselles marcades es conserven a **Fetes**. La importació desa un registre privat per element per evitar duplicats i impedir que una segona importació recuperi una tasca ja eliminada.
-
 ### Resum diari a l’iPhone
 
 Obre la miniapp des de la pantalla d’inici, entra amb el compte autoritzat i toca **Activa el resum de les 9**. Permet les notificacions quan t’ho demani iOS. El botó permet desactivar l’avís més endavant. Cada activació en un altre iPhone trasllada l’enviament a aquell dispositiu.
