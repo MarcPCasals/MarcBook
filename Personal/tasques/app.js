@@ -1,5 +1,5 @@
 import { initDailyPush } from './daily-push.js';
-import { initAgenda } from './agenda.js';
+import { initAgenda } from './agenda.js?v=2';
 import { menus, fallback } from './model.js';
 import { observeAccount, login, logout, watchTasks, addTask, editTask, removeTask } from './firebase.js';
 
