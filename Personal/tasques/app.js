@@ -1,4 +1,5 @@
 import { initDailyPush } from './daily-push.js';
+import { initAgenda } from './agenda.js';
 import { menus, fallback } from './model.js';
 import { observeAccount, login, logout, watchTasks, addTask, editTask, removeTask } from './firebase.js';
 
@@ -19,6 +20,7 @@ function feedback(text, error = false) {
   $('#feedback').textContent = text;
   $('#feedback').classList.toggle('error', error);
 }
+const agenda = initAgenda(render);
 const dailyPush = initDailyPush($('#daily-push'), feedback);
 const badgeSupported = (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches)
   && typeof navigator.setAppBadge === 'function' && typeof window.Notification?.requestPermission === 'function';
@@ -47,7 +49,7 @@ badgeButton.onclick = async () => {
   }
 };
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') refreshBadge();
+  if (document.visibilityState === 'visible') { agenda.refresh(); refreshBadge(); }
 });
 function syncControls() {
   $('#reload').disabled = busy;
@@ -60,7 +62,9 @@ function render() {
   const list = $('#list');
   list.replaceChildren();
   if (!uid || !ready) { syncControls(); return; }
-  const visible = tasks.filter(t => t.menu === menu && t.done === done);
+  const inMenu = tasks.filter(t => t.menu === menu && t.done === done);
+  agenda.markDates(inMenu);
+  const visible = agenda.selected ? inMenu.filter(t => t.due === agenda.selected) : inMenu;
   for (const cat of menus[menu]) {
     const group = visible.filter(t => t.category === cat);
     if (!group.length) continue;
@@ -96,7 +100,7 @@ function render() {
   if (!visible.length) {
     const box = element('div', undefined, 'empty');
     box.append(element('h2', done ? 'Cap tasca feta' : 'Cap tasca pendent'),
-      element('p', done ? 'Les tasques que marquis apareixeran aquí.' : 'Afegeix una tasca amb el botó +.'));
+      element('p', agenda.selected ? 'Per veure les tasques de qualsevol data, toca Tots els dies.' : done ? 'Les tasques que marquis apareixeran aquí.' : 'Afegeix una tasca amb el botó +.'));
     list.append(box);
   }
   syncControls();
@@ -114,7 +118,7 @@ function openEditor(task) {
   original = task;
   $('#editor-title').textContent = editing ? 'Edita la tasca' : 'Nova tasca';
   $('#title').value = task?.title || '';
-  $('#due').value = task?.due || '';
+  $('#due').value = task?.due ?? agenda.selected;
   $('#category').replaceChildren(...menus[menu].map(name => new Option(name, name)));
   $('#category').value = task?.category || fallback;
   $('#remove').hidden = !editing;
@@ -196,6 +200,7 @@ $('#logout').onclick = async () => {
 observeAccount(user => {
   unsubscribe?.();
   dailyPush.reset();
+  agenda.reset();
   const current = uid = user?.uid;
   actionId++; busy = false; ready = false; done = false; tasks = []; original = null; editing = null;
   for (const d of all('dialog')) { d.close(); d.querySelector('form').reset(); }
@@ -218,7 +223,7 @@ observeAccount(user => {
     ready = true; tasks = rows; render(); refreshBadge();
   }, error => {
     if (uid !== current) return;
-    ready = false; tasks = []; badgeButton.hidden = true; dailyPush.reset();
+    ready = false; tasks = []; agenda.reset(); badgeButton.hidden = true; dailyPush.reset();
     if (badgeSupported) navigator.setAppBadge(0).catch(() => {});
     for (const d of all('dialog[open]')) d.close();
     render(); feedback('No s’han pogut carregar les tasques. ' + message(error), true);
