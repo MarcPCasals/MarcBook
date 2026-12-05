@@ -1,12 +1,15 @@
 import { observeAccount, login, logout } from './firebase.js';
 import { categories, entriesFor, suggestions, key } from './catalog.js';
-import { change, watch, watchMemory, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError } from './shopping.js?v=2';
+import { calendarDay, dueProducts } from './recommendations.js';
+import { change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError } from './shopping.js?v=3';
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
 const tabs = Object.keys(categories);
 const labels = {menjar:'Menjar', llar:'Neteja i llar'};
 let memory = {}, manualCategory = false, manualQuantity = false;
+let patterns = {}, recommendationErrors = new Set();
+let today = calendarDay(Date.now());
 let tab = 'menjar';
 let uid, session = 0, busy = false, editing, lists = {}, subscriptions = [], deletions = [];
 let account, ownerId, stopSharing, invitations = [], guestEmail, sharingBusy = false;
@@ -53,6 +56,61 @@ function row([id, product]) {
   return container;
 }
 
+function renderRecommendations() {
+  const container = $('#recommended-products');
+  const message = text => container.replaceChildren(element('p', text));
+  if (!uid || !lists[tab]) { container.replaceChildren(); return; }
+  if (recommendationErrors.has(tab)) { message('No s’han pogut carregar les propostes. Recarrega la llista.'); return; }
+  if (!patterns[tab] || !memory[tab] || !tabs.every(t => lists[t])) {
+    message('Carregant les propostes…');
+    return;
+  }
+  const pendingNames = new Set(Object.values(lists).flatMap(list =>
+    Object.values(list).filter(pending).map(p => key(p.name))));
+  const entries = catalog();
+  const due = dueProducts(patterns[tab], pendingNames, entries, today);
+  if (!due.length) {
+    message(patterns[tab].length ? 'Avui no hi ha cap proposta.' :
+      'Quan apunteu un producte en tres dies diferents, us el proposarem quan acostumi a tocar.');
+    return;
+  }
+  container.replaceChildren(...due.map(proposal => {
+    const {name, interval} = proposal;
+    const fields = entries.get(key(name)) ?? {name, category:'Altres', quantity:''};
+    const row = element('div', undefined, 'recommendation');
+    const text = element('div', undefined, 'task-text');
+    const rhythm = interval === 1 ? 'Cada dia' : 'Cada ' + interval + ' dies, aproximadament';
+    text.append(element('strong', fields.name), element('span', [rhythm, fields.quantity].filter(Boolean).join(' · '), 'quantity'));
+    const actions = element('div', undefined, 'actions');
+    const add = element('button', '+ Afegeix', 'primary');
+    add.setAttribute('aria-label', 'Afegeix ' + fields.name + ' a pendents');
+    add.onclick = () => {
+      const entry = {id:crypto.randomUUID(), name:fields.name};
+      write(tab, products => {
+        const purchased = Object.entries(products).find(([,p]) => p.bought && key(p.name) === key(entry.name));
+        if (purchased) setBought(products, purchased[0], false, false);
+        else addLines(products, [entry]);
+      }, () => feedback('«' + fields.name + '» afegit a pendents.'),
+      {proposal, autoCategory:true, autoQuantity:true});
+    };
+    const later = element('button', 'Ajorna 7 dies');
+    later.setAttribute('aria-label', 'Ajorna ' + fields.name + ' 7 dies');
+    later.onclick = () => perform(tab, () => postpone(uid, ownerId, tab, proposal, fields),
+      () => feedback('«' + fields.name + '» ajornat una setmana.'));
+    add.disabled = later.disabled = busy;
+    actions.append(add, later);
+    row.append(text, actions);
+    return row;
+  }));
+}
+
+function refreshDate() {
+  const currentDay = calendarDay(Date.now());
+  if (currentDay !== today) { today = currentDay; renderRecommendations(); }
+}
+document.addEventListener('visibilitychange', refreshDate);
+window.setInterval(refreshDate, 60000);
+
 function controls() {
   for (const node of all('nav button,#content button,#content input,#undo,dialog button,dialog input,dialog textarea,dialog select')) {
     node.disabled = busy;
@@ -86,10 +144,15 @@ function render() {
   const last = deletions.at(-1);
   $('#undo-bar').hidden = !last;
   $('#deleted').textContent = last ? 'Has eliminat «' + last.product.name + '».' : '';
+  renderRecommendations();
   controls();
 }
 
-async function write(section, modify, success, options) {
+function write(section, modify, success, options) {
+  return perform(section, allow => change(uid, ownerId, section, products => modify(products, allow), options), success);
+}
+
+async function perform(section, operation, success) {
   if (busy || !uid || !lists[section]) return;
   const version = session;
   const report = (text, error = false) => { feedback(text, error); formStatus(text); };
@@ -103,14 +166,14 @@ async function write(section, modify, success, options) {
     if (!navigator.onLine) throw new Error('offline');
     let result;
     try {
-      result = await change(uid, ownerId, section, products => modify(products, false), options);
+      result = await operation(false);
     } catch (error) {
       if (session !== version || !(error instanceof Duplicate)) throw error;
       if (!window.confirm(error.message + ' Vols afegir-lo igualment?')) {
         report('S’ha conservat la llista.');
         return;
       }
-      result = await change(uid, ownerId, section, products => modify(products, true), options);
+      result = await operation(true);
     }
     if (session !== version) return;
     feedback('Canvi desat.');
@@ -284,6 +347,8 @@ function openList(id) {
   ownerId = id;
   lists = {};
   memory = {};
+  patterns = {};
+  recommendationErrors.clear();
   hideSuggestions();
   deletions = [];
   busy = false;
@@ -295,13 +360,27 @@ function openList(id) {
   render();
   if (!id) return;
   for (const section of tabs) {
+    subscriptions.push(watchPatterns(uid, id, section, loaded => {
+      if (session !== version) return;
+      patterns[section] = loaded;
+      if (tab === section) renderRecommendations();
+    }, () => {
+      if (session !== version) return;
+      recommendationErrors.add(section);
+      renderRecommendations();
+    }));
     subscriptions.push(watchMemory(uid, id, section, entries => {
       if (session !== version) return;
       memory[section] = entries;
-      if (tab === section && !busy) refreshSuggestions();
+      if (tab === section) {
+        renderRecommendations();
+        if (!busy) refreshSuggestions();
+      }
     }, () => {
       if (session !== version) return;
       delete memory[section];
+      recommendationErrors.add(section);
+      renderRecommendations();
       hideSuggestions();
       feedback('No s’ha pogut carregar la memòria dels productes. Recarrega la llista.', true);
     }));

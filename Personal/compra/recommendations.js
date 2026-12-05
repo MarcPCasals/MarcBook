@@ -1,0 +1,48 @@
+import { key } from './catalog.js';
+
+const dayMs = 86400000;
+const dateFormat = new Intl.DateTimeFormat('sv-SE', {
+  timeZone:'Europe/Andorra', year:'numeric', month:'2-digit', day:'2-digit',
+});
+
+export function calendarDay(ms) {
+  return Date.parse(dateFormat.format(ms) + 'T00:00:00Z') / dayMs;
+}
+
+export function purchasePatterns(events) {
+  const byName = new Map();
+  for (const {at, items} of events) {
+    if (!Number.isFinite(at) || !Array.isArray(items)) continue;
+    const day = calendarDay(at);
+    for (const item of items) {
+      if (typeof item?.name !== 'string' || !item.name.trim()) continue;
+      const id = key(item.name);
+      const record = byName.get(id) ?? {days:new Set(), name:item.name, lastAt:at};
+      record.days.add(day);
+      if (at > record.lastAt) { record.name = item.name; record.lastAt = at; }
+      byName.set(id, record);
+    }
+  }
+  const patterns = [];
+  for (const {name, days, lastAt} of byName.values()) {
+    if (days.size < 3) continue;
+    const recent = [...days].sort((a,b) => a-b).slice(-6);
+    const gaps = recent.slice(1).map((day,i) => day - recent[i]).sort((a,b) => a-b);
+    const middle = Math.floor(gaps.length / 2);
+    const interval = Math.round((gaps[middle] + gaps[Math.floor((gaps.length-1)/2)]) / 2);
+    patterns.push({name, interval, lastAt, dueDay:recent.at(-1) + interval});
+  }
+  return patterns;
+}
+
+export function isPostponed(snoozedAt, lastAt, today) {
+  return Number.isFinite(snoozedAt) && snoozedAt >= lastAt && today < calendarDay(snoozedAt) + 7;
+}
+
+export function dueProducts(patterns, pendingNames, catalog, today) {
+  return patterns.filter(({name, lastAt, dueDay}) => {
+    const id = key(name);
+    const snoozedAt = catalog.get(id)?.snoozedAt?.toMillis();
+    return dueDay <= today && !pendingNames.has(id) && !isPostponed(snoozedAt, lastAt, today);
+  }).sort((a,b) => a.dueDay - b.dueDay || a.name.localeCompare(b.name,'ca'));
+}

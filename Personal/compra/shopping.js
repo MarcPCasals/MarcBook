@@ -1,6 +1,7 @@
 import { collection, doc, query, where, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
 import { auth, db } from './firebase.js';
 
+import { calendarDay, isPostponed, purchasePatterns } from './recommendations.js';
 import { initialCatalog, key } from './catalog.js';
 
 export class ProductError extends Error {}
@@ -49,11 +50,45 @@ export function watchMemory(uid, ownerId, tab, next, error) {
   }, error);
 }
 
+export function watchPatterns(uid, ownerId, tab, next, error) {
+  return onSnapshot(collection(list(uid, ownerId, tab), 'additions'), {includeMetadataChanges:true}, snapshot => {
+    if (!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) {
+      next(purchasePatterns(snapshot.docs.map(d => {
+        const {at, items} = d.data();
+        return {at:at?.toMillis(), items};
+      })));
+    }
+  }, error);
+}
+
 async function catalogRef(listRef, name) {
   const bytes = new TextEncoder().encode(key(name));
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   const id = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
   return doc(listRef, 'catalog', 'p-' + id);
+}
+
+async function checkRecommendation(tx, uid, ownerId, tab, products, proposal) {
+  const otherTab = tab === 'menjar' ? 'llar' : 'menjar';
+  const entryRef = await catalogRef(list(uid, ownerId, tab), proposal.name);
+  const [other, entry] = await Promise.all([tx.get(list(uid, ownerId, otherTab)), tx.get(entryRef)]);
+  const wanted = key(proposal.name);
+  if ([...Object.values(products), ...Object.values(other.data()?.products ?? {})]
+    .some(p => !p.bought && key(p.name) === wanted)) throw new ProductError('Aquest producte ja està pendent.');
+  if (isPostponed(entry.data()?.snoozedAt?.toMillis(), proposal.lastAt, calendarDay(Date.now()))) {
+    throw new ProductError('Aquesta proposta ja està ajornada.');
+  }
+  return entry;
+}
+
+export function postpone(uid, ownerId, tab, proposal, fields) {
+  const ref = list(uid, ownerId, tab);
+  return runTransaction(db, async tx => {
+    const listDoc = await tx.get(ref);
+    const saved = await checkRecommendation(tx, uid, ownerId, tab, listDoc.data()?.products ?? {}, proposal);
+    const defaults = saved.exists() ? {} : {name:proposal.name, quantity:fields.quantity, category:fields.category};
+    tx.set(saved.ref, {...defaults, snoozedAt:serverTimestamp()}, {merge:true});
+  });
 }
 
 function sameFields(a, b) {
@@ -68,6 +103,7 @@ export function change(uid, ownerId, tab, modify, options = {}) {
   return runTransaction(db, async tx => {
     const snapshot = await tx.get(ref);
     const before = snapshot.data()?.products ?? {};
+    if (options.proposal) await checkRecommendation(tx, uid, ownerId, tab, before, options.proposal);
     const products = {...before};
     const result = modify(products);
     const oldByName = new Map(Object.values(before).map(p => [key(p.name), p]));
@@ -80,7 +116,7 @@ export function change(uid, ownerId, tab, modify, options = {}) {
       const nameKey = key((item ?? old).name);
       // Reactivation is a dated need, except for a freshly corrected check.
       const checkedAt = old?.boughtAt?.toMillis();
-      const correction = checkedAt != null && Date.now() - checkedAt < 60000;
+      const correction = !options.proposal && checkedAt != null && Date.now() - checkedAt < 60000;
       if (item && !item.bought && !options.undo && (!old || (old.bought && !correction))
           && !pendingNames.has(nameKey)) {
         additions.push({name:item.name, productId:id, source:old ? 'reobert' : 'alta'});
@@ -93,7 +129,7 @@ export function change(uid, ownerId, tab, modify, options = {}) {
     updates.forEach(({item, old, nameKey, ref:entryRef}, index) => {
       const known = saved[index].data();
       const defaults = known ?? oldByName.get(nameKey) ?? initialCatalog[tab].get(nameKey);
-      if (item && !old && !options.undo && defaults) {
+      if (item && (!old || options.proposal) && !options.undo && defaults) {
         if (options.autoCategory) item.category = defaults.category;
         if (options.autoQuantity) item.quantity = defaults.quantity;
       }
@@ -105,7 +141,7 @@ export function change(uid, ownerId, tab, modify, options = {}) {
       if (fieldsChanged && (options.rememberQuantity === false || (old && old.quantity === item.quantity && key(old.name) === nameKey))) {
         entry.quantity = defaults?.quantity ?? '';
       }
-      if (!sameFields(known, entry)) tx.set(entryRef, entry);
+      if (!sameFields(known, entry)) tx.set(entryRef, entry, {merge:true});
     });
     tx.set(ref, {products});
     if (additions.length) tx.set(eventRef, {at:serverTimestamp(), items:additions});
