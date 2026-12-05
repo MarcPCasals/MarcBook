@@ -1,10 +1,12 @@
 import { observeAccount, login, logout } from './firebase.js';
-import { categories, change, watch, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError } from './shopping.js';
+import { categories, entriesFor, suggestions, key } from './catalog.js';
+import { change, watch, watchMemory, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError } from './shopping.js?v=2';
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
 const tabs = Object.keys(categories);
 const labels = {menjar:'Menjar', llar:'Neteja i llar'};
+let memory = {}, manualCategory = false, manualQuantity = false;
 let tab = 'menjar';
 let uid, session = 0, busy = false, editing, lists = {}, subscriptions = [], deletions = [];
 let account, ownerId, stopSharing, invitations = [], guestEmail, sharingBusy = false;
@@ -87,7 +89,7 @@ function render() {
   controls();
 }
 
-async function write(section, modify, success) {
+async function write(section, modify, success, options) {
   if (busy || !uid || !lists[section]) return;
   const version = session;
   const report = (text, error = false) => { feedback(text, error); formStatus(text); };
@@ -101,14 +103,14 @@ async function write(section, modify, success) {
     if (!navigator.onLine) throw new Error('offline');
     let result;
     try {
-      result = await change(uid, ownerId, section, products => modify(products, false));
+      result = await change(uid, ownerId, section, products => modify(products, false), options);
     } catch (error) {
       if (session !== version || !(error instanceof Duplicate)) throw error;
       if (!window.confirm(error.message + ' Vols afegir-lo igualment?')) {
         report('S’ha conservat la llista.');
         return;
       }
-      result = await change(uid, ownerId, section, products => modify(products, true));
+      result = await change(uid, ownerId, section, products => modify(products, true), options);
     }
     if (session !== version) return;
     feedback('Canvi desat.');
@@ -135,8 +137,53 @@ for (const button of all('[data-tab]')) button.onclick = () => {
   render();
 };
 
+function catalog() {
+  return entriesFor(tab, lists[tab], memory[tab]);
+}
+
+function hideSuggestions() {
+  $('#suggestions').hidden = true;
+  $('#suggestions').replaceChildren();
+}
+
+function refreshSuggestions() {
+  if (editing || !$('#editor').open) return;
+  const entries = catalog();
+  const name = $('#name').value;
+  const exact = entries.get(key(name));
+  if (!manualCategory) $('#category').value = exact?.category ?? 'Altres';
+  if (!manualQuantity) $('#quantity').value = exact?.quantity ?? '';
+  const matches = suggestions(entries, name);
+  const rows = matches.map(product => {
+    const row = element('div', undefined, 'suggestion');
+    const select = element('button', product.name, 'pick');
+    const add = element('button', '+', 'quick-add');
+    select.type = add.type = 'button';
+    add.setAttribute('aria-label', 'Afegeix ' + product.name);
+    select.append(element('small', [product.category, product.quantity].filter(Boolean).join(' · ')));
+    const choose = () => {
+      $('#name').value = product.name;
+      if (!manualQuantity) $('#quantity').value = product.quantity;
+      if (!manualCategory) $('#category').value = product.category;
+      hideSuggestions();
+    };
+    select.onclick = () => { choose(); $('#quantity').focus(); };
+    add.onclick = () => { choose(); $('#product-form').requestSubmit(); };
+    row.append(select, add);
+    return row;
+  });
+  $('#suggestions').replaceChildren(...rows);
+  $('#suggestions').hidden = !rows.length;
+}
+$('#name').oninput = () => refreshSuggestions();
+$('#quantity').oninput = () => { manualQuantity = true; };
+$('#category').onchange = () => { manualCategory = true; };
+
 function openEditor(record) {
   editing = record;
+  manualCategory = manualQuantity = false;
+  hideSuggestions();
+  $('#remember-quantity').checked = true;
   $('#editor-title').textContent = record ? 'Edita el producte' : 'Afegeix un producte';
   $('#name').value = record?.product.name ?? '';
   $('#quantity').value = record?.product.quantity ?? '';
@@ -159,8 +206,11 @@ $('#product-form').onsubmit = event => {
     if (original) { $('#editor').close(); return; }
     $('#name').value = $('#quantity').value = '';
     $('#category').value = 'Altres';
+    manualCategory = manualQuantity = false;
+    $('#remember-quantity').checked = true;
+    hideSuggestions();
     formStatus('«' + fields.name + '» afegit.', true);
-  });
+  }, {autoCategory:!manualCategory, autoQuantity:!manualQuantity, rememberQuantity:$('#remember-quantity').checked});
 };
 $('#remove').onclick = () => {
   const {id} = editing;
@@ -179,12 +229,12 @@ $('#undo').onclick = () => {
   write(last.tab, (products, allow) => restore(products, last, allow), () => {
     deletions.pop();
     feedback('Producte recuperat a ' + labels[last.tab] + '.');
-  });
+  }, {undo:true});
 };
 
 $('#paste').onclick = () => {
   $('#lines').value = '';
-  $('#paste-hint').textContent = 'S’afegiran a ' + labels[tab] + ', dins d’Altres. Se saltaran els noms repetits o ja pendents.';
+  $('#paste-hint').textContent = 'S’afegiran a ' + labels[tab] + '. Els productes coneguts recuperen la categoria i la quantitat. Els nous van a Altres. Se saltaran els repetits.';
   $('#importer').showModal();
   formStatus('');
   $('#lines').focus();
@@ -198,7 +248,7 @@ $('#paste-form').onsubmit = event => {
   write(tab, products => addLines(products, entries), added => {
     $('#importer').close();
     feedback('Productes afegits: ' + added + '. Repetits omesos: ' + (names.length - added) + '.');
-  });
+  }, {autoCategory:true, autoQuantity:true});
 };
 
 for (const button of all('[data-close]')) button.onclick = () => button.closest('dialog').close();
@@ -233,6 +283,8 @@ function openList(id) {
   subscriptions = [];
   ownerId = id;
   lists = {};
+  memory = {};
+  hideSuggestions();
   deletions = [];
   busy = false;
   editing = null;
@@ -243,6 +295,16 @@ function openList(id) {
   render();
   if (!id) return;
   for (const section of tabs) {
+    subscriptions.push(watchMemory(uid, id, section, entries => {
+      if (session !== version) return;
+      memory[section] = entries;
+      if (tab === section && !busy) refreshSuggestions();
+    }, () => {
+      if (session !== version) return;
+      delete memory[section];
+      hideSuggestions();
+      feedback('No s’ha pogut carregar la memòria dels productes. Recarrega la llista.', true);
+    }));
     subscriptions.push(watch(uid, id, section, (products, fromCache) => {
       if (session !== version || (fromCache && !lists[section])) return;
       const loading = !lists[section];

@@ -1,14 +1,10 @@
-import { collection, doc, query, where, onSnapshot, runTransaction } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
+import { collection, doc, query, where, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
 import { auth, db } from './firebase.js';
 
-export const categories = {
-  menjar: ['Fruita i verdura', 'Frescos', 'Rebost', 'Congelats', 'Altres'],
-  llar: ['Productes de neteja', 'Estris', 'Paper i bosses', 'Altres'],
-};
+import { initialCatalog, key } from './catalog.js';
 
 export class ProductError extends Error {}
 export class Duplicate extends ProductError {}
-const key = name => name.trim().normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('ca').replace(/\s+/g, ' ');
 
 const shares = collection(db, 'marcbookShoppingShares');
 
@@ -46,15 +42,73 @@ export function watch(uid, ownerId, tab, next, error) {
   }, error);
 }
 
-// Read the current tab inside the transaction so simultaneous changes from
-// another device (including a competing duplicate) survive a retry.
-export function change(uid, ownerId, tab, modify) {
+export function watchMemory(uid, ownerId, tab, next, error) {
+  const catalog = collection(list(uid, ownerId, tab), 'catalog');
+  return onSnapshot(catalog, {includeMetadataChanges:true}, snapshot => {
+    if (!snapshot.metadata.fromCache) next(snapshot.docs.map(record => record.data()));
+  }, error);
+}
+
+async function catalogRef(listRef, name) {
+  const bytes = new TextEncoder().encode(key(name));
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  const id = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+  return doc(listRef, 'catalog', 'p-' + id);
+}
+
+function sameFields(a, b) {
+  return a?.name === b.name && a.category === b.category && a.quantity === b.quantity;
+}
+
+// All reads precede all writes. The same transaction commits the list, its
+// defaults and the dated additions, including when Firestore retries a paste.
+export function change(uid, ownerId, tab, modify, options = {}) {
   const ref = list(uid, ownerId, tab);
+  const eventRef = doc(collection(ref, 'additions'));
   return runTransaction(db, async tx => {
     const snapshot = await tx.get(ref);
-    const products = snapshot.data()?.products ?? {};
+    const before = snapshot.data()?.products ?? {};
+    const products = {...before};
     const result = modify(products);
+    const oldByName = new Map(Object.values(before).map(p => [key(p.name), p]));
+    const pendingNames = new Set(Object.values(before).filter(p => !p.bought).map(p => key(p.name)));
+    const updates = [];
+    const additions = [];
+    for (const id of new Set([...Object.keys(before), ...Object.keys(products)])) {
+      const old = before[id], item = products[id];
+      if (old === item) continue;
+      const nameKey = key((item ?? old).name);
+      // Reactivation is a dated need, except for a freshly corrected check.
+      const checkedAt = old?.boughtAt?.toMillis();
+      const correction = checkedAt != null && Date.now() - checkedAt < 60000;
+      if (item && !item.bought && !options.undo && (!old || (old.bought && !correction))
+          && !pendingNames.has(nameKey)) {
+        additions.push({name:item.name, productId:id, source:old ? 'reobert' : 'alta'});
+        pendingNames.add(nameKey);
+      }
+      updates.push({item, old, nameKey, ref:await catalogRef(ref, (item ?? old).name)});
+    }
+    if (!updates.length) return result;
+    const saved = await Promise.all(updates.map(entry => tx.get(entry.ref)));
+    updates.forEach(({item, old, nameKey, ref:entryRef}, index) => {
+      const known = saved[index].data();
+      const defaults = known ?? oldByName.get(nameKey) ?? initialCatalog[tab].get(nameKey);
+      if (item && !old && !options.undo && defaults) {
+        if (options.autoCategory) item.category = defaults.category;
+        if (options.autoQuantity) item.quantity = defaults.quantity;
+      }
+      // Buying, undoing and deleting preserve preferences. If a legacy row is
+      // being removed this also keeps its only surviving copy of the defaults.
+      const fieldsChanged = item && !options.undo && (!old || !sameFields(old, item));
+      const source = fieldsChanged ? item : known ?? old ?? item;
+      const entry = {name:source.name, category:source.category, quantity:source.quantity};
+      if (fieldsChanged && (options.rememberQuantity === false || (old && old.quantity === item.quantity && key(old.name) === nameKey))) {
+        entry.quantity = defaults?.quantity ?? '';
+      }
+      if (!sameFields(known, entry)) tx.set(entryRef, entry);
+    });
     tx.set(ref, {products});
+    if (additions.length) tx.set(eventRef, {at:serverTimestamp(), items:additions});
     return result;
   });
 }
@@ -88,7 +142,9 @@ export function setBought(products, id, bought, allowDuplicate) {
   const product = current(products, id);
   if (product.bought === bought) return;
   checkPending(products, {...product, bought}, id, allowDuplicate);
-  product.bought = bought;
+  products[id] = {...product, bought};
+  if (bought) products[id].boughtAt = serverTimestamp();
+  else delete products[id].boughtAt;
 }
 
 export function restore(products, removed, allowDuplicate) {
