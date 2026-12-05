@@ -134,6 +134,7 @@ function render() {
     const rows = entries.filter(([,p]) => pending(p) && p.category === category);
     if (!rows.length) continue;
     const section = element('section', undefined, 'group');
+    section.dataset.category = category;
     section.append(element('h3', category), ...rows.map(row));
     groups.push(section);
   }
