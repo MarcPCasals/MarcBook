@@ -1,14 +1,13 @@
 import { initDailyPush } from './daily-push.js';
-import { menus, fallback, parseList } from './model.js';
-import { observeAccount, login, logout, watchTasks, addTask, editTask, removeTask, importTasks } from './firebase.js';
+import { menus, fallback } from './model.js';
+import { observeAccount, login, logout, watchTasks, addTask, editTask, removeTask } from './firebase.js';
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
-const menuLabel = {personal:'Vida personal', feina:'Feina'};
 let menu = 'personal';
 try { if (localStorage.getItem('marcbook-tasques-menu') === 'feina') menu = 'feina'; } catch {}
 let done = false;
-let uid, unsubscribe, editing, original, tasks = [], ready = false, busy = false, fileRead = 0;
+let uid, unsubscribe, editing, original, tasks = [], ready = false, busy = false;
 let actionId = 0;
 const element = (tag, text, className) => {
   const node = document.createElement(tag);
@@ -21,7 +20,6 @@ function feedback(text, error = false) {
   $('#feedback').classList.toggle('error', error);
 }
 const dailyPush = initDailyPush($('#daily-push'), feedback);
-$('#reload').onclick = () => { if (!busy) window.location.reload(); };
 const badgeSupported = (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches)
   && typeof navigator.setAppBadge === 'function' && typeof window.Notification?.requestPermission === 'function';
 const badgeButton = $('#enable-badge');
@@ -55,7 +53,7 @@ function syncControls() {
   $('#reload').disabled = busy;
   for (const b of all('[data-menu]')) b.setAttribute('aria-pressed', String(b.dataset.menu === menu));
   for (const b of all('[data-done]')) b.setAttribute('aria-pressed', String(b.dataset.done === String(done)));
-  for (const b of all('#add,#import-open,.check input,.edit')) b.disabled = !ready || busy;
+  for (const b of all('#add,.check input,.edit')) b.disabled = !ready || busy;
 }
 
 function render() {
@@ -152,10 +150,10 @@ async function act(write, success) {
     feedback(msg); formStatus(msg);
   }, 6500);
   try {
-    const result = await write();
+    await write();
     if (id !== actionId) return;
     dialog?.close();
-    feedback(typeof success === 'function' ? success(result) : success);
+    feedback(success);
   } catch (error) {
     if (id !== actionId) return;
     const msg = 'No s’ha pogut desar. ' + message(error);
@@ -184,41 +182,6 @@ $('#remove').onclick = () => {
 };
 for (const b of all('[data-close]')) b.onclick = () => b.closest('dialog').close();
 for (const d of all('dialog')) d.oncancel = e => { if (busy) e.preventDefault(); };
-
-function preview() {
-  let items = [];
-  try {
-    items = parseList($('#markdown').value, menu);
-    $('#preview').textContent = items.length ? items.filter(x => !x.done).length + ' pendents · ' + items.filter(x => x.done).length + ' fetes' : 'Les capçaleres amb el nom d’una categoria classifiquen les tasques.';
-  } catch (error) { $('#preview').textContent = error.message; }
-  $('#import-go').disabled = !items.length;
-  return items;
-}
-$('#import-open').onclick = () => {
-  $('#import-form').reset();
-  $('#destination').textContent = 'Destinació · ' + menuLabel[menu];
-  $('#importer .form-status').textContent = '';
-  preview(); $('#importer').showModal();
-};
-$('#markdown').oninput = () => { fileRead++; preview(); };
-$('#file').onchange = async () => {
-  const seq = ++fileRead;
-  const file = $('#file').files[0];
-  if (!file) return;
-  $('#markdown').value = ''; preview();
-  try {
-    const text = await file.text();
-    if (seq !== fileRead) return;
-    $('#markdown').value = text;
-    preview();
-  } catch { if (seq === fileRead) formStatus('No s’ha pogut llegir el fitxer.'); }
-};
-$('#importer').onclose = () => { fileRead++; $('#import-form').reset(); };
-$('#import-form').onsubmit = e => {
-  e.preventDefault();
-  const items = preview();
-  if (items.length) act(() => importTasks(uid, items, tasks), added => added + ' tasques afegides. ' + (items.length - added) + ' ja importades o existents.');
-};
 
 $('#login').onclick = async () => {
   $('#login').disabled = true;
