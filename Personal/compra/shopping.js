@@ -1,12 +1,5 @@
-import { getFirestore, collection, doc, query, where, onSnapshot, runTransaction } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
-import { getApp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js';
-import { getAuth } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js';
-import { appName } from '../tasques/firebase-config.js';
-import '../tasques/firebase.js';
-
-const app = getApp(appName);
-const auth = getAuth(app);
-const db = getFirestore(app);
+import { collection, doc, query, where, onSnapshot, runTransaction } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
+import { auth, db } from './firebase.js';
 
 export const categories = {
   menjar: ['Fruita i verdura', 'Frescos', 'Rebost', 'Congelats', 'Altres'],

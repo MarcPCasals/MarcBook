@@ -24,35 +24,6 @@ service cloud.firestore {
         && (request.resource.data.endpoint == '' ||
           (verifiedOwner() && request.resource.data.endpoint.matches('https://([a-z0-9-]+[.])*push[.]apple[.]com/[^?#]+')));
     }
-    function shoppingAccount() {
-      return request.auth != null
-        && request.auth.token.firebase.sign_in_provider == 'google.com'
-        && request.auth.token.email_verified == true;
-    }
-    match /marcbookShoppingShares/{ownerId} {
-      allow get: if shoppingAccount() && (request.auth.uid == ownerId
-        || resource.data.guestEmail == request.auth.token.email.lower());
-      allow list: if shoppingAccount() && resource.data.guestEmail == request.auth.token.email.lower();
-      allow create, update: if shoppingAccount() && request.auth.uid == ownerId
-        && request.resource.data.keys().hasOnly(['guestEmail', 'ownerEmail'])
-        && request.resource.data.ownerEmail == request.auth.token.email
-        && request.resource.data.guestEmail is string
-        && request.resource.data.guestEmail.size() <= 254
-        && request.resource.data.guestEmail.matches('[^ @]+@[^ @]+[.][^ @]+')
-        && request.resource.data.guestEmail == request.resource.data.guestEmail.lower()
-        && request.resource.data.guestEmail != request.auth.token.email.lower();
-      allow delete: if shoppingAccount() && request.auth.uid == ownerId;
-    }
-    match /marcbookShopping/{uid}/lists/{section} {
-      function canShop() {
-        return shoppingAccount() && (request.auth.uid == uid
-          || get(/databases/$(database)/documents/marcbookShoppingShares/$(uid)).data.guestEmail == request.auth.token.email.lower());
-      }
-      allow get: if canShop() && section in ['menjar', 'llar'];
-      allow create, update: if canShop() && section in ['menjar', 'llar']
-        && request.resource.data.keys().hasOnly(['products'])
-        && request.resource.data.products is map;
-    }
     match /marcbookTasks/{uid} {
       function owner() {
         return verifiedOwner() && request.auth.uid == uid;

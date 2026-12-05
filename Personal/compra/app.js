@@ -1,4 +1,4 @@
-import { observeAccount, login, logout } from '../tasques/firebase.js';
+import { observeAccount, login, logout } from './firebase.js';
 import { categories, change, watch, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError } from './shopping.js';
 
 const $ = selector => document.querySelector(selector);
