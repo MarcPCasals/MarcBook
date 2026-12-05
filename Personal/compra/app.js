@@ -1,5 +1,5 @@
 import { observeAccount, login, logout } from '../tasques/firebase.js';
-import { categories, change, watch, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError } from './shopping.js';
+import { categories, change, watch, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError } from './shopping.js';
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -7,6 +7,7 @@ const tabs = Object.keys(categories);
 const labels = {menjar:'Menjar', llar:'Neteja i llar'};
 let tab = 'menjar';
 let uid, session = 0, busy = false, editing, lists = {}, subscriptions = [], deletions = [];
+let account, ownerId, stopSharing, invitations = [], guestEmail, sharingBusy = false;
 const pending = product => !product.bought;
 const collator = new Intl.Collator('ca', {sensitivity:'base', numeric:true});
 
@@ -51,9 +52,11 @@ function row([id, product]) {
 }
 
 function controls() {
-  for (const node of all('#workspace button,#workspace input,#undo,dialog button,dialog input,dialog textarea,dialog select')) {
+  for (const node of all('nav button,#content button,#content input,#undo,dialog button,dialog input,dialog textarea,dialog select')) {
     node.disabled = busy;
   }
+  $('#active-list').disabled = busy || sharingBusy;
+  for (const node of all('#sharing button,#sharing input')) node.disabled = busy || sharingBusy;
 }
 
 function render() {
@@ -98,14 +101,14 @@ async function write(section, modify, success) {
     if (!navigator.onLine) throw new Error('offline');
     let result;
     try {
-      result = await change(uid, section, products => modify(products, false));
+      result = await change(uid, ownerId, section, products => modify(products, false));
     } catch (error) {
       if (session !== version || !(error instanceof Duplicate)) throw error;
       if (!window.confirm(error.message + ' Vols afegir-lo igualment?')) {
         report('S’ha conservat la llista.');
         return;
       }
-      result = await change(uid, section, products => modify(products, true));
+      result = await change(uid, ownerId, section, products => modify(products, true));
     }
     if (session !== version) return;
     feedback('Canvi desat.');
@@ -211,39 +214,153 @@ $('#logout').onclick = async () => {
   catch { feedback('No s’ha pogut tancar la sessió. Torna-ho a provar.', true); }
 };
 
-observeAccount(user => {
+function showSharing() {
+  const options = [new Option('La meva llista', uid)];
+  for (const invite of invitations) options.push(new Option('Llista de ' + invite.email, invite.id));
+  $('#active-list').replaceChildren(...options);
+  $('#active-list').value = ownerId ?? uid;
+  $('#choose-list').hidden = !invitations.length;
+  $('#sharing').hidden = !uid || ownerId !== uid;
+  $('#share-form').hidden = guestEmail !== '';
+  $('#shared-with').hidden = !guestEmail;
+  $('#guest-label').textContent = guestEmail ? 'Comparteixes la llista amb ' + guestEmail + '.' : '';
+  controls();
+}
+
+function openList(id) {
   const version = ++session;
   for (const stop of subscriptions) stop();
   subscriptions = [];
-  uid = user?.uid;
+  ownerId = id;
   lists = {};
   deletions = [];
   busy = false;
   editing = null;
-  tab = 'menjar';
-  try { if (localStorage.getItem('marcbook-compra-tab-' + uid) === 'llar') tab = 'llar'; } catch {}
   for (const dialog of all('dialog')) { dialog.close(); dialog.querySelector('form').reset(); }
-  $('#purchased').open = false;
-  $('#login').disabled = false;
-  $('#workspace').hidden = $('#logout').hidden = !user;
-  $('#access').hidden = Boolean(user);
-  $('#account').textContent = user?.email ?? '';
-  feedback(user ? 'Carregant la llista…' : '');
+  $('#purchased').open = $('#sharing').open = false;
+  feedback(id ? 'Carregant la llista…' : '');
+  showSharing();
   render();
-  if (!user) return;
+  if (!id) return;
   for (const section of tabs) {
-    subscriptions.push(watch(uid, section, (products, fromCache) => {
+    subscriptions.push(watch(uid, id, section, (products, fromCache) => {
       if (session !== version || (fromCache && !lists[section])) return;
       const loading = !lists[section];
       lists[section] = products;
       if (loading && tabs.every(t => lists[t])) feedback('');
       render();
-    }, () => {
+    }, error => {
       if (session !== version) return;
+      if (error.code === 'permission-denied' && id !== uid) {
+        returnToOwn();
+        return;
+      }
       delete lists[section];
       if (section === tab) for (const dialog of all('dialog[open]')) dialog.close();
       render();
       feedback('No s’ha pogut carregar ' + labels[section] + '. Comprova el compte i la connexió i recarrega la pàgina.', true);
     }));
   }
+}
+
+function rememberList(id) {
+  try { localStorage.setItem('marcbook-compra-llista-' + uid, id); } catch {}
+}
+
+function returnToOwn() {
+  rememberList(uid);
+  openList(uid);
+  $('#list-notice').textContent = 'La llista compartida ja no està disponible. Tens oberta la teva llista.';
+}
+
+$('#active-list').onchange = event => {
+  const id = event.target.value;
+  rememberList(id);
+  $('#list-notice').textContent = '';
+  openList(id);
+};
+
+async function updateGuest(email) {
+  if (!account || uid !== ownerId || sharingBusy || guestEmail === undefined) return;
+  const user = account;
+  sharingBusy = true;
+  controls();
+  $('#share-status').textContent = 'Desant el permís…';
+  try {
+    await setGuest(user, guestEmail, email);
+    if (account !== user) return;
+    $('#guest-email').value = '';
+    $('#share-status').textContent = email ? 'Accés activat.' : 'Accés retirat.';
+  } catch (error) {
+    if (account === user) $('#share-status').textContent = error instanceof ProductError ? error.message :
+      'No s’ha pogut desar el permís. Comprova la connexió i torna-ho a provar.';
+  } finally {
+    if (account === user) { sharingBusy = false; controls(); }
+  }
+}
+
+$('#share-form').onsubmit = event => {
+  event.preventDefault();
+  const email = $('#guest-email').value.trim().toLowerCase();
+  if (email === account?.email.toLowerCase()) {
+    $('#share-status').textContent = 'Escriu el correu del compte de la teva parella.';
+    return;
+  }
+  updateGuest(email);
+};
+$('#revoke').onclick = () => updateGuest('');
+$('#copy-link').onclick = async () => {
+  const url = new URL('./', location.href).href;
+  const user = account;
+  try {
+    await navigator.clipboard.writeText(url);
+    if (account === user) $('#share-status').textContent = 'Enllaç copiat. Ja el pots passar a la teva parella.';
+  } catch {
+    if (account === user) $('#share-status').textContent = 'Enllaç per compartir: ' + url;
+  }
+};
+
+observeAccount(user => {
+  stopSharing?.();
+  account = user;
+  uid = user?.uid;
+  invitations = [];
+  guestEmail = undefined;
+  sharingBusy = false;
+  $('#share-status').textContent = $('#list-notice').textContent = $('#guest-email').value = '';
+  tab = 'menjar';
+  let preferred = uid;
+  try {
+    if (localStorage.getItem('marcbook-compra-tab-' + uid) === 'llar') tab = 'llar';
+    preferred = localStorage.getItem('marcbook-compra-llista-' + uid) || uid;
+  } catch {}
+  $('#login').disabled = false;
+  $('#workspace').hidden = $('#logout').hidden = !user;
+  $('#access').hidden = Boolean(user);
+  $('#account').textContent = user?.email ?? '';
+  openList(preferred === uid ? uid : null);
+  if (!user) return;
+  stopSharing = watchSharing(user, email => {
+    if (account !== user) return;
+    guestEmail = email;
+    showSharing();
+  }, incoming => {
+    if (account !== user) return;
+    invitations = incoming;
+    const selected = ownerId || preferred;
+    if (selected !== uid && !incoming.some(entry => entry.id === selected)) returnToOwn();
+    else if (!ownerId) openList(selected);
+    else showSharing();
+  }, source => {
+    if (account !== user) return;
+    if (source === 'own') {
+      guestEmail = undefined;
+      $('#share-status').textContent = 'No s’ha pogut consultar el permís. Recarrega la pàgina.';
+    } else {
+      invitations = [];
+      if (ownerId !== uid) openList(uid);
+      $('#list-notice').textContent = 'No s’han pogut consultar les llistes compartides. Recarrega la pàgina.';
+    }
+    showSharing();
+  });
 });

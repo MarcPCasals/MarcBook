@@ -1,4 +1,4 @@
-import { getFirestore, doc, onSnapshot, runTransaction } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
+import { getFirestore, collection, doc, query, where, onSnapshot, runTransaction } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
 import { getApp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js';
 import { getAuth } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js';
 import { appName } from '../tasques/firebase-config.js';
@@ -17,21 +17,46 @@ export class ProductError extends Error {}
 export class Duplicate extends ProductError {}
 const key = name => name.trim().normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('ca').replace(/\s+/g, ' ');
 
-function list(uid, tab) {
-  if (!uid || auth.currentUser?.uid !== uid) throw new ProductError('El compte ha canviat.');
-  return doc(db, 'marcbookShopping', uid, 'lists', tab);
+const shares = collection(db, 'marcbookShoppingShares');
+
+export function watchSharing(user, own, incoming, error) {
+  const unsubscribeOwn = onSnapshot(doc(shares, user.uid), {includeMetadataChanges:true}, snap => {
+    if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites) own(snap.data()?.guestEmail ?? '');
+  }, () => error('own'));
+  const invitations = query(shares, where('guestEmail', '==', user.email.toLowerCase()));
+  const unsubscribeIncoming = onSnapshot(invitations, {includeMetadataChanges:true}, snap => {
+    if (!snap.metadata.fromCache) incoming(snap.docs.map(d => ({id:d.id, email:d.data().ownerEmail})));
+  }, () => error('incoming'));
+  return () => { unsubscribeOwn(); unsubscribeIncoming(); };
 }
 
-export function watch(uid, tab, next, error) {
-  return onSnapshot(list(uid, tab), {includeMetadataChanges:true}, snap => {
+export async function setGuest(user, previous, email) {
+  const ref = doc(shares, user.uid);
+  await runTransaction(db, async tx => {
+    const saved = await tx.get(ref);
+    if ((saved.data()?.guestEmail ?? '') !== previous) {
+      throw new ProductError('El permís ha canviat en un altre dispositiu. Revisa’l i torna-ho a provar.');
+    }
+    if (email) tx.set(ref, {ownerEmail:user.email, guestEmail:email});
+    else tx.delete(ref);
+  });
+}
+
+function list(uid, ownerId, tab) {
+  if (!uid || auth.currentUser?.uid !== uid) throw new ProductError('El compte ha canviat.');
+  return doc(db, 'marcbookShopping', ownerId, 'lists', tab);
+}
+
+export function watch(uid, ownerId, tab, next, error) {
+  return onSnapshot(list(uid, ownerId, tab), {includeMetadataChanges:true}, snap => {
     next(snap.data()?.products ?? {}, snap.metadata.fromCache);
   }, error);
 }
 
 // Read the current tab inside the transaction so simultaneous changes from
 // another device (including a competing duplicate) survive a retry.
-export function change(uid, tab, modify) {
-  const ref = list(uid, tab);
+export function change(uid, ownerId, tab, modify) {
+  const ref = list(uid, ownerId, tab);
   return runTransaction(db, async tx => {
     const snapshot = await tx.get(ref);
     const products = snapshot.data()?.products ?? {};
