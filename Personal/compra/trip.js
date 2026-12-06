@@ -1,0 +1,84 @@
+// Each record belongs to one signed-in shopper and one household. Read/modify/write
+// runs in a single IndexedDB transaction, including when two tabs are open.
+let database;
+function openDatabase() {
+  if (!database) database = new Promise((resolve, reject) => {
+    const request = indexedDB.open('marcbook-compra-offline', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('trips');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  }).catch(error => { database = undefined; throw error; });
+  return database;
+}
+
+async function record(user, owner, mode, update) {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('trips', mode);
+    const store = tx.objectStore('trips');
+    const key = [user, owner];
+    const request = store.get(key);
+    let result;
+    request.onsuccess = () => {
+      result = request.result ?? {sections:{}, pending:[]};
+      if (update) {
+        update(result);
+        store.put(result, key);
+      }
+    };
+    tx.oncomplete = () => resolve(result);
+    tx.onabort = () => reject(tx.error ?? new Error('No s’ha pogut desar al dispositiu.'));
+  });
+}
+
+export const readTrip = (user, owner) => record(user, owner, 'readonly');
+function snapshotRows(products) {
+  // Store plain display data. Firestore timestamps and SDK objects stay in Firestore.
+  return Object.fromEntries(Object.entries(products).map(([id, {name, category, quantity, bought}]) =>
+    [id, {name, category, quantity, bought}]));
+}
+export function saveSnapshot(user, owner, section, products) {
+  return record(user, owner, 'readwrite', trip => { trip.sections[section] = snapshotRows(products); });
+}
+export function queueChange(user, owner, action) {
+  return record(user, owner, 'readwrite', trip => { trip.pending.push(action); });
+}
+export function finishChange(user, owner, token, section, confirmed) {
+  return record(user, owner, 'readwrite', trip => {
+    if (!trip.pending.some(change => change.token === token)) return;
+    trip.pending = trip.pending.filter(change => change.token !== token);
+    if (confirmed) trip.sections[section] = snapshotRows(confirmed);
+  });
+}
+export async function tripOwners(user) {
+  const db = await openDatabase();
+  const keys = await new Promise((resolve, reject) => {
+    const range = IDBKeyRange.bound([user], [user, []]);
+    const request = db.transaction('trips').objectStore('trips').getAllKeys(range);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  return keys.map(([,owner]) => owner);
+}
+export async function forgetTrip(user, owner) {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('trips', 'readwrite');
+    tx.objectStore('trips').delete([user, owner]);
+    tx.oncomplete = resolve;
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+export function projectChanges(products, actions, section) {
+  const rows = {...products};
+  for (const action of actions) {
+    if (action.section !== section) continue;
+    if (action.type === 'check') {
+      if (rows[action.id]) rows[action.id] = {...rows[action.id], bought:action.bought};
+    } else {
+      for (const {id, fields} of action.entries) rows[id] ??= {...fields, bought:false};
+    }
+  }
+  return rows;
+}

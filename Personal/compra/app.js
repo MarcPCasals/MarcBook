@@ -3,6 +3,8 @@ import { categories, entriesFor, suggestions, key } from './catalog.js';
 import { calendarDay, dueProducts } from './recommendations.js';
 import { change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError } from './shopping.js?v=3';
 
+import { readTrip, saveSnapshot, queueChange, finishChange, forgetTrip, tripOwners, projectChanges } from './trip.js';
+
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
 const tabs = Object.keys(categories);
@@ -36,6 +38,195 @@ function formStatus(text, success = false) {
   }
 }
 
+let trip, serverLists = {}, confirmed = new Set(), writingLocal = false;
+let storageFailed = false, syncing = false, retryTimer, syncMessage = '';
+const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('marcbook-compra-trip') : null;
+const offlineFor = section => !navigator.onLine || !confirmed.has(section);
+const queueFor = section => offlineFor(section) || Boolean(trip?.pending.length);
+const canReplay = () => navigator.onLine && trip?.pending.length && confirmed.has(trip.pending[0].section);
+
+function connectionStatus() {
+  const node = $('#connection');
+  const count = trip?.pending.length ?? 0;
+  const offline = !navigator.onLine || Boolean(lists[tab] && !confirmed.has(tab));
+  document.body.classList.toggle('offline-trip', offline);
+  const shell = document.documentElement.dataset.shell;
+  let text = '';
+  if (storageFailed) text = 'No es pot desar la compra en aquest dispositiu.';
+  else if (offline && !lists[tab]) text = 'Sense cobertura. Cal obrir aquesta llista amb connexió una primera vegada.';
+  else if (count) text = (offline ? 'Sense cobertura · ' : '') + count +
+    (count === 1 ? ' canvi per sincronitzar.' : ' canvis per sincronitzar.');
+  else if (offline) text = 'Sense cobertura · Pots afegir i marcar productes.';
+  else if (shell === 'ready' && navigator.serviceWorker?.controller && tabs.every(t => trip?.sections[t])) text = 'Disponible sense cobertura';
+  else if (shell === 'failed' || !('serviceWorker' in navigator)) text = 'Cal connexió per tornar a obrir l’app.';
+  else text = 'Preparant la compra sense cobertura…';
+  node.textContent = [text, syncMessage].filter(Boolean).join(' ');
+  node.classList.toggle('attention', Boolean(offline || count || storageFailed || syncMessage));
+}
+
+function displayTrip() {
+  lists = {};
+  for (const section of tabs) {
+    const base = serverLists[section] ?? trip?.sections[section];
+    if (base) lists[section] = projectChanges(base, trip?.pending ?? [], section);
+  }
+  render();
+}
+
+async function loadTrip(version = session) {
+  if (!uid || !ownerId) return;
+  try {
+    const saved = await readTrip(uid, ownerId);
+    if (session !== version) return;
+    trip = saved;
+    storageFailed = false;
+    displayTrip();
+    if (tabs.every(t => lists[t]) && $('#feedback').textContent === 'Carregant la llista…') feedback('');
+    flushTrip();
+  } catch {
+    if (session === version) { storageFailed = true; connectionStatus(); }
+  }
+}
+
+async function storeAction(action, success) {
+  if (writingLocal || !uid || !ownerId) return;
+  const version = session;
+  const user = uid, owner = ownerId;
+  writingLocal = true;
+  controls();
+  try {
+    const updated = await queueChange(user, owner, {...action, token:crypto.randomUUID()});
+    channel?.postMessage({user, owner});
+    if (session !== version) return;
+    trip = updated;
+    storageFailed = false;
+    displayTrip();
+    feedback('Canvi desat al dispositiu. Pendent de sincronitzar.');
+    success?.();
+    flushTrip();
+  } catch {
+    if (session === version) {
+      storageFailed = true;
+      const message = 'No s’ha pogut desar el canvi al dispositiu. Torna-ho a provar.';
+      feedback(message, true);
+      formStatus(message);
+    }
+  } finally {
+    if (session === version) { writingLocal = false; render(); }
+  }
+}
+
+// Reapply the user's intention to fresh server rows. A concurrent edit to the
+// quantity or category survives, and deleting a checked product wins over a tap.
+function replay(action, products) {
+  const skipped = [];
+  if (action.type === 'check') {
+    if (!products[action.id]) skipped.push(action.name);
+    else setBought(products, action.id, action.bought, action.allowDuplicate);
+  } else {
+    for (const {id, fields} of action.entries) {
+      if (products[id]) continue;
+      try { saveProduct(products, id, fields, null, action.allowDuplicate); }
+      catch (error) {
+        if (!(error instanceof Duplicate)) throw error;
+        skipped.push(fields.name);
+      }
+    }
+  }
+  return {products, skipped};
+}
+
+async function syncAction(user, owner, action) {
+  let result;
+  try {
+    result = await change(user, owner, action.section, products => replay(action, products), action.options);
+  } catch (error) {
+    if (!(error instanceof Duplicate)) throw error;
+    result = {skipped:[action.name]};
+  }
+  const saved = await finishChange(user, owner, action.token, action.section, result.products);
+  channel?.postMessage({user, owner});
+  return {saved, skipped:result.skipped};
+}
+
+async function withTripLock(user, owner, work) {
+  if (navigator.locks) return navigator.locks.request('compra:' + user + ':' + owner, work);
+  return work();
+}
+
+// A shopper may return to their personal list before the shared list reconnects.
+async function resumeOtherTrips(user, allowed) {
+  try {
+    for (const owner of await tripOwners(user)) {
+      if (uid !== user || !navigator.onLine) return;
+      if (!allowed.has(owner)) { await forgetTrip(user, owner); continue; }
+      if (owner === ownerId) continue;
+      await withTripLock(user, owner, async () => {
+        let saved = await readTrip(user, owner);
+        while (saved.pending.length && uid === user && owner !== ownerId && navigator.onLine) {
+          const result = await syncAction(user, owner, saved.pending[0]);
+          saved = result.saved;
+          if (result.skipped.length && uid === user) feedback('Canvi omès en una altra llista: ' + result.skipped.join(', ') + '.');
+        }
+      });
+    }
+  } catch {
+    if (uid === user) feedback('No s’ha pogut actualitzar la còpia d’una altra llista. Torna-la a obrir per sincronitzar-la.', true);
+  }
+}
+
+async function flushTrip() {
+  if (syncing || !canReplay() || !uid || !ownerId) return;
+  const version = session, user = uid, owner = ownerId;
+  syncing = true;
+  const drain = async () => {
+    let saved = await readTrip(user, owner);
+    while (session === version && navigator.onLine && saved.pending.length) {
+      const action = saved.pending[0];
+      if (!confirmed.has(action.section)) break;
+      const result = await syncAction(user, owner, action);
+      saved = result.saved;
+      if (session !== version) return;
+      if (result.skipped.length) syncMessage = 'Canvi omès perquè la llista ja havia canviat: ' + result.skipped.join(', ') + '.';
+      trip = saved;
+      displayTrip();
+    }
+    if (session === version) { trip = saved; displayTrip(); }
+  };
+  try {
+    await withTripLock(user, owner, drain);
+  } catch (error) {
+    if (session === version) {
+      if (error.code === 'permission-denied' && user !== owner) { returnToOwn(); return; }
+      syncMessage = 'No s’ha pogut sincronitzar. El dispositiu conserva els canvis.';
+      connectionStatus();
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(() => { retryTimer = undefined; syncMessage = ''; flushTrip(); }, 12000);
+    }
+  } finally {
+    if (session === version) {
+      syncing = false;
+      if (canReplay() && !retryTimer) queueMicrotask(flushTrip);
+    }
+  }
+}
+
+channel?.addEventListener('message', ({data}) => {
+  if (uid && data.user === uid && data.owner === ownerId) loadTrip();
+});
+window.addEventListener('online', () => { syncMessage = ''; connectionStatus(); flushTrip(); });
+window.addEventListener('offline', displayTrip);
+window.addEventListener('shellchange', connectionStatus);
+$('#reload').onclick = () => {
+  if ((busy || sharingBusy) && !window.confirm('Hi ha un canvi pendent de confirmació. Vols recarregar la pàgina ara?')) return;
+  location.reload();
+};
+$('#market').onclick = () => {
+  const active = document.body.classList.toggle('market-mode');
+  $('#market').setAttribute('aria-pressed', String(active));
+  try { sessionStorage.setItem('compra-mercat-' + uid, String(active)); } catch {}
+};
+
 function row([id, product]) {
   const container = element('div', undefined, product.bought ? 'row done' : 'row');
   const label = element('label', undefined, 'check');
@@ -43,7 +234,20 @@ function row([id, product]) {
   check.type = 'checkbox';
   check.checked = product.bought;
   check.setAttribute('aria-label', (product.bought ? 'Torna a pendents ' : 'Marca com a comprat ') + product.name);
-  check.onchange = () => write(tab, (products, allow) => setBought(products, id, !product.bought, allow));
+  check.onchange = () => {
+    const section = tab;
+    const action = {type:'check', section, id, name:product.name, bought:!product.bought};
+    const local = () => {
+      if (!action.bought && Object.entries(lists[section]).some(([other,p]) =>
+        other !== id && !p.bought && key(p.name) === key(product.name))) {
+        if (!window.confirm('«' + product.name + '» ja està pendent. Vols afegir-lo igualment?')) { render(); return; }
+        action.allowDuplicate = true;
+      }
+      return storeAction(action);
+    };
+    if (queueFor(section)) local();
+    else write(section, (products, allow) => setBought(products, id, action.bought, allow), undefined, undefined, local);
+  };
   label.append(check);
   const text = element('div', undefined, 'task-text');
   text.append(element('span', product.name, 'task-name'));
@@ -52,6 +256,9 @@ function row([id, product]) {
   const edit = element('button', 'Edita', 'edit');
   edit.setAttribute('aria-label', 'Edita ' + product.name);
   edit.onclick = () => openEditor({id, product});
+  text.onclick = () => {
+    if (document.body.classList.contains('market-mode') && !check.disabled) check.click();
+  };
   container.append(label, text, edit);
   return container;
 }
@@ -113,9 +320,10 @@ window.setInterval(refreshDate, 60000);
 
 function controls() {
   for (const node of all('nav button,#content button,#content input,#undo,dialog button,dialog input,dialog textarea,dialog select')) {
-    node.disabled = busy;
+    node.disabled = busy || writingLocal;
   }
-  $('#active-list').disabled = busy || sharingBusy;
+  $('#reload').disabled = writingLocal;
+  $('#active-list').disabled = busy || writingLocal || sharingBusy;
   for (const node of all('#sharing button,#sharing input')) node.disabled = busy || sharingBusy;
 }
 
@@ -147,13 +355,14 @@ function render() {
   $('#deleted').textContent = last ? 'Has eliminat «' + last.product.name + '».' : '';
   renderRecommendations();
   controls();
+  connectionStatus();
 }
 
-function write(section, modify, success, options) {
-  return perform(section, allow => change(uid, ownerId, section, products => modify(products, allow), options), success);
+function write(section, modify, success, options, whenOffline) {
+  return perform(section, allow => change(uid, ownerId, section, products => modify(products, allow), options), success, whenOffline);
 }
 
-async function perform(section, operation, success) {
+async function perform(section, operation, success, whenOffline) {
   if (busy || !uid || !lists[section]) return;
   const version = session;
   const report = (text, error = false) => { feedback(text, error); formStatus(text); };
@@ -181,6 +390,10 @@ async function perform(section, operation, success) {
     success?.(result);
   } catch (error) {
     if (session !== version) return;
+    if (whenOffline && (!navigator.onLine || error.code === 'unavailable')) {
+      await whenOffline();
+      return;
+    }
     const reason = error instanceof ProductError ? error.message :
       error.code === 'permission-denied' ? 'Aquest compte no té permís.' : 'Comprova la connexió i torna-ho a provar.';
     report('No s’ha pogut desar. ' + reason, true);
@@ -266,15 +479,25 @@ $('#product-form').onsubmit = event => {
   if (!fields.name) { formStatus('Escriu el nom del producte.'); $('#name').focus(); return; }
   const id = editing?.id ?? crypto.randomUUID();
   const original = editing?.product;
-  write(tab, (products, allow) => saveProduct(products, id, fields, original, allow), () => {
+  const saved = (localOnly = false) => {
     if (original) { $('#editor').close(); return; }
     $('#name').value = $('#quantity').value = '';
     $('#category').value = 'Altres';
     manualCategory = manualQuantity = false;
     $('#remember-quantity').checked = true;
     hideSuggestions();
-    formStatus('«' + fields.name + '» afegit.', true);
-  }, {autoCategory:!manualCategory, autoQuantity:!manualQuantity, rememberQuantity:$('#remember-quantity').checked});
+    formStatus('«' + fields.name + '» afegit.' + (localOnly ? ' Pendent de sincronitzar.' : ''), true);
+    $('#name').focus();
+  };
+  const options = {autoCategory:!manualCategory, autoQuantity:!manualQuantity, rememberQuantity:$('#remember-quantity').checked};
+  const section = tab;
+  const local = original ? undefined : () => {
+    const duplicate = Object.values(lists[section]).some(p => !p.bought && key(p.name) === key(fields.name));
+    if (duplicate && !window.confirm('«' + fields.name + '» ja està pendent. Vols afegir-lo igualment?')) return;
+    return storeAction({type:'add', section, entries:[{id, fields}], options, allowDuplicate:duplicate}, () => saved(true));
+  };
+  if (local && queueFor(section)) local();
+  else write(section, (products, allow) => saveProduct(products, id, fields, original, allow), saved, options, local);
 };
 $('#remove').onclick = () => {
   const {id} = editing;
@@ -309,10 +532,28 @@ $('#paste-form').onsubmit = event => {
   if (!names.length) { formStatus('Escriu almenys un producte.'); return; }
   if (names.some(name => name.length > 200)) { formStatus('Cada nom pot tenir fins a 200 caràcters.'); return; }
   const entries = names.map(name => ({name, id:crypto.randomUUID()}));
-  write(tab, products => addLines(products, entries), added => {
+  const saved = added => {
     $('#importer').close();
     feedback('Productes afegits: ' + added + '. Repetits omesos: ' + (names.length - added) + '.');
-  }, {autoCategory:true, autoQuantity:true});
+  };
+  const section = tab;
+  const options = {autoCategory:true, autoQuantity:true};
+  const local = () => {
+    const known = catalog();
+    const pending = new Set(Object.values(lists[section]).filter(p => !p.bought).map(p => key(p.name)));
+    const additions = [];
+    for (const {id,name} of entries) {
+      const normalized = key(name);
+      if (pending.has(normalized)) continue;
+      pending.add(normalized);
+      const defaults = known.get(normalized);
+      additions.push({id, fields:{name, quantity:defaults?.quantity ?? '', category:defaults?.category ?? 'Altres'}});
+    }
+    if (!additions.length) { saved(0); return; }
+    return storeAction({type:'add', section, entries:additions, options}, () => saved(additions.length));
+  };
+  if (queueFor(section)) local();
+  else write(section, products => addLines(products, entries), saved, options, local);
 };
 
 for (const button of all('[data-close]')) button.onclick = () => button.closest('dialog').close();
@@ -331,9 +572,12 @@ $('#logout').onclick = async () => {
 function showSharing() {
   const options = [new Option('La meva llista', uid)];
   for (const invite of invitations) options.push(new Option('Llista de ' + invite.email, invite.id));
+  if (ownerId && ownerId !== uid && !invitations.some(invite => invite.id === ownerId)) {
+    options.push(new Option('Llista compartida', ownerId));
+  }
   $('#active-list').replaceChildren(...options);
   $('#active-list').value = ownerId ?? uid;
-  $('#choose-list').hidden = !invitations.length;
+  $('#choose-list').hidden = options.length < 2;
   $('#sharing').hidden = !uid || ownerId !== uid;
   $('#share-form').hidden = guestEmail !== '';
   $('#shared-with').hidden = !guestEmail;
@@ -346,6 +590,13 @@ function openList(id) {
   for (const stop of subscriptions) stop();
   subscriptions = [];
   ownerId = id;
+  trip = undefined;
+  serverLists = {};
+  confirmed = new Set();
+  syncing = writingLocal = storageFailed = false;
+  syncMessage = '';
+  clearTimeout(retryTimer);
+  retryTimer = undefined;
   lists = {};
   memory = {};
   patterns = {};
@@ -360,6 +611,7 @@ function openList(id) {
   showSharing();
   render();
   if (!id) return;
+  loadTrip(version);
   for (const section of tabs) {
     subscriptions.push(watchPatterns(uid, id, section, loaded => {
       if (session !== version) return;
@@ -386,11 +638,20 @@ function openList(id) {
       feedback('No s’ha pogut carregar la memòria dels productes. Recarrega la llista.', true);
     }));
     subscriptions.push(watch(uid, id, section, (products, fromCache) => {
-      if (session !== version || (fromCache && !lists[section])) return;
+      if (session !== version) return;
+      if (fromCache) { confirmed.delete(section); connectionStatus(); return; }
+      confirmed.add(section);
       const loading = !lists[section];
-      lists[section] = products;
+      serverLists[section] = products;
+      displayTrip();
       if (loading && tabs.every(t => lists[t])) feedback('');
-      render();
+      saveSnapshot(uid, id, section, products).then(saved => {
+        if (session !== version) return;
+        trip = saved;
+        storageFailed = false;
+        displayTrip();
+        flushTrip();
+      }).catch(() => { if (session === version) { storageFailed = true; connectionStatus(); } });
     }, error => {
       if (session !== version) return;
       if (error.code === 'permission-denied' && id !== uid) {
@@ -410,9 +671,12 @@ function rememberList(id) {
 }
 
 function returnToOwn() {
+  const unsynced = trip?.pending.length || 0;
+  if (ownerId && ownerId !== uid) forgetTrip(uid, ownerId).catch(() => {});
   rememberList(uid);
   openList(uid);
-  $('#list-notice').textContent = 'La llista compartida ja no està disponible. Tens oberta la teva llista.';
+  $('#list-notice').textContent = 'La llista compartida ja no està disponible. Tens oberta la teva llista.' +
+    (unsynced ? ' No s’han pogut sincronitzar els canvis pendents.' : '');
 }
 
 $('#active-list').onchange = event => {
@@ -420,6 +684,7 @@ $('#active-list').onchange = event => {
   rememberList(id);
   $('#list-notice').textContent = '';
   openList(id);
+  if (navigator.onLine && invitations.length) resumeOtherTrips(uid, new Set([uid, ...invitations.map(invite => invite.id)]));
 };
 
 async function updateGuest(email) {
@@ -476,11 +741,15 @@ observeAccount(user => {
     if (localStorage.getItem('marcbook-compra-tab-' + uid) === 'llar') tab = 'llar';
     preferred = localStorage.getItem('marcbook-compra-llista-' + uid) || uid;
   } catch {}
+  let market = false;
+  try { market = Boolean(uid) && sessionStorage.getItem('compra-mercat-' + uid) === 'true'; } catch {}
+  document.body.classList.toggle('market-mode', market);
+  $('#market').setAttribute('aria-pressed', String(market));
   $('#login').disabled = false;
   $('#workspace').hidden = $('#logout').hidden = !user;
   $('#access').hidden = Boolean(user);
   $('#account').textContent = user?.email ?? '';
-  openList(preferred === uid ? uid : null);
+  openList(preferred);
   if (!user) return;
   stopSharing = watchSharing(user, email => {
     if (account !== user) return;
@@ -489,6 +758,7 @@ observeAccount(user => {
   }, incoming => {
     if (account !== user) return;
     invitations = incoming;
+    resumeOtherTrips(uid, new Set([uid, ...incoming.map(invite => invite.id)]));
     const selected = ownerId || preferred;
     if (selected !== uid && !incoming.some(entry => entry.id === selected)) returnToOwn();
     else if (!ownerId) openList(selected);

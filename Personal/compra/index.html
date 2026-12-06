@@ -7,11 +7,12 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./cistell-192.png">
   <link rel="apple-touch-icon" href="./cistell-192.png">
-  <link rel="stylesheet" href="./compra.css?v=4">
+  <link rel="stylesheet" href="./compra.css?v=5">
   <title>Llista de la compra · MarcBook</title>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0 0 5m0-12v7h-7"/></symbol>
     <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M20 4c-8-1-15 2-15 9 0 3 2 5 5 5 7 0 10-7 10-14Z"/><path d="M4 21 15 10"/></symbol>
     <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M5 10v11h14V10M9 21v-7h6v7"/></symbol>
     <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M2.5 20v-2c0-3 2.4-5 6.5-5s6.5 2 6.5 5v2m.5-15a3 3 0 0 1 0 6m2 3c2 .5 3.5 2 3.5 4v2"/></symbol>
@@ -21,7 +22,7 @@
     <symbol id="i-key" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/></symbol>
     <symbol id="i-exit" viewBox="0 0 24 24"><path d="M10 4H5v16h5m-1-8h12m-4-4 4 4-4 4"/></symbol>
   </defs></svg>
-  <header><div class="wrap top"><a class="brand" href="../../#/personal"><img src="../../assets/logo-mb.webp" alt="">MarcBook</a><button id="logout" class="text-button" hidden><svg class="icon" aria-hidden="true"><use href="#i-exit"/></svg> Surt del compte</button></div></header>
+  <header><div class="wrap top"><a class="brand" href="../../#/personal"><img src="../../assets/logo-mb.webp" alt="">MarcBook</a><div class="header-tools"><button id="reload" aria-label="Recarrega la pàgina" title="Recarrega la pàgina"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg></button><button id="logout" class="text-button" hidden><svg class="icon" aria-hidden="true"><use href="#i-exit"/></svg> Surt del compte</button></div></div></header>
   <main class="wrap">
     <div class="cover">
       <div class="cover-copy">
@@ -49,6 +50,10 @@
           <p id="share-status" role="status"></p>
         </div>
       </details>
+      <div class="trip-tools">
+        <button id="market" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-bag"/></svg> Mode supermercat</button>
+        <p id="connection" role="status"></p>
+      </div>
       <nav aria-label="Llistes de la compra">
         <button data-tab="menjar" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-leaf"/></svg> Menjar <span class="count">–</span></button>
         <button data-tab="llar" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg> Neteja i llar <span class="count">–</span></button>
@@ -95,7 +100,24 @@
     <div class="actions"><button type="button" data-close>Tanca</button><button class="primary">Afegeix a la llista</button></div>
   </form></dialog>
   <script type="module">
-    import('./app.js?v=4').catch(() => {
+    document.querySelector('#reload').onclick = () => location.reload();
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').then(registration => {
+        const worker = registration.installing;
+        const update = () => {
+          document.documentElement.dataset.shell = registration.active ? 'ready' :
+            worker?.state === 'redundant' ? 'failed' : 'loading';
+          window.dispatchEvent(new Event('shellchange'));
+        };
+        worker?.addEventListener('statechange', update);
+        navigator.serviceWorker.addEventListener('controllerchange', update);
+        update();
+      }).catch(() => {
+        document.documentElement.dataset.shell = 'failed';
+        window.dispatchEvent(new Event('shellchange'));
+      });
+    }
+    import('./app.js?v=5').catch(() => {
       const feedback = document.querySelector('#feedback');
       feedback.classList.add('error');
       feedback.textContent = 'No s’ha pogut obrir la llista. Comprova la connexió i recarrega la pàgina.';
