@@ -40,6 +40,12 @@ function snapshotRows(products) {
 export function saveSnapshot(user, owner, section, products) {
   return record(user, owner, 'readwrite', trip => { trip.sections[section] = snapshotRows(products); });
 }
+export function saveCatalogSnapshot(user, owner, section, entries) {
+  return record(user, owner, 'readwrite', trip => {
+    trip.catalog ??= {};
+    trip.catalog[section] = entries.map(({name, category, quantity}) => ({name, category, quantity}));
+  });
+}
 export function queueChange(user, owner, action) {
   return record(user, owner, 'readwrite', trip => { trip.pending.push(action); });
 }

@@ -1,15 +1,16 @@
 import { observeAccount, login, logout } from './firebase.js';
 import { categories, entriesFor, suggestions, key } from './catalog.js';
 import { calendarDay, dueProducts } from './recommendations.js';
-import { change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError } from './shopping.js?v=3';
+import { editCatalog, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError } from './shopping.js?v=6';
 
-import { readTrip, saveSnapshot, queueChange, finishChange, forgetTrip, tripOwners, projectChanges } from './trip.js';
+import { readTrip, saveCatalogSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, tripOwners, projectChanges } from './trip.js?v=6';
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
 const tabs = Object.keys(categories);
 const labels = {menjar:'Menjar', llar:'Neteja i llar'};
 let memory = {}, manualCategory = false, manualQuantity = false;
+let editingCatalog;
 let patterns = {}, recommendationErrors = new Set();
 let today = calendarDay(Date.now());
 let tab = 'menjar';
@@ -214,7 +215,7 @@ async function flushTrip() {
 channel?.addEventListener('message', ({data}) => {
   if (uid && data.user === uid && data.owner === ownerId) loadTrip();
 });
-window.addEventListener('online', () => { syncMessage = ''; connectionStatus(); flushTrip(); });
+window.addEventListener('online', () => { syncMessage = ''; renderCatalog(); connectionStatus(); flushTrip(); });
 window.addEventListener('offline', displayTrip);
 window.addEventListener('shellchange', connectionStatus);
 $('#reload').onclick = () => {
@@ -320,7 +321,7 @@ window.setInterval(refreshDate, 60000);
 
 function controls() {
   for (const node of all('nav button,#content button,#content input,#undo,dialog button,dialog input,dialog textarea,dialog select')) {
-    node.disabled = busy || writingLocal;
+    node.disabled = busy || writingLocal || node.dataset.unavailable === 'true';
   }
   $('#reload').disabled = writingLocal;
   $('#active-list').disabled = busy || writingLocal || sharingBusy;
@@ -335,7 +336,9 @@ function render() {
     button.setAttribute('aria-pressed', String(section === tab));
     button.setAttribute('aria-label', labels[section] + (typeof count === 'number' ? ', ' + count + ' pendents' : ''));
   }
+  const openingContent = $('#content').hidden && lists[tab];
   $('#content').hidden = !lists[tab];
+  if (openingContent) followCatalogLink();
   const entries = Object.entries(lists[tab] ?? {}).sort((a,b) => collator.compare(a[1].name,b[1].name));
   const groups = [];
   for (const category of categories[tab]) {
@@ -354,6 +357,7 @@ function render() {
   $('#undo-bar').hidden = !last;
   $('#deleted').textContent = last ? 'Has eliminat «' + last.product.name + '».' : '';
   renderRecommendations();
+  renderCatalog();
   controls();
   connectionStatus();
 }
@@ -409,15 +413,99 @@ async function perform(section, operation, success, whenOffline) {
 
 for (const button of all('[data-tab]')) button.onclick = () => {
   tab = button.dataset.tab;
+  $('#catalog-search').value = '';
   try { localStorage.setItem('marcbook-compra-tab-' + uid, tab); } catch {}
   $('#purchased').open = false;
   render();
 };
 
 function catalog() {
-  return entriesFor(tab, lists[tab], memory[tab]);
+  return entriesFor(tab, lists[tab], memory[tab] ?? trip?.catalog?.[tab]);
 }
 
+function renderCatalog() {
+  const panel = $('#catalog-panel');
+  const entries = catalog();
+  $('#catalog-count').textContent = entries.size;
+  if (!panel.open) { $('#catalog-rows').replaceChildren(); return; }
+  const offline = offlineFor(tab);
+  $('#catalog-new').disabled = offline || busy;
+  $('#catalog-new').dataset.unavailable = String(offline);
+  $('#catalog-status').textContent = offline ? 'Pots apuntar productes. Per editar el catàleg cal connexió.' : '';
+  const search = key($('#catalog-search').value);
+  const items = [...entries.values()].filter(p => key(p.name).includes(search))
+    .sort((a,b) => collator.compare(a.name,b.name));
+  const pendingRows = new Map(Object.entries(lists[tab] ?? {}).filter(([,p]) => !p.bought).map(([id,product]) => [key(product.name), {id, product}]));
+  const groups = [];
+  for (const category of categories[tab]) {
+    const members = items.filter(p => p.category === category);
+    if (!members.length) continue;
+    const group = element('section', undefined, 'catalog-group');
+    group.append(element('h3', category));
+    for (const product of members) {
+      const row = element('div', undefined, 'catalog-row');
+      const text = element('div', product.name, 'task-text');
+      if (product.quantity) text.append(element('span', product.quantity, 'quantity'));
+      const edit = element('button', 'Edita');
+      edit.setAttribute('aria-label', 'Edita la fitxa de ' + product.name);
+      edit.dataset.unavailable = String(offline);
+      edit.disabled = offline || busy;
+      edit.onclick = () => openCatalogEditor(product);
+      const pendingRow = pendingRows.get(key(product.name));
+      const add = element('button', pendingRow ? 'A la compra' : '+ Apunta');
+      add.setAttribute('aria-label', (pendingRow ? 'Edita a la compra: ' : 'Apunta ') + product.name);
+      add.dataset.unavailable = String(Boolean(pendingRow) && offline);
+      add.disabled = (Boolean(pendingRow) && offline) || busy || writingLocal;
+      add.onclick = () => pendingRow ? openEditor(pendingRow) : addFromCatalog(product);
+      row.append(text, edit, add);
+      group.append(row);
+    }
+    groups.push(group);
+  }
+  $('#catalog-rows').replaceChildren(...(groups.length ? groups : [element('p', 'Cap producte amb aquesta cerca.')]));
+}
+
+function addFromCatalog({name, category, quantity}) {
+  const id = crypto.randomUUID(), section = tab;
+  const fields = {name, category, quantity};
+  const options = {autoQuantity:true, autoCategory:true};
+  const local = () => storeAction({type:'add', section, entries:[{id, fields}], options});
+  if (queueFor(section)) return local();
+  write(section, products => {
+    if (Object.values(products).some(p => !p.bought && key(p.name) === key(name))) {
+      throw new ProductError('Aquest producte ja està pendent.');
+    }
+    saveProduct(products, id, fields, null, false);
+  }, () => feedback('«' + name + '» afegit a pendents.'), options, local);
+}
+
+function openCatalogEditor(product) {
+  editingCatalog = product;
+  $('#catalog-name').value = product?.name ?? '';
+  $('#catalog-quantity').value = product?.quantity ?? '';
+  $('#catalog-category').replaceChildren(...categories[tab].map(c => new Option(c,c)));
+  $('#catalog-category').value = product?.category ?? 'Altres';
+  $('#catalog-name').readOnly = Boolean(product);
+  $('#catalog-editor').showModal();
+  formStatus('');
+  $(product ? '#catalog-quantity' : '#catalog-name').focus();
+}
+
+function followCatalogLink() {
+  if (location.hash !== '#cataleg' || !uid || $('#content').hidden) return;
+  $('#catalog-panel').open = true;
+  $('#catalog-panel').scrollIntoView({block:'start'});
+}
+window.addEventListener('hashchange', followCatalogLink);
+$('#catalog-panel').ontoggle = renderCatalog;
+$('#catalog-search').oninput = renderCatalog;
+$('#catalog-new').onclick = () => openCatalogEditor();
+$('#catalog-form').onsubmit = event => {
+  event.preventDefault();
+  const fields = {name:$('#catalog-name').value.trim(), quantity:$('#catalog-quantity').value.trim(), category:$('#catalog-category').value};
+  if (!fields.name) { formStatus('Escriu el nom del producte.'); return; }
+  perform(tab, () => editCatalog(uid, ownerId, tab, editingCatalog, fields), () => $('#catalog-editor').close());
+};
 function hideSuggestions() {
   $('#suggestions').hidden = true;
   $('#suggestions').replaceChildren();
@@ -606,7 +694,10 @@ function openList(id) {
   busy = false;
   editing = null;
   for (const dialog of all('dialog')) { dialog.close(); dialog.querySelector('form').reset(); }
+  $('#catalog-panel').open = Boolean(id) && location.hash === '#cataleg';
   $('#purchased').open = $('#sharing').open = false;
+  $('#catalog-search').value = '';
+  editingCatalog = undefined;
   feedback(id ? 'Carregant la llista…' : '');
   showSharing();
   render();
@@ -625,6 +716,10 @@ function openList(id) {
     subscriptions.push(watchMemory(uid, id, section, entries => {
       if (session !== version) return;
       memory[section] = entries;
+      saveCatalogSnapshot(uid, id, section, entries).catch(() => {
+        if (version === session) feedback('No s’ha pogut desar el catàleg per consultar-lo sense cobertura.', true);
+      });
+      if (tab === section) renderCatalog();
       if (tab === section) {
         renderRecommendations();
         if (!busy) refreshSuggestions();

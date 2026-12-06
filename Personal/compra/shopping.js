@@ -2,7 +2,7 @@ import { collection, doc, query, where, onSnapshot, runTransaction, serverTimest
 import { auth, db } from './firebase.js';
 
 import { calendarDay, isPostponed, purchasePatterns } from './recommendations.js';
-import { initialCatalog, key } from './catalog.js';
+import { entriesFor, initialCatalog, key } from './catalog.js';
 
 export class ProductError extends Error {}
 export class Duplicate extends ProductError {}
@@ -93,6 +93,22 @@ export function postpone(uid, ownerId, tab, proposal, fields) {
 
 function sameFields(a, b) {
   return a?.name === b.name && a.category === b.category && a.quantity === b.quantity;
+}
+
+// Product names identify the shared defaults used by autocomplete and restocking.
+export async function editCatalog(uid, ownerId, tab, original, fields) {
+  const ref = list(uid, ownerId, tab);
+  const target = await catalogRef(ref, fields.name);
+  return runTransaction(db, async tx => {
+    const [listDoc, stored] = await Promise.all([tx.get(ref), tx.get(target)]);
+    const entries = entriesFor(tab, listDoc.data()?.products, stored.exists() ? [stored.data()] : []);
+    const current = entries.get(key(fields.name));
+    if (!original && current) throw new ProductError('Ja hi ha un producte amb aquest nom al catàleg.');
+    if (original && !sameFields(current, original)) {
+      throw new ProductError('La fitxa ha canviat. Tanca-la i torna-la a obrir.');
+    }
+    tx.set(target, fields, {merge:true});
+  });
 }
 
 // All reads precede all writes. The same transaction commits the list, its
