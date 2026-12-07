@@ -1,150 +1,227 @@
 (() => {
-  const section = document.getElementById('missions');
-  const notebook = new Map();
+  const find = id => document.getElementById(id);
+  const completed = new Map();
+  const observed = new Set();
   let flight;
-  let record;
   let mission;
+  let guess = null;
+  let attemptSolved = false;
+  let inverseNeedsRevision = false;
 
-  function questions({ initialNm }) {
-    return [
-      {
-        title: 'Comparer deux sondes',
-        scene: `Dans un espace sans expansion, une sonde mesure une lumière de ${initialNm} nm. Une seconde sonde reçoit cette lumière plus loin.`,
-        question: 'Quelle longueur d’onde mesurera la seconde sonde ?',
-        choices: ['Moins de ' + initialNm + ' nm', initialNm + ' nm', 'Plus de ' + initialNm + ' nm'],
-        correct: () => 1,
-        hint: 'Compare l’écart entre les crêtes au départ et à l’arrivée.',
-        explain: ({ nm }) => `La seconde sonde mesure aussi ${nm} nm. La lumière a parcouru une distance supplémentaire. Les crêtes ont gardé le même écart.`
-      },
-      {
-        title: 'Préparer une observation',
-        scene: `Une galaxie émet une lumière de ${initialNm} nm. Pendant le voyage, la distance entre les galaxies est multipliée par 1,5.`,
-        question: 'Que pourra détecter un appareil sensible uniquement à la lumière visible ?',
-        choices: ['Aucun signal de cette source, car il arrivera dans l’infrarouge.', 'Un signal de même couleur qu’au départ.', 'Un signal visible décalé vers le rouge.'],
-        correct: ({ infrared }) => infrared ? 0 : 2,
-        hint: 'Repère la mesure d’arrivée sur la bande du spectre.',
-        explain: ({ nm, infrared }) => infrared
-          ? `À ${nm} nm, le signal arrive dans l’infrarouge. L’œil humain ne le voit pas. Un détecteur infrarouge peut le capter.`
-          : `À ${nm} nm, la lumière reste visible. Les crêtes sont plus éloignées qu’au départ et la couleur s’est décalée vers le rouge.`
-      },
-      {
-        title: 'Guider un télescope lointain',
-        scene: 'Imaginons que l’expansion s’arrête pendant le voyage. Un télescope reçoit la lumière bien après cet arrêt.',
-        question: 'Sur quelle longueur d’onde faut-il régler le télescope pour recevoir le signal ?',
-        choices: ['Celle du départ', 'Celle mesurée au moment de l’arrêt', 'Une longueur d’onde encore plus grande'],
-        correct: () => 1,
-        hint: 'Compare la mesure au moment de l’arrêt avec celle de l’arrivée.',
-        explain: ({ nm }) => `Le télescope reçoit le signal à ${nm} nm. Depuis l’arrêt de l’expansion, les deux crêtes ont continué d’avancer en gardant le même écart.`
-      }
-    ];
+  // Each prediction has an observation that can test it at the end of the trip.
+  function missionFor({step, initialNm}) {
+    if (step === 1) return {
+      title: 'Comparer deux sondes',
+      scene: `Dans un espace sans expansion, une sonde mesure ${initialNm} nm. Une seconde sonde reçoit le signal plus loin.`,
+      question: 'Quelle longueur d’onde mesurera la seconde sonde ?',
+      guesses: [`Moins de ${initialNm} nm`, `${initialNm} nm`, `Plus de ${initialNm} nm`],
+      correctGuess: () => 1,
+      observe: 'Suis le rond et le losange pendant leur voyage.',
+      evidenceQuestion: 'Quelle observation explique la mesure de la seconde sonde ?',
+      evidence: ({nm}) => [
+        `Les deux crêtes ont avancé. Leur écart est passé de ${initialNm} nm à ${nm} nm : il est resté le même.`,
+        'Les deux crêtes sont restées près de la première sonde.',
+        'Les crêtes se sont écartées pendant leur voyage.'
+      ],
+      correctEvidence: () => 0,
+      hint: 'Compare la position des crêtes, puis leur écart au départ et à l’arrivée.',
+      explain: ({nm}) => `La seconde sonde reçoit le signal à ${nm} nm. Sans expansion, la lumière avance en gardant sa longueur d’onde.`
+    };
+    if (step === 2) return {
+      title: 'Préparer une observation',
+      scene: `Une galaxie émet une lumière de ${initialNm} nm. Pendant le voyage, la distance entre les galaxies est multipliée par 1,5.`,
+      question: 'Que détectera un appareil sensible uniquement à la lumière visible ?',
+      guesses: ['Aucun signal de cette source.', 'Un signal de même couleur qu’au départ.', 'Un signal visible décalé vers le rouge.'],
+      correctGuess: ({infrared}) => infrared ? 0 : 2,
+      observe: 'Repère la mesure d’arrivée sur le spectre.',
+      evidenceQuestion: 'Que montre la mesure d’arrivée sur le spectre ?',
+      evidence: ({nm}) => [
+        `À ${nm} nm, le signal garde sa couleur de départ.`,
+        `À ${nm} nm, le signal se trouve dans l’infrarouge.`,
+        `À ${nm} nm, le signal est décalé vers le rouge et reste visible.`
+      ],
+      correctEvidence: ({infrared}) => infrared ? 1 : 2,
+      hint: 'Regarde de quel côté de la limite entre lumière visible et infrarouge se trouve le curseur.',
+      explain: ({nm, infrared}) => infrared
+        ? `Le signal arrive à ${nm} nm. Seul un appareil sensible à l’infrarouge pourra le détecter ici.`
+        : `Le signal arrive à ${nm} nm. L’appareil sensible à la lumière visible pourra le détecter.`
+    };
+    return {
+      title: 'Guider un télescope lointain',
+      scene: 'Un télescope reçoit la lumière bien après l’arrêt de l’expansion.',
+      question: 'Sur quelle longueur d’onde faut-il régler le télescope ?',
+      guesses: ['Celle du départ', 'Celle mesurée au moment de l’arrêt', 'Une longueur d’onde encore plus grande'],
+      correctGuess: () => 1,
+      observe: 'Compare la longueur d’onde à l’arrêt de l’expansion et à l’arrivée.',
+      evidenceQuestion: 'Quelle observation te permet de régler le télescope ?',
+      evidence: ({nm}) => [
+        `À l’arrivée, la lumière a retrouvé sa valeur de départ de ${initialNm} nm.`,
+        `Le signal a continué d’avancer. On mesure ${nm} nm à l’arrêt de l’expansion et à l’arrivée.`,
+        'La longueur d’onde a continué d’augmenter après l’arrêt de l’expansion.'
+      ],
+      correctEvidence: () => 1,
+      hint: 'Relis les mesures au moment de l’arrêt et à l’arrivée.',
+      explain: ({nm}) => `Le télescope doit être réglé sur ${nm} nm. Une fois l’expansion arrêtée, les crêtes avancent en gardant le même écart.`
+    };
   }
 
-  section.innerHTML = `
-    <div class="mission-heading">
-      <h2>Carnet de missions</h2>
-      <span class="mission-progress" id="mission-progress"></span>
-    </div>
-    <h3 id="mission-title"></h3>
-    <p id="mission-scene"></p>
-    <form id="mission-form">
-      <fieldset>
-        <legend id="mission-question"></legend>
-        <div class="mission-choices" id="mission-choices"></div>
+  find('prediction').innerHTML = `
+    <details id="mission-prediction">
+      <summary>Je prévois <span>· facultatif</span></summary>
+      <p id="mission-scene"></p>
+      <fieldset><legend id="mission-question"></legend>
+        <div class="mission-choices" id="mission-guesses"></div>
       </fieldset>
-      <div class="mission-actions">
-        <button type="submit" id="mission-check">Enregistrer ma prévision</button>
-        <a class="mission-return" href="#toggle">Revenir à la simulation</a>
-        <p id="mission-feedback" role="status"></p>
-      </div>
-    </form>`;
+    </details>
+    <p id="mission-observe"><strong>J’observe</strong> <span></span> <a href="#mission-title" id="mission-explain-link" hidden>J’explique ↓</a></p>`;
+  find('missions').innerHTML = `
+    <div class="mission-heading">
+      <h2>Carnet de missions</h2><span id="mission-progress"></span>
+    </div>
+    <h3 id="mission-title" tabindex="-1"></h3>
+    <p id="mission-not-yet">Termine le voyage pour expliquer ton observation. <a href="#toggle">Revenir à la simulation</a></p>
+    <form id="mission-evidence" hidden>
+      <p id="mission-recall"></p>
+      <fieldset><legend id="evidence-question"></legend>
+        <div class="mission-choices" id="evidence-choices"></div>
+      </fieldset>
+      <button type="submit" id="mission-check">Vérifier mon explication</button>
+    </form>
+    <p id="mission-feedback" role="status"></p>
+    <a id="mission-final-link" href="#inverse" hidden>Relever le défi final ↓</a>
+    <details id="inverse">
+      <summary>Défi final · Le message du télescope</summary>
+      <p>Un télescope reçoit une lumière rouge de <strong>675 nm</strong>. Pendant tout le voyage, l’espace s’est agrandi. Les distances ont été multipliées par 1,5.</p>
+      <form id="inverse-form">
+        <label>La galaxie a-t-elle forcément émis du rouge ?
+          <select id="inverse-conclusion" required><option value="">Choisir</option><option value="oui">Oui</option><option value="non">Non</option></select>
+        </label>
+        <p>Trouve un voyage qui justifie ta réponse. <a href="#initial-color">Tester un voyage</a></p>
+        <fieldset>
+          <legend>Les mesures de mon voyage</legend>
+          <div class="inverse-fields">
+            <label>Voyage <select id="inverse-step" required>
+              <option value="">Choisir</option><option value="1">Sans expansion</option><option value="2">Avec expansion</option><option value="3">Avec arrêt de l’expansion</option>
+            </select></label>
+            <label>À l’émission (nm) <input id="inverse-start" type="number" inputmode="numeric" min="1" step="1" required></label>
+            <label>À l’arrivée (nm) <input id="inverse-end" type="number" inputmode="numeric" min="1" step="1" required></label>
+          </div>
+        </fieldset>
+        <button type="submit">Vérifier ma preuve</button>
+      </form>
+      <p id="inverse-feedback" role="status"></p>
+    </details>`;
 
-  const element = id => section.querySelector('#mission-' + id);
-  const choices = element('choices');
-  const form = element('form');
-  const submit = element('check');
-  const feedback = element('feedback');
-
-  function updateProgress() {
-    const count = notebook.get(flight.initialNm).filter(entry => entry.solved).length;
-    const prefix = count === 1 ? '1 mission réussie' : count + ' missions réussies';
-    element('progress').textContent = `${prefix} sur 3 · Départ à ${flight.initialNm} nm`;
-  }
-
-  function checkPrediction() {
-    if (record.guess === null || record.solved || !flight.arrived) return;
-    if (mission.correct(flight) === record.guess) {
-      record.solved = true;
-      record.explanation = mission.explain(flight);
-      record.message = 'Mission réussie. ' + record.explanation;
-    } else {
-      record.message = `À l’arrivée, tu mesures ${flight.nm} nm. ${mission.hint} Tu peux modifier ta réponse.`;
-    }
-  }
-
-  function displayFeedback() {
-    const saved = record.solved && !flight.arrived ? 'Voyage précédent validé. ' + record.explanation : record.message;
-    const message = saved || (record.guess === null ? '' :
-      'Prévision enregistrée. ' + (flight.step === 3 && !flight.frozen
-        ? 'Arrête l’expansion, puis observe la lumière jusqu’à l’arrivée.'
-        : 'Observe la lumière jusqu’à l’arrivée.'));
-    if (feedback.textContent !== message) feedback.textContent = message;
-    feedback.classList.toggle('mission-success', record.solved);
-    form.querySelector('fieldset').disabled = record.solved;
-    submit.hidden = record.solved;
-    submit.textContent = flight.arrived ? 'Vérifier ma réponse' : 'Enregistrer ma prévision';
-    updateProgress();
-  }
-
-  function showMission() {
-    mission = questions(flight)[flight.step - 1];
-    element('title').textContent = `Mission ${flight.step} · ${mission.title}`;
-    element('scene').textContent = mission.scene;
-    element('question').textContent = mission.question;
-    choices.replaceChildren();
-    mission.choices.forEach((text, index) => {
+  function addChoices(container, name, choices) {
+    container.replaceChildren();
+    choices.forEach((text, index) => {
       const label = document.createElement('label');
       const radio = document.createElement('input');
       radio.type = 'radio';
-      radio.name = 'mission-choice';
+      radio.name = name;
       radio.value = index;
-      radio.required = true;
-      radio.checked = index === record.guess;
+      radio.required = name === 'mission-evidence';
       label.append(radio, document.createTextNode(text));
-      choices.append(label);
+      container.append(label);
     });
   }
 
-  form.addEventListener('submit', event => {
-    event.preventDefault();
-    if (!flight || record.solved) return;
-    const selected = choices.querySelector('input:checked');
-    if (!selected) return;
-    record.guess = Number(selected.value);
-    record.message = '';
-    checkPrediction();
-    displayFeedback();
+  function updateProgress() {
+    const count = completed.get(flight.initialNm)?.size || 0;
+    find('mission-progress').textContent = `${count} mission${count === 1 ? ' réussie' : 's réussies'} sur 3 · Départ à ${flight.initialNm} nm`;
+  }
+
+  function resetAttempt() {
+    mission = missionFor(flight);
+    guess = null;
+    attemptSolved = false;
+    find('mission-prediction').open = false;
+    find('mission-title').textContent = `J’explique · Mission ${flight.step} · ${mission.title}`;
+    find('mission-scene').textContent = mission.scene;
+    find('mission-question').textContent = mission.question;
+    addChoices(find('mission-guesses'), 'mission-guess', mission.guesses);
+    find('mission-feedback').textContent = '';
+    find('mission-feedback').classList.remove('mission-success');
+    find('mission-evidence').querySelector('fieldset').disabled = false;
+    find('mission-check').hidden = false;
+  }
+
+  find('mission-guesses').addEventListener('change', event => {
+    if (!flight.canPredict) return;
+    guess = Number(event.target.value);
+    find('mission-prediction').querySelector('summary span').textContent = '· prévision enregistrée';
   });
 
+  function journeyKey(step, start, end) {
+    return [step, start, end].join('/');
+  }
+
   window.updateMission = next => {
-    const changed = !flight || flight.step !== next.step || flight.initialNm !== next.initialNm;
-    const restarted = !changed && flight.arrived && !next.arrived;
+    const newRun = !flight || next.step !== flight.step || next.initialNm !== flight.initialNm
+      || next.runId !== flight.runId || (flight.arrived && !next.arrived);
+    const newlyArrived = next.arrived && (newRun || !flight.arrived);
     flight = next;
-    if (!notebook.has(flight.initialNm)) {
-      notebook.set(flight.initialNm, Array.from({ length: 3 }, () => ({
-        guess: null, solved: false, message: ''
-      })));
+    if (newRun) resetAttempt();
+    const pre = find('mission-prediction');
+    pre.hidden = !next.canPredict;
+    if (pre.hidden) pre.open = false;
+    pre.querySelector('summary span').textContent = guess === null ? '· facultatif' : '· prévision enregistrée';
+    find('mission-observe').querySelector('span').textContent = mission.observe;
+    find('mission-explain-link').hidden = !next.arrived;
+    find('mission-final-link').hidden = !(next.step === 3 && next.arrived);
+    find('mission-not-yet').hidden = next.arrived;
+    find('mission-evidence').hidden = !next.arrived;
+    if (newlyArrived) {
+      observed.add(journeyKey(next.step, next.initialNm, next.nm));
+      find('mission-recall').textContent = guess === null ? '' : 'Ma prévision : ' + mission.guesses[guess];
+      find('evidence-question').textContent = mission.evidenceQuestion;
+      addChoices(find('evidence-choices'), 'mission-evidence', mission.evidence(next));
     }
-    record = notebook.get(flight.initialNm)[flight.step - 1];
-    if ((restarted || (changed && !flight.arrived && record.message)) && !record.solved) {
-      record.guess = null;
-      record.message = '';
-    }
-    if (changed || restarted) showMission();
-    if (record.solved && flight.arrived) {
-      record.explanation = mission.explain(flight);
-      record.message = 'Mission réussie. ' + record.explanation;
-    }
-    checkPrediction();
-    displayFeedback();
+    updateProgress();
   };
+
+  find('mission-evidence').addEventListener('submit', event => {
+    event.preventDefault();
+    if (!flight.arrived || attemptSolved) return;
+    const selected = find('evidence-choices').querySelector('input:checked');
+    if (!selected) return;
+    const feedback = find('mission-feedback');
+    if (Number(selected.value) !== mission.correctEvidence(flight)) {
+      feedback.textContent = mission.hint + ' Tu peux revoir ton explication.';
+      return;
+    }
+    attemptSolved = true;
+    if (!completed.has(flight.initialNm)) completed.set(flight.initialNm, new Set());
+    completed.get(flight.initialNm).add(flight.step);
+    const revised = guess !== null && guess !== mission.correctGuess(flight);
+    feedback.textContent = (revised ? 'Mission réussie. Ton observation t’a permis de réviser ta prévision. ' : 'Mission réussie. ') + mission.explain(flight);
+    feedback.classList.add('mission-success');
+    find('mission-evidence').querySelector('fieldset').disabled = true;
+    find('mission-check').hidden = true;
+    updateProgress();
+  });
+
+  find('mission-final-link').addEventListener('click', () => { find('inverse').open = true; });
+  const inverseForm = find('inverse-form');
+  inverseForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const step = Number(find('inverse-step').value);
+    const start = find('inverse-start').valueAsNumber;
+    const end = find('inverse-end').valueAsNumber;
+    const answer = find('inverse-conclusion').value;
+    const feedback = find('inverse-feedback');
+    if (!observed.has(journeyKey(step, start, end))) {
+      feedback.textContent = 'Vérifie les deux mesures dans le simulateur. Le voyage indiqué doit être joué jusqu’à l’arrivée.';
+    } else if (end !== 675) {
+      feedback.textContent = `Ton voyage arrive à ${end} nm. Cherche celui qui arrive à 675 nm.`;
+    } else if (step !== 2 || start !== 450 || answer !== 'non') {
+      feedback.textContent = 'Compare la couleur émise et la couleur reçue. Revois ta conclusion à partir de ces mesures.';
+      inverseNeedsRevision = true;
+    } else {
+      feedback.textContent = (inverseNeedsRevision ? 'Défi réussi. Tu as révisé ta réponse avec les mesures. ' : 'Défi réussi. ') +
+        'La galaxie a émis du bleu à 450 nm. Avec l’expansion, le télescope a reçu du rouge à 675 nm.';
+      feedback.classList.add('mission-success');
+      for (const control of inverseForm.elements) control.disabled = true;
+    }
+  });
 })();

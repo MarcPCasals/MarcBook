@@ -19,6 +19,7 @@ let previousFrame = null;
 let frameId;
 let initialNm = Number(get('initial-color').value);
 let waveWidth;
+let runId = 0;
 
 function positionAt(t) {
   // Integrate dχ/dt = c/a. After the stop, add the remaining distance at fixed a.
@@ -84,6 +85,48 @@ function draw() {
   get('reading').firstChild.nodeValue = nm + ' ';
   get('pointer').style.left = (nm - 400) / 6 + '%';
   if (get('hue').textContent !== color.name) get('hue').textContent = color.name;
+  const arrived = time >= arrivalTime();
+  window.drawMeasurements({step, initialNm, nm, scale, freezeNm: frozenWavelength(), arrived, waveWidth, firstX, runId});
+  if (step === 2 && arrived) positionTargets(firstX, spacing);
+}
+
+function frozenWavelength() {
+  return freezeTime === null ? null : Math.round(initialNm * positionAt(freezeTime).scale);
+}
+
+function positionTargets(firstX, spacing) {
+  const waveTarget = get('point-wave');
+  waveTarget.style.left = firstX + 'px';
+  waveTarget.style.width = spacing + 'px';
+  const map = get('space-figure').getBoundingClientRect();
+  const markerA = get('space-marker-a').querySelector('circle').getBoundingClientRect();
+  const markerB = get('space-marker-b').querySelector('circle').getBoundingClientRect();
+  const spaceTarget = get('point-space');
+  spaceTarget.style.left = (markerA.left + markerA.width / 2 - map.left) + 'px';
+  spaceTarget.style.top = (markerA.top - map.top - 4) + 'px';
+  spaceTarget.style.width = (markerB.left - markerA.left) + 'px';
+}
+
+const targetPairs = [
+  {figure: 'space-figure', target: 'point-space', hint: 'Les trois intervalles ont grandi. Montre celui entre A et B.',
+   found: 'Oui, l’intervalle A–B s’est allongé.'},
+  {figure: 'wave-figure', target: 'point-wave', hint: 'Regarde la flèche entre le rond et le losange.',
+   found: 'Oui, l’écart entre les crêtes a augmenté.'}
+];
+for (const pair of targetPairs) {
+  const target = get(pair.target);
+  get(pair.figure).addEventListener('click', event => {
+    if (target.hidden) return;
+    if (event.target !== target) {
+      get('point-feedback').textContent = pair.hint;
+      return;
+    }
+    target.setAttribute('aria-pressed', 'true');
+    const done = targetPairs.every(item => get(item.target).getAttribute('aria-pressed') === 'true');
+    get('point-feedback').textContent = done
+      ? 'Tu as repéré les deux écarts. Tous deux ont été multipliés par 1,5.'
+      : pair.found + ' Montre maintenant le changement sur l’autre dessin.';
+  });
 }
 
 function updateControls() {
@@ -98,13 +141,24 @@ function updateControls() {
   get('status').textContent = finished ? 'Lumière arrivée' : playing ? 'Voyage en cours'
     : waiting ? 'En pause pour la prévision' : time === 0 ? 'Prêt au départ' : 'Voyage en pause';
   const nm = Math.round(initialNm * positionAt(time).scale);
-  if (finished || freezeTime !== null) {
-    get('result').textContent = step === 1 ? `À l’arrivée, les crêtes sont toujours séparées de ${nm} nm.`
-      : step === 2 ? `L’espace entre les galaxies s’est agrandi. Leur distance et la longueur d’onde ont été multipliées par 1,5. Le signal passe de ${initialNm} à ${nm} nm.`
-      : 'Expansion arrêtée. La lumière ' + (finished ? 'a poursuivi' : 'poursuit') + ' son voyage avec une longueur d’onde de ' + nm + ' nm.';
+  get('point-wave').hidden = get('point-space').hidden = !(step === 2 && finished);
+  if (step === 1 && finished) {
+    get('result').textContent = `À l’arrivée, les crêtes sont toujours séparées de ${nm} nm.`;
+  } else if (step === 2 && finished) {
+    get('prompt').textContent = 'Montre sur les deux dessins ce qui s’est agrandi.';
+    get('result').textContent = 'Tu peux toucher les dessins ou utiliser la touche de tabulation.';
+  } else if (step === 3 && freezeTime !== null) {
+    get('result').textContent = finished ? 'Compare les trois mesures du voyage.' : 'Expansion arrêtée. Suis le signal jusqu’à la galaxie observatrice.';
   }
   get('wave').setAttribute('aria-label', 'Deux crêtes voisines. Longueur d’onde mesurée : ' + nm + ' nanomètres.');
-  window.updateMission({step, initialNm, nm, arrived: finished, frozen: freezeTime !== null, infrared: nm > 700});
+  const canPredict = !playing && !finished && (step === 3 ? freezeTime === null : time === 0);
+  const guideAction = get('guide-action');
+  guideAction.hidden = !finished && !canPredict;
+  guideAction.textContent = finished ? 'Expliquer mon observation ↓' : 'Faire ma prévision ↓';
+  guideAction.href = finished ? '#mission-title' : '#mission-prediction';
+  window.updateMission({step, initialNm, nm, runId, playing, arrived: finished, frozen: freezeTime !== null,
+    freezeNm: frozenWavelength(), infrared: nm > 700,
+    canPredict});
 }
 
 function stopClock() {
@@ -135,11 +189,19 @@ function play() {
 function selectStep(next) {
   stopClock();
   step = next;
+  runId++;
   // Start the thought experiment mid-flight, leaving a visible wavelength
   // increase already in place and ample travel after the prediction.
   time = step === 3 ? journeyDuration * .4 : 0;
   freezeTime = null;
   get('result').textContent = '';
+  get('point-feedback').textContent = '';
+  for (const item of targetPairs) get(item.target).setAttribute('aria-pressed', 'false');
+  get('crest-help').hidden = step !== 1;
+  if (step === 3) {
+    const now = Math.round(initialNm * positionAt(time).scale);
+    get('scenario').textContent = `Le signal est parti à ${initialNm} nm. Nous reprenons son voyage à ${now} nm. Imaginons que l’expansion s’arrête en chemin.`;
+  }
   get('step-title').textContent = steps[step - 1][0];
   get('prompt').textContent = steps[step - 1][1];
   get('step-count').textContent = 'Étape ' + step + ' sur 3';
@@ -160,10 +222,17 @@ get('initial-color').addEventListener('change', event => {
   initialNm = Number(event.target.value);
   selectStep(step);
 });
+get('guide-action').addEventListener('click', () => {
+  if (get('guide-action').hash === '#mission-prediction') {
+    get('mission-prediction').open = true;
+    get('mission-prediction').querySelector('summary').focus();
+  }
+});
 get('restart').addEventListener('click', () => selectStep(step));
 get('toggle').addEventListener('click', () => playing ? pause() : play());
 get('freeze').addEventListener('click', () => {
   freezeTime = time;
+  draw();
   if (playing) updateControls();
   else play();
 });
