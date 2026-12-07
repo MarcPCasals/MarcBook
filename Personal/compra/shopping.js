@@ -121,7 +121,8 @@ export function change(uid, ownerId, tab, modify, options = {}) {
     const before = snapshot.data()?.products ?? {};
     if (options.proposal) await checkRecommendation(tx, uid, ownerId, tab, before, options.proposal);
     const products = {...before};
-    const result = modify(products);
+    const source = options.copyPersonal ? await tx.get(list(uid, uid, tab)) : undefined;
+    const result = modify(products, source?.data()?.products ?? {});
     const oldByName = new Map(Object.values(before).map(p => [key(p.name), p]));
     const pendingNames = new Set(Object.values(before).filter(p => !p.bought).map(p => key(p.name)));
     const updates = [];
@@ -151,7 +152,7 @@ export function change(uid, ownerId, tab, modify, options = {}) {
       }
       // Buying, undoing and deleting preserve preferences. If a legacy row is
       // being removed this also keeps its only surviving copy of the defaults.
-      const fieldsChanged = item && !options.undo && (!old || !sameFields(old, item));
+      const fieldsChanged = item && !options.undo && !(options.copyPersonal && known) && (!old || !sameFields(old, item));
       const source = fieldsChanged ? item : known ?? old ?? item;
       const entry = {name:source.name, category:source.category, quantity:source.quantity};
       if (fieldsChanged && (options.rememberQuantity === false || (old && old.quantity === item.quantity && key(old.name) === nameKey))) {
@@ -216,4 +217,20 @@ export function addLines(products, entries) {
     added++;
   }
   return added;
+}
+
+export function copyPersonalPending(uid, ownerId, tab) {
+  if (ownerId === uid) throw new ProductError('Tria primer la llista compartida.');
+  return change(uid, ownerId, tab, (destination, source) => {
+    const names = new Set(Object.values(destination).filter(p => !p.bought).map(p => key(p.name)));
+    let count = 0;
+    for (const [id, product] of Object.entries(source)) {
+      const name = key(product.name);
+      if (product.bought || Object.hasOwn(destination, id) || names.has(name)) continue;
+      destination[id] = {...product};
+      names.add(name);
+      count++;
+    }
+    return count;
+  }, {copyPersonal:true});
 }

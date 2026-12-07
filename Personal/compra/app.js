@@ -1,7 +1,7 @@
 import { observeAccount, login, logout } from './firebase.js';
 import { categories, entriesFor, suggestions, key } from './catalog.js';
 import { calendarDay, dueProducts } from './recommendations.js';
-import { editCatalog, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError } from './shopping.js?v=6';
+import { copyPersonalPending, editCatalog, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError } from './shopping.js?v=7';
 
 import { readTrip, saveCatalogSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, tripOwners, projectChanges } from './trip.js?v=6';
 
@@ -15,6 +15,7 @@ let patterns = {}, recommendationErrors = new Set();
 let today = calendarDay(Date.now());
 let tab = 'menjar';
 let uid, session = 0, busy = false, editing, lists = {}, subscriptions = [], deletions = [];
+let requestedList, copying = false;
 let account, ownerId, stopSharing, invitations = [], guestEmail, sharingBusy = false;
 const pending = product => !product.bought;
 const collator = new Intl.Collator('ca', {sensitivity:'base', numeric:true});
@@ -324,7 +325,9 @@ function controls() {
     node.disabled = busy || writingLocal || node.dataset.unavailable === 'true';
   }
   $('#reload').disabled = writingLocal;
-  $('#active-list').disabled = busy || writingLocal || sharingBusy;
+  $('#active-list').disabled = busy || writingLocal || sharingBusy || copying;
+  $('#copy-pending').disabled = !navigator.onLine || busy || writingLocal || copying;
+  for (const button of all('#incoming-lists button')) button.disabled = busy || writingLocal || copying;
   for (const node of all('#sharing button,#sharing input')) node.disabled = busy || sharingBusy;
 }
 
@@ -666,6 +669,31 @@ function showSharing() {
   $('#active-list').replaceChildren(...options);
   $('#active-list').value = ownerId ?? uid;
   $('#choose-list').hidden = options.length < 2;
+  const activeInvite = invitations.find(invite => invite.id === ownerId);
+  const mine = ownerId === uid;
+  const myName = account?.email ?? '';
+  $('#list-identity').textContent = !uid || !ownerId ? '' : mine && !guestEmail
+    ? (guestEmail === undefined ? 'Llista de ' : 'Llista personal de ') + myName
+    : 'Llista compartida de ' + (mine ? myName : activeInvite?.email ?? 'la teva parella');
+  $('#copy-pending').hidden = !activeInvite;
+  const available = mine ? invitations : [];
+  const banner = $('#incoming-lists');
+  banner.replaceChildren();
+  banner.hidden = !available.length;
+  if (available.length) {
+    const reciprocal = available.find(invite => invite.email.toLowerCase() === guestEmail);
+    const suggested = reciprocal && [uid, reciprocal.id].sort()[0];
+    const message = reciprocal
+      ? 'Us heu convidat mútuament. Per coincidir, utilitzeu tots dos la llista de ' + (suggested === uid ? myName : reciprocal.email) + '.'
+      : 'Tens oberta la teva llista. Per comprar junts, obre la de la teva parella.';
+    banner.append(element('p', message));
+    for (const invite of available) {
+      if (invite === reciprocal && suggested === uid) continue;
+      const button = element('button', 'Obre la llista de ' + invite.email, 'primary');
+      button.onclick = () => selectList(invite.id);
+      banner.append(button);
+    }
+  }
   $('#sharing').hidden = !uid || ownerId !== uid;
   $('#share-form').hidden = guestEmail !== '';
   $('#shared-with').hidden = !guestEmail;
@@ -678,6 +706,7 @@ function openList(id) {
   for (const stop of subscriptions) stop();
   subscriptions = [];
   ownerId = id;
+  copying = false;
   trip = undefined;
   serverLists = {};
   confirmed = new Set();
@@ -774,12 +803,52 @@ function returnToOwn() {
     (unsynced ? ' No s’han pogut sincronitzar els canvis pendents.' : '');
 }
 
-$('#active-list').onchange = event => {
-  const id = event.target.value;
+function clearListLink() {
+  requestedList = null;
+  const url = new URL(location.href);
+  if (url.searchParams.has('llista')) {
+    url.searchParams.delete('llista');
+    history.replaceState(history.state, '', url);
+  }
+}
+
+function selectList(id) {
+  clearListLink();
   rememberList(id);
   $('#list-notice').textContent = '';
   openList(id);
   if (navigator.onLine && invitations.length) resumeOtherTrips(uid, new Set([uid, ...invitations.map(invite => invite.id)]));
+}
+$('#active-list').onchange = event => selectList(event.target.value);
+
+$('#copy-pending').onclick = async () => {
+  const user = uid, owner = ownerId, version = session;
+  const invite = invitations.find(entry => entry.id === owner);
+  if (!invite || copying || !navigator.onLine) return;
+  if (!window.confirm('Vols copiar els pendents de Menjar i Neteja i llar a la llista de ' + invite.email + '? La teva llista personal es conservarà.')) return;
+  copying = true;
+  controls();
+  let added = 0;
+  $('#list-notice').textContent = 'Copiant els teus pendents…';
+  try {
+    await withTripLock(user, user, async () => {
+      let personal = await readTrip(user, user);
+      while (version === session && personal.pending.length) {
+        personal = (await syncAction(user, user, personal.pending[0])).saved;
+      }
+    });
+    for (const section of tabs) {
+      if (session !== version) return;
+      added += await copyPersonalPending(user, owner, section);
+    }
+    if (session === version) $('#list-notice').textContent = added
+      ? 'Productes copiats a la llista compartida: ' + added + '.'
+      : 'No hi ha cap pendent nou per copiar.';
+  } catch {
+    if (session === version) $('#list-notice').textContent = 'No s’ha pogut completar la còpia. Torna-ho a provar amb connexió. Els pendents que ja hi són se saltaran.';
+  } finally {
+    if (session === version) { copying = false; controls(); }
+  }
 };
 
 async function updateGuest(email) {
@@ -812,7 +881,9 @@ $('#share-form').onsubmit = event => {
 };
 $('#revoke').onclick = () => updateGuest('');
 $('#copy-link').onclick = async () => {
-  const url = new URL('./', location.href).href;
+  const link = new URL('./', location.href);
+  link.searchParams.set('llista', ownerId);
+  const url = link.href;
   const user = account;
   try {
     await navigator.clipboard.writeText(url);
@@ -844,8 +915,11 @@ observeAccount(user => {
   $('#workspace').hidden = $('#logout').hidden = !user;
   $('#access').hidden = Boolean(user);
   $('#account').textContent = user?.email ?? '';
-  openList(preferred);
+  requestedList = new URL(location.href).searchParams.get('llista');
+  openList(requestedList && requestedList !== preferred ? null : preferred);
   if (!user) return;
+  if (requestedList && !ownerId) $('#list-notice').textContent = navigator.onLine
+    ? 'Comprovant la invitació…' : 'Obre aquest enllaç amb connexió per comprovar la invitació.';
   stopSharing = watchSharing(user, email => {
     if (account !== user) return;
     guestEmail = email;
@@ -854,6 +928,19 @@ observeAccount(user => {
     if (account !== user) return;
     invitations = incoming;
     resumeOtherTrips(uid, new Set([uid, ...incoming.map(invite => invite.id)]));
+    if (requestedList) {
+      if (requestedList === uid || incoming.some(entry => entry.id === requestedList)) {
+        selectList(requestedList);
+      } else {
+        // A link identifies the destination. Firestore's invitation grants access.
+        openList(null);
+        $('#list-notice').textContent = 'Aquest enllaç no dona accés al compte ' + user.email + '. Comprova el correu de la invitació o canvia de compte.';
+        const own = element('button', 'Obre la meva llista');
+        own.onclick = () => selectList(uid);
+        $('#list-notice').append(document.createTextNode(' '), own);
+      }
+      return;
+    }
     const selected = ownerId || preferred;
     if (selected !== uid && !incoming.some(entry => entry.id === selected)) returnToOwn();
     else if (!ownerId) openList(selected);
@@ -865,7 +952,6 @@ observeAccount(user => {
       $('#share-status').textContent = 'No s’ha pogut consultar el permís. Recarrega la pàgina.';
     } else {
       invitations = [];
-      if (ownerId !== uid) openList(uid);
       $('#list-notice').textContent = 'No s’han pogut consultar les llistes compartides. Recarrega la pàgina.';
     }
     showSharing();
