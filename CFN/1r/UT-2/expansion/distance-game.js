@@ -14,6 +14,12 @@
 
   game.innerHTML = `
     <h2 id="echo-title" tabindex="-1">Défi final · Où est Écho ?</h2>
+    <div id="echo-teacher-final-nav" role="group" aria-label="Accès direct au défi final" hidden>
+      <button type="button" data-final-stage="0" aria-controls="echo-shift">1 · Signal</button>
+      <button type="button" data-final-stage="1" aria-controls="echo-refs">2 · Catalogue</button>
+      <button type="button" data-final-stage="2" aria-controls="echo-estimate">3 · Distance</button>
+      <button type="button" data-final-stage="3" aria-controls="echo-report">Résultat</button>
+    </div>
     <p id="echo-final-brief">Ta mission est de placer Écho sur la carte.</p>
 
     <form id="echo-shift">
@@ -98,7 +104,7 @@
     <button type="button" id="echo-retry-final">Refaire le défi final</button>
     <dialog id="echo-retry-dialog" aria-labelledby="echo-retry-title">
       <h3 id="echo-retry-title">Repartir à la question 1 ?</h3>
-      <p>Tu gardes les trois preuves de ton dossier.</p>
+      <p id="echo-retry-note">Tu gardes les trois preuves de ton dossier.</p>
       <form method="dialog">
         <button value="cancel" id="echo-retry-cancel" autofocus>Annuler</button>
         <button value="restart" id="echo-retry-confirm">Recommencer le défi</button>
@@ -109,13 +115,27 @@
   const feedback = get('feedback');
   const panels = [get('shift'), get('refs'), get('estimate'), get('report')];
   const headings = [get('shift-title'), get('catalogue-title'), get('estimate-title'), get('report-title')];
+  const teacherNav = get('teacher-final-nav');
+  const shortcuts = Array.from(teacherNav.querySelectorAll('button'));
   let stage = 0;
+  let studentDraft = null;
 
   function showStage(next) {
     stage = next;
     for (const [index, panel] of panels.entries()) panel.hidden = index !== stage;
+    for (const [index, button] of shortcuts.entries()) {
+      if (index === stage) button.setAttribute('aria-current', 'step');
+      else button.removeAttribute('aria-current');
+    }
     get('final-brief').hidden = stage > 0;
     feedback.textContent = '';
+  }
+  for (const button of shortcuts) {
+    button.addEventListener('click', () => {
+      if (!window.isEchoTeacherMode?.() || teacherNav.hidden || game.hidden) return;
+      showStage(Number(button.dataset.finalStage));
+      headings[stage].focus();
+    });
   }
   function advance() {
     showStage(stage + 1);
@@ -160,7 +180,7 @@
       return;
     }
     advance();
-    game.dispatchEvent(new CustomEvent('echo-complete', {bubbles: true}));
+    if (!studentDraft) game.dispatchEvent(new CustomEvent('echo-complete', {bubbles: true}));
   });
 
   function clearFinal() {
@@ -174,13 +194,38 @@
     retryDialog.showModal();
   });
   retryDialog.addEventListener('close', () => {
-    if (retryDialog.returnValue !== 'restart') return;
+    if (retryDialog.open || retryDialog.returnValue !== 'restart') return;
     clearFinal();
-    game.dispatchEvent(new CustomEvent('echo-final-restarted', {bubbles: true}));
+    if (!studentDraft) game.dispatchEvent(new CustomEvent('echo-final-restarted', {bubbles: true}));
     headings[0].focus();
   });
+  window.setDistanceTeacherMode = active => {
+    if (active === Boolean(studentDraft) || (active && !window.isEchoTeacherMode?.())) return;
+    if (retryDialog.open) retryDialog.close('cancel');
+    retryDialog.returnValue = '';
+    teacherNav.hidden = !active;
+    get('retry-note').hidden = active;
+    if (active) {
+      studentDraft = {
+        stage, feedback: feedback.textContent,
+        min: get('min').value, max: get('max').value,
+        checked: Array.from(game.querySelectorAll('input:checked')),
+        openHelp: Array.from(game.querySelectorAll('details[open]'))
+      };
+      clearFinal();
+      return;
+    }
+    clearFinal();
+    for (const input of studentDraft.checked) input.checked = true;
+    for (const help of studentDraft.openHelp) help.open = true;
+    get('min').value = studentDraft.min;
+    get('max').value = studentDraft.max;
+    showStage(studentDraft.stage);
+    feedback.textContent = studentDraft.feedback;
+    studentDraft = null;
+  };
   window.openDistanceGame = ({completed = false} = {}) => {
-    if (completed) showStage(3);
+    if (completed && !studentDraft) showStage(3);
     game.hidden = false;
     headings[stage].focus();
   };

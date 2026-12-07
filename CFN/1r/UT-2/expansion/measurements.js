@@ -24,6 +24,14 @@
       <div><dt>À l’arrivée</dt><dd id="record-end"></dd></div>
     </dl>
     <div id="stop-question" hidden>
+      <div id="teacher-observation-control" class="emission" hidden>
+        <label for="teacher-observation">Observation à afficher</label>
+        <select id="teacher-observation">
+          <option value="1">1 · Le mouvement de la lumière</option>
+          <option value="2">2 · La longueur d’onde</option>
+          <option value="3">Bilan des observations</option>
+        </select>
+      </div>
       <h4 id="stop-prompt" tabindex="-1"></h4>
       <div class="stop-answers" aria-labelledby="stop-prompt" role="group"></div>
       <p id="stop-feedback" role="status"></p>
@@ -43,8 +51,10 @@
   const prompt = byId('stop-prompt');
   const answers = review.querySelector('.stop-answers');
   const feedback = byId('stop-feedback');
+  const teacherObservation = byId('teacher-observation');
   let reviewNm;
   let reviewRun;
+  let reviewIndex = 0;
 
   function setText(element, value) {
     if (element.textContent !== value) element.textContent = value;
@@ -75,7 +85,15 @@
   ];
 
   function showQuestion(index) {
+    reviewIndex = index;
+    teacherObservation.selectedIndex = index;
     answers.replaceChildren();
+    if (index === questions.length) {
+      setText(prompt, 'Tes observations');
+      setText(feedback, `La lumière a avancé. Sa longueur d’onde est restée à ${reviewNm} nm.`);
+      return;
+    }
+    setText(feedback, '');
     const question = questions[index];
     setText(prompt, question.prompt);
     for (const [choice, text] of question.options.entries()) {
@@ -91,9 +109,7 @@
           showQuestion(1);
           setText(feedback, 'Oui. La lumière avance encore.');
         } else {
-          answers.replaceChildren();
-          setText(prompt, 'Tes observations');
-          setText(feedback, `La lumière a avancé. Sa longueur d’onde est restée à ${reviewNm} nm.`);
+          showQuestion(questions.length);
           document.dispatchEvent(new CustomEvent('echo-stop-reviewed', {detail: reviewRun}));
         }
         prompt.focus({preventScroll: true});
@@ -101,6 +117,20 @@
       answers.append(button);
     }
   }
+
+  teacherObservation.addEventListener('change', () => {
+    if (window.isEchoTeacherMode() && !review.hidden) showQuestion(teacherObservation.selectedIndex);
+  });
+  window.captureEchoReview = () => {
+    const index = reviewIndex;
+    const message = feedback.textContent;
+    return () => {
+      if (!review.hidden) {
+        showQuestion(index);
+        setText(feedback, message);
+      }
+    };
+  };
 
   window.drawMeasurements = ({step, initialNm, nm, scale, freezeNm, arrived, initialSpacing, firstX, runId}) => {
     comparison.hidden = step !== 2;
@@ -126,8 +156,8 @@
       reviewRun = runId;
       reviewNm = freezeNm;
       showQuestion(0);
-      setText(feedback, '');
     }
     review.hidden = !canReview;
+    byId('teacher-observation-control').hidden = !canReview || !window.isEchoTeacherMode();
   };
 })();

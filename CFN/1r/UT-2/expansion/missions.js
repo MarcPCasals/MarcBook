@@ -137,6 +137,7 @@
       const text = state.playing ? 'Attends que la lumière arrive.' : 'Appuie sur « Lire » pour faire avancer la lumière.';
       return {text, link: 'Voir le voyage', target: '#toggle'};
     }
+    if (window.isEchoTeacherMode()) return null;
     if (state.step === 2 && !state.pointsFound) return {
       text: 'Montre ce qui a grandi sur chaque dessin.', link: 'Voir les dessins', target: '#space-figure'
     };
@@ -146,12 +147,33 @@
     return null;
   }
 
-  get('mission-guesses').addEventListener('change', event => {
-    if (!flight.canPredict) return;
-    prediction = event.target.value;
+  function recordPrediction(input) {
+    prediction = input.value;
     get('mission-prediction').querySelector('summary span').textContent = '(choix gardé)';
-    get('mission-recall').textContent = 'Mon idée avant le voyage : ' + event.target.closest('label').textContent;
+    get('mission-recall').textContent = 'Mon idée avant le voyage : ' + input.closest('label').textContent;
+  }
+  get('mission-guesses').addEventListener('change', event => {
+    if (flight.canPredict) recordPrediction(event.target);
   });
+
+  window.captureEchoMission = () => {
+    const guess = prediction;
+    const expanded = get('mission-prediction').open;
+    const reading = get('mission-nm').value;
+    const proof = get('evidence-choices').querySelector(':checked')?.value;
+    const feedback = get('mission-feedback').textContent;
+    return () => {
+      if (guess) {
+        const input = get('mission-guesses').querySelector(`input[value="${guess}"]`);
+        input.checked = true;
+        recordPrediction(input);
+      }
+      get('mission-prediction').open = expanded;
+      get('mission-nm').value = reading;
+      if (proof) get('evidence-choices').querySelector(`input[value="${proof}"]`).checked = true;
+      get('mission-feedback').textContent = feedback;
+    };
+  };
 
   window.updateMission = next => {
     const changed = !flight || flight.runId !== next.runId || flight.step !== next.step || flight.initialNm !== next.initialNm;

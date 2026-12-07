@@ -8,6 +8,7 @@
   let game = empty();
   let page = 0;
   let practising = false;
+  let studentView = null;
 
   function restore() {
     try {
@@ -20,22 +21,29 @@
   function save() {
     try { sessionStorage.setItem(key, JSON.stringify(game)); } catch { /* Keep playing in memory. */ }
   }
+  function canOpen(n) {
+    return n >= 1 && n <= stations.length &&
+      (window.isEchoTeacherMode() || (game.started && n <= game.evidence.length + 1));
+  }
   function refreshRoute() {
     const count = game.evidence.length;
-    el('echo-brief').hidden = game.started;
-    el('echo-header').hidden = !game.started;
+    const teacher = window.isEchoTeacherMode();
+    el('echo-brief').hidden = teacher || game.started;
+    el('echo-header').hidden = !teacher && !game.started;
+    el('echo-journal').hidden = teacher;
+    el('echo-reset').textContent = teacher ? 'Recommencer la démonstration' : 'Recommencer le jeu';
     el('echo-lab').hidden = el('missions').hidden = page < 1 || page > 3;
     el('distance-game').hidden = page !== 4;
     for (const [index, button] of stations.entries()) {
       const n = index + 1;
-      const passed = n === 4 ? game.complete : n <= count;
-      button.disabled = !game.started || n > count + 1;
+      const passed = !teacher && (n === 4 ? game.complete : n <= count);
+      button.disabled = !canOpen(n);
       button.classList.toggle('echo-passed', passed);
       if (page === n) button.setAttribute('aria-current', 'step');
       else button.removeAttribute('aria-current');
-      let status = 'À faire';
+      let status = teacher ? 'Accès libre' : 'À faire';
       if (button.disabled) status = n === 4 ? 'Fermée' : 'Fermé';
-      if (!game.started && n === 1) status = 'Départ';
+      if (!teacher && !game.started && n === 1) status = 'Départ';
       if (page === n) status = 'En cours';
       if (passed) status = n === 4 ? 'Écho trouvée' : 'Réussi';
       button.querySelector('small').textContent = status;
@@ -56,18 +64,19 @@
       list.append(item);
     });
   }
-  function open(n, announce = '', focus = true) {
-    if (n !== 0 && (!game.started || n > game.evidence.length + 1 || n > 4)) return;
+  function open(n, announce = '', focus = true, resume = null) {
+    if (n !== 0 && !canOpen(n)) return;
     page = n;
-    practising = false;
+    practising = resume?.practising ?? false;
     stopClock();
-    el('echo-journal').open = false;
+    el('echo-journal').open = resume?.journalOpen ?? false;
     refreshRoute();
     el('echo-transmission').textContent = announce;
     if (n === 4) {
-      window.openDistanceGame({completed: game.complete});
+      window.openDistanceGame({completed: !window.isEchoTeacherMode() && game.complete});
     } else if (n > 0) {
-      selectStep(n);
+      if (resume?.flight) resume.flight();
+      else selectStep(n);
       if (focus) el('step-title').focus({preventScroll: true});
     }
     if (focus) {
@@ -76,17 +85,46 @@
       if (n === 0) el('echo-start').focus({preventScroll: true});
     }
   }
-  window.echoStagePassed = n => n <= game.evidence.length && !practising;
+  const dialog = el('echo-reset-dialog');
+  document.addEventListener('echo-teacher-change', () => {
+    if (dialog.open) dialog.close('cancel');
+    dialog.returnValue = '';
+    const teacher = window.isEchoTeacherMode();
+    if (teacher) {
+      if (studentView) return;
+      studentView = {
+        page, practising, color: initialNm,
+        journalOpen: el('echo-journal').open,
+        message: el('echo-transmission').textContent,
+        flight: page > 0 && page < 4 ? window.captureEchoFlight() : null
+      };
+      window.setDistanceTeacherMode(true);
+      open(page || 1, 'Choisissez une étape ou la carte d’Écho.');
+    } else if (studentView) {
+      const resume = studentView;
+      studentView = null;
+      window.setDistanceTeacherMode(false);
+      initialNm = resume.color;
+      el('initial-color').value = String(initialNm);
+      open(resume.page, resume.message, false, resume);
+    }
+  });
+  window.echoStagePassed = n => !window.isEchoTeacherMode() && n <= game.evidence.length && !practising;
   window.replayEchoStage = () => {
     if (page < 1 || page > 3) return;
-    practising = page <= game.evidence.length;
+    practising = !window.isEchoTeacherMode() && page <= game.evidence.length;
     selectStep(page);
-    el('echo-transmission').textContent = 'Tu recommences cette étape. Tu gardes tes preuves.';
+    el('echo-transmission').textContent = window.isEchoTeacherMode() ? 'Démonstration reprise au début de cette étape.' : 'Tu recommences cette étape. Tu gardes tes preuves.';
     el('step-title').focus();
   };
   window.continueEchoGame = () => open(game.evidence.length + 1);
   window.passEchoStage = (n, outcome) => {
-    if (page !== n || (!practising && game.evidence.length + 1 !== n)) return;
+    if (page !== n) return;
+    if (window.isEchoTeacherMode()) {
+      open(n + 1, 'Réponse correcte.');
+      return;
+    }
+    if (!practising && game.evidence.length + 1 !== n) return;
     const proof = evidenceForCurrentFlight(n);
     if (!proof) return;
     if (practising) {
@@ -100,14 +138,14 @@
     open(n + 1, 'Étape réussie !' + revised + ' ' + next);
   };
   window.addEventListener('echo-final-restarted', () => {
-    if (page !== 4 || game.evidence.length !== 3) return;
+    if (window.isEchoTeacherMode() || page !== 4 || game.evidence.length !== 3) return;
     game.complete = false;
     save();
     refreshRoute();
     el('echo-transmission').textContent = 'Tu recommences le défi final. Tu gardes tes trois preuves.';
   });
   window.addEventListener('echo-complete', () => {
-    if (page !== 4 || game.evidence.length !== 3 || game.complete) return;
+    if (window.isEchoTeacherMode() || page !== 4 || game.evidence.length !== 3 || game.complete) return;
     game.complete = true;
     save();
     refreshRoute();
@@ -121,19 +159,27 @@
     save();
     open(1, 'Étape 1. Observe la lumière.');
   });
-  const dialog = el('echo-reset-dialog');
   el('echo-reset').addEventListener('click', () => {
     if (page > 0 && page < 4 && playing) pause();
+    const teacher = window.isEchoTeacherMode();
+    el('echo-reset-title').textContent = teacher ? 'Recommencer la démonstration ?' : 'Commencer une nouvelle partie ?';
+    el('echo-reset-note').textContent = teacher ? 'Vous repartirez à l’étape 1, avec toutes les étapes ouvertes.' : 'Tu perdras les preuves de cette partie. Tu repartiras à l’étape 1.';
+    el('echo-cancel-reset').textContent = teacher ? 'Continuer la démonstration' : 'Continuer ma partie';
+    el('echo-confirm-reset').textContent = teacher ? 'Recommencer la démonstration' : 'Recommencer le jeu';
     dialog.returnValue = '';
     dialog.showModal();
   });
   dialog.addEventListener('close', () => {
-    if (dialog.returnValue !== 'reset') return;
-    game = empty();
-    save();
+    if (dialog.returnValue !== 'reset' || dialog.open) return;
     window.resetDistanceGame();
     el('initial-color').value = '450';
     initialNm = 450;
+    if (window.isEchoTeacherMode()) {
+      open(1, 'Choisissez une étape ou la carte d’Écho.');
+      return;
+    }
+    game = empty();
+    save();
     open(0);
   });
   window.startEchoCampaign = () => {

@@ -175,6 +175,8 @@ function updateControls() {
   const waiting = step === 3 && freezeTime === null && time >= predictionTime;
   const label = playing ? 'Pause' : 'Lire';
   get('toggle').disabled = finished || waiting;
+  get('teacher-arrival').hidden = !window.isEchoTeacherMode();
+  get('teacher-arrival').disabled = finished;
   get('toggle').setAttribute('aria-label', label);
   get('play-text').textContent = label;
   get('play-icon').textContent = playing ? 'Ⅱ' : '▶';
@@ -258,6 +260,40 @@ function resize() {
   waveWidth = get('wave').getBoundingClientRect().width;
   draw();
 }
+window.captureEchoFlight = () => {
+  const saved = {step, time, initialNm, freezeTime, stopReviewed};
+  const pressed = targetPairs.map(item => get(item.target).getAttribute('aria-pressed'));
+  const pointFeedback = get('point-feedback').textContent;
+  const guideDetails = document.querySelector('.guide details');
+  const guideExpanded = guideDetails.open;
+  const restoreMission = window.captureEchoMission();
+  const restoreReview = window.captureEchoReview();
+  return () => {
+    initialNm = saved.initialNm;
+    get('initial-color').value = String(initialNm);
+    selectStep(saved.step);
+    time = saved.time;
+    freezeTime = saved.freezeTime;
+    stopReviewed = saved.stopReviewed;
+    targetPairs.forEach((item, i) => get(item.target).setAttribute('aria-pressed', pressed[i]));
+    get('point-feedback').textContent = pointFeedback;
+    guideDetails.open = guideExpanded;
+    draw();
+    updateControls();
+    restoreReview();
+    restoreMission();
+  };
+};
+
+get('teacher-arrival').addEventListener('click', () => {
+  if (!window.isEchoTeacherMode() || get('echo-lab').hidden) return;
+  stopClock();
+  if (step === 3 && freezeTime === null) freezeTime = predictionTime;
+  time = arrivalTime();
+  draw();
+  updateControls();
+  get('mission-title').focus();
+});
 get('initial-color').addEventListener('change', event => {
   initialNm = Number(event.target.value);
   selectStep(step);
