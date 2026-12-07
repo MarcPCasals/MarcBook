@@ -40,18 +40,20 @@ function action(label, handler) {
 }
 
 export function priceViews({state, names, save, check}) {
-  let editing, selected = '';
+  let editing, marketProduct, selected = '';
   const screen = () => ['#on-comprar','#preus'].includes(location.hash) ? location.hash.slice(1) : 'llista';
   const stores = offers => new Map(offers.map(o => [key(o.store), o.store]).sort((a,b) => sort(a[0],b[0])));
 
-  function open(original, product = '') {
-    const {offers, writable} = state();
-    if (!writable) return;
+  function open(original, product = '', market = false) {
+    const {offers, writable, marketWritable} = state();
+    if (!(market ? marketWritable : writable)) return;
+    marketProduct = market ? product : null;
     editing = original;
     $('#price-title').textContent = original ? 'Edita el preu' : 'Anota un preu';
     $('#price-product').value = original?.product ?? product;
-    $('#price-store').value = original?.store ?? '';
-    $('#price-product').readOnly = $('#price-store').readOnly = Boolean(original);
+    $('#price-store').value = original?.store ?? (market ? $('#market-store').value.trim() : '');
+    $('#price-product').readOnly = Boolean(original || market);
+    $('#price-store').readOnly = Boolean(original && !market);
     $('#pack-price').value = original ? (original.cents / 100).toFixed(2).replace('.', ',') : '';
     $('#pack-size').value = original ? String(packSize(original)).replace('.', ',') : '1';
     $('#pack-unit').value = original?.unit ?? 'u';
@@ -60,9 +62,27 @@ export function priceViews({state, names, save, check}) {
     $('#store-names').replaceChildren(...[...stores(offers).values()].map(n => new Option(n,n)));
     $('#price-form .form-status').textContent = '';
     if (product && !original) $('#price-product').onchange();
+    if (market) selectMarketOffer();
     $('#price-editor').showModal();
-    $(original ? '#pack-price' : product ? '#price-store' : '#price-product').focus();
+    $(original || (market && $('#price-store').value) ? '#pack-price' : product ? '#price-store' : '#price-product').focus();
   }
+
+  function selectMarketOffer() {
+    if (!marketProduct) return;
+    const shop = key($('#price-store').value);
+    const known = state().offers.find(o => key(o.product) === key(marketProduct) && key(o.store) === shop);
+    if (known) {
+      $('#pack-price').value = (known.cents / 100).toFixed(2).replace('.', ',');
+      $('#pack-size').value = String(packSize(known)).replace('.', ',');
+      $('#pack-unit').value = known.unit;
+    } else if (editing) {
+      $('#pack-price').value = '';
+    }
+    editing = known;
+    $('#price-title').textContent = known ? 'Actualitza el preu' : 'Anota un preu';
+    $('#delete-price').hidden = true;
+  }
+  $('#price-store').onchange = selectMarketOffer;
 
   $('#price-product').onchange = () => {
     if (editing) return;
@@ -82,7 +102,7 @@ export function priceViews({state, names, save, check}) {
       $('#price-form .form-status').textContent = error.message;
       return;
     }
-    save(editing, offer);
+    save(editing, offer, Boolean(marketProduct));
   };
   $('#delete-price').onclick = () => {
     if (editing && window.confirm('Vols eliminar el preu de ' + editing.product + ' a ' + editing.store + '?')) save(editing, null);
@@ -178,7 +198,8 @@ export function priceViews({state, names, save, check}) {
   $('#price-search').oninput = render;
   $('#store-filter').onchange = event => { selected = event.target.value; render(); };
   window.addEventListener('hashchange', render);
-  return {render, reset() {
+  return {render, openMarket:product => open(null, product, true), reset() {
+    marketProduct = null;
     selected = '';
     editing = null;
     $('#price-search').value = '';

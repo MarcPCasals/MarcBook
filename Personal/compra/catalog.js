@@ -30,7 +30,10 @@ export const initialCatalog = Object.fromEntries(Object.entries(categories).map(
 export function entriesFor(tab, products, memory) {
   const entries = new Map(initialCatalog[tab]);
   for (const product of Object.values(products ?? {})) entries.set(key(product.name), {...product, personal:true});
-  for (const product of memory ?? []) entries.set(key(product.name), {...product, personal:true});
+  for (const product of memory ?? []) {
+    if (product.removed) entries.delete(key(product.name));
+    else entries.set(key(product.name), {...product, personal:true});
+  }
   return entries;
 }
 

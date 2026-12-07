@@ -20,3 +20,13 @@ test('Els productes de casa tenen prioritat i la memòria preval sobre les files
   assert.equal(entriesFor('menjar', {a:old}).get('llet de civada').quantity, '1 l');
   assert.ok(!entriesFor('llar').has('llet de civada'));
 });
+
+test('Eliminar una fitxa amaga també els productes inicials i antics sense retirar-los de la compra', () => {
+  const product = {name:'Ous', category:'Frescos', quantity:'12', bought:false};
+  const lists = {eggs:product};
+  const removed = [{...product, removed:true}];
+  assert.equal(entriesFor('menjar', lists, removed).has('ous'), false);
+  assert.deepEqual(suggestions(entriesFor('menjar', lists, removed), 'ous'), []);
+  assert.equal(lists.eggs.bought, false);
+  assert.equal(entriesFor('menjar', lists, [{...product, removed:false}]).get('ous').quantity, '12');
+});

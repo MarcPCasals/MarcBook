@@ -2,7 +2,7 @@ import { collection, doc, query, where, onSnapshot, runTransaction, serverTimest
 import { auth, db } from './firebase.js';
 
 import { calendarDay, isPostponed, purchasePatterns } from './recommendations.js?v=8';
-import { entriesFor, initialCatalog, key } from './catalog.js';
+import { entriesFor, initialCatalog, key } from './catalog.js?v=10';
 
 export class ProductError extends Error {}
 export class Duplicate extends ProductError {}
@@ -84,13 +84,14 @@ export function watchOffers(uid, owner, next, error) {
   }, error);
 }
 
-export async function changeOffer(uid, owner, original, fields) {
+export async function changeOffer(uid, owner, original, fields, replay = false) {
   const {product, store} = original ?? fields;
   const ref = doc(offers(uid, owner), await hashId(JSON.stringify([key(product), key(store)])));
   return runTransaction(db, async tx => {
     const saved = (await tx.get(ref)).data();
+    if (replay && fields && saved && ['cents','size','unit'].every(k => fields[k] === saved[k])) return;
     if (!original && saved) throw new ProductError('Aquest preu ja és a la base. Obre’l amb «Edita».');
-    if (original && (!saved || saved.updatedAt.toMillis() !== original.updatedAt ||
+    if (original && (!saved || (!replay && saved.updatedAt.toMillis() !== original.updatedAt) ||
       ['cents','size','unit'].some(k => original[k] !== saved[k]))) {
       throw new ProductError('El preu ha canviat. Tanca la fitxa i torna-la a obrir.');
     }
@@ -127,7 +128,7 @@ export async function setFavorite(uid, ownerId, tab, {name, category, quantity},
   return runTransaction(db, async tx => {
     const saved = await tx.get(ref);
     const defaults = saved.exists() ? {} : {name, category, quantity};
-    tx.set(ref, {...defaults, favorite}, {merge:true});
+    tx.set(ref, {...defaults, favorite, ...(favorite ? {removed:false} : {})}, {merge:true});
   });
 }
 
@@ -136,18 +137,27 @@ function sameFields(a, b) {
 }
 
 // Product names identify the shared defaults used by autocomplete and restocking.
-export async function editCatalog(uid, ownerId, tab, original, fields) {
+export async function editCatalog(uid, ownerId, tab, original, fields, replay = false) {
   const ref = list(uid, ownerId, tab);
-  const target = await catalogRef(ref, fields.name);
+  const name = original?.name ?? fields.name;
+  const source = await catalogRef(ref, name);
+  const rename = fields && key(name) !== key(fields.name);
+  const target = rename ? await catalogRef(ref, fields.name) : source;
   return runTransaction(db, async tx => {
-    const [listDoc, stored] = await Promise.all([tx.get(ref), tx.get(target)]);
-    const entries = entriesFor(tab, listDoc.data()?.products, stored.exists() ? [stored.data()] : []);
-    const current = entries.get(key(fields.name));
-    if (!original && current) throw new ProductError('Ja hi ha un producte amb aquest nom al catàleg.');
-    if (original && !sameFields(current, original)) {
-      throw new ProductError('La fitxa ha canviat. Tanca-la i torna-la a obrir.');
+    const [listDoc, stored, destination] = await Promise.all([tx.get(ref), tx.get(source), rename ? tx.get(target) : null]);
+    const memory = [stored.data(), destination?.data()].filter(Boolean);
+    const entries = entriesFor(tab, listDoc.data()?.products, memory);
+    const current = entries.get(key(name));
+    if (replay && (!fields ? !current : sameFields(entries.get(key(fields.name)), fields) && (!rename || !current))) return;
+    if ((!original || rename) && entries.has(key(fields.name))) throw new ProductError('Ja hi ha un producte amb aquest nom al catàleg.');
+    if (original && !sameFields(current, original)) throw new ProductError('La fitxa ha canviat. Tanca-la i torna-la a obrir.');
+    if (rename || !fields) {
+      tx.set(source, {name:original.name, category:original.category, quantity:original.quantity, removed:true, favorite:false});
     }
-    tx.set(target, fields, {merge:true});
+    if (fields) {
+      const favorite = rename && typeof current.favorite === 'boolean' ? {favorite:current.favorite} : {};
+      tx.set(target, {...fields, ...favorite, removed:false}, {merge:true});
+    }
   });
 }
 
@@ -192,6 +202,7 @@ export function change(uid, ownerId, tab, modify, options = {}) {
     const saved = await Promise.all(updates.map(entry => tx.get(entry.ref)));
     updates.forEach(({item, old, nameKey, ref:entryRef}, index) => {
       const known = saved[index].data();
+      if (known?.removed) return;
       const defaults = known ?? oldByName.get(nameKey) ?? initialCatalog[tab].get(nameKey);
       if (item && (!old || options.proposal || options.favoriteName) && !options.undo && defaults) {
         if (options.autoCategory) item.category = defaults.category;

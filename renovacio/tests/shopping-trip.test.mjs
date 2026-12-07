@@ -23,3 +23,9 @@ test('Afegir, marcar i reobrir fora de línia conserva un sol producte i la quan
   assert.deepEqual(projectChanges({}, changes, 'menjar'), expected);
   assert.deepEqual(projectChanges(expected, changes, 'menjar'), expected);
 });
+
+test('Els canvis locals al catàleg i als preus deixen intactes els pendents', () => {
+  const rows = {eggs:{name:'Ous', bought:false}};
+  assert.deepEqual(projectChanges(rows,[{type:'catalog', section:'menjar', fields:null},
+    {type:'price', section:'menjar', fields:{product:'Ous', store:'Prova'}}],'menjar'),rows);
+});

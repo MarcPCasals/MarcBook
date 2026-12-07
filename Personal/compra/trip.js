@@ -43,7 +43,7 @@ export function saveSnapshot(user, owner, section, products) {
 export function saveCatalogSnapshot(user, owner, section, entries) {
   return record(user, owner, 'readwrite', trip => {
     trip.catalog ??= {};
-    trip.catalog[section] = entries.map(({name, category, quantity, favorite}) => ({name, category, quantity, favorite}));
+    trip.catalog[section] = entries.map(({name, category, quantity, favorite, removed}) => ({name, category, quantity, favorite, removed}));
   });
 }
 export function saveOffersSnapshot(user, owner, offers) {
@@ -91,7 +91,7 @@ export function projectChanges(products, actions, section) {
     if (action.section !== section) continue;
     if (action.type === 'check') {
       if (rows[action.id]) rows[action.id] = {...rows[action.id], bought:action.bought};
-    } else {
+    } else if (action.type === 'add') {
       for (const {id, fields} of action.entries) rows[id] ??= {...fields, bought:false};
     }
   }
