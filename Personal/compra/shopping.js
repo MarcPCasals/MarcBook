@@ -61,11 +61,42 @@ export function watchPatterns(uid, ownerId, tab, next, error) {
   }, error);
 }
 
-async function catalogRef(listRef, name) {
-  const bytes = new TextEncoder().encode(key(name));
+async function hashId(value) {
+  const bytes = new TextEncoder().encode(value);
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   const id = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
-  return doc(listRef, 'catalog', 'p-' + id);
+  return id;
+}
+
+async function catalogRef(listRef, name) {
+  return doc(listRef, 'catalog', 'p-' + await hashId(key(name)));
+}
+
+function offers(uid, owner) {
+  return collection(list(uid, owner, 'prices'), 'offers');
+}
+
+export function watchOffers(uid, owner, next, error) {
+  return onSnapshot(offers(uid, owner), {includeMetadataChanges:true}, snapshot => {
+    if (!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) {
+      next(snapshot.docs.map(d => ({...d.data(), updatedAt:d.data().updatedAt.toMillis()})));
+    }
+  }, error);
+}
+
+export async function changeOffer(uid, owner, original, fields) {
+  const {product, store} = original ?? fields;
+  const ref = doc(offers(uid, owner), await hashId(JSON.stringify([key(product), key(store)])));
+  return runTransaction(db, async tx => {
+    const saved = (await tx.get(ref)).data();
+    if (!original && saved) throw new ProductError('Aquest preu ja és a la base. Obre’l amb «Edita».');
+    if (original && (!saved || saved.updatedAt.toMillis() !== original.updatedAt ||
+      ['cents','size','unit'].some(k => original[k] !== saved[k]))) {
+      throw new ProductError('El preu ha canviat. Tanca la fitxa i torna-la a obrir.');
+    }
+    if (fields) tx.set(ref, {...fields, updatedAt:serverTimestamp()});
+    else tx.delete(ref);
+  });
 }
 
 async function checkRecommendation(tx, uid, ownerId, tab, products, proposal) {

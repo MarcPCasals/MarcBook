@@ -46,6 +46,9 @@ export function saveCatalogSnapshot(user, owner, section, entries) {
     trip.catalog[section] = entries.map(({name, category, quantity, favorite}) => ({name, category, quantity, favorite}));
   });
 }
+export function saveOffersSnapshot(user, owner, offers) {
+  return record(user, owner, 'readwrite', trip => { trip.offers = offers; });
+}
 export function savePatternSnapshot(user, owner, section, patterns) {
   return record(user, owner, 'readwrite', trip => {
     trip.patterns ??= {};

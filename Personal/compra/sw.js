@@ -1,9 +1,9 @@
 // Only public, versioned application files go in Cache Storage. List data and
 // requests to Firebase Auth and Firestore never pass through this cache.
-const cacheName = 'marcbook-compra-shell-v4';
+const cacheName = 'marcbook-compra-shell-v5';
 const scope = self.registration.scope;
-const files = ['./', 'compra.css?v=8', 'app.js?v=8', 'firebase.js', 'shopping.js?v=8',
-  'trip.js?v=8', 'catalog.js', 'recommendations.js?v=8', 'manifest.webmanifest',
+const files = ['./', 'compra.css?v=9', 'app.js?v=9', 'firebase.js', 'shopping.js?v=9',
+  'trip.js?v=9', 'catalog.js', 'price-views.js?v=9', 'prices.js?v=9', 'recommendations.js?v=8', 'manifest.webmanifest',
   'cistell.webp', 'cistell-192.png', 'cistell-512.png', '../../assets/logo-mb.webp'];
 const sdk = 'https://www.gstatic.com/firebasejs/12.13.0/';
 const assets = new Set([...files.map(file => new URL(file, scope).href),

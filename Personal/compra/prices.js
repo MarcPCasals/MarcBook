@@ -1,0 +1,50 @@
+import {key} from './catalog.js';
+
+const format = new Intl.NumberFormat('ca', {maximumFractionDigits:3});
+const money = new Intl.NumberFormat('ca', {style:'currency', currency:'EUR'});
+export const euros = cents => money.format(cents / 100);
+export const measure = value => format.format(value);
+export const packSize = offer => offer.size / (offer.unit === 'u' ? 1 : 1000);
+
+export function readOffer(product, store, price, size, unit) {
+  product = product.trim();
+  store = store.trim();
+  const decimal = (input, places) => {
+    const value = input.trim().replace(',', '.');
+    if (!/^\d+(?:\.\d+)?$/.test(value) || (value.split('.')[1]?.length ?? 0) > places) return NaN;
+    return Math.round(Number(value) * 10 ** places);
+  };
+  const cents = decimal(price, 2);
+  const amount = decimal(size, unit === 'u' ? 0 : 3);
+  if (!key(product) || product.length > 200 || !key(store) || store.length > 100) throw new Error('Escriu el producte i el supermercat.');
+  if (!Number.isInteger(cents) || cents < 1 || cents > 9999999) throw new Error('Escriu un preu positiu amb un màxim de dos decimals.');
+  if (!['u','kg','L'].includes(unit) || !Number.isInteger(amount) || amount < 1 || amount > 9999999) {
+    throw new Error('Revisa el contingut del paquet. Fes servir unitats senceres o fins a tres decimals per als kg i litres.');
+  }
+  return {product, store, cents, size:amount, unit};
+}
+
+// Compare integer cents and pack sizes before rounding for display.
+export function purchasePlan(lists, offers) {
+  const byProduct = new Map();
+  for (const offer of offers) {
+    const name = key(offer.product);
+    if (!byProduct.has(name)) byProduct.set(name, []);
+    byProduct.get(name).push(offer);
+  }
+  const result = [];
+  for (const [section, products] of Object.entries(lists)) {
+    for (const [id, product] of Object.entries(products)) {
+      if (product.bought) continue;
+      const choices = byProduct.get(key(product.name)) ?? [];
+      const mixed = new Set(choices.map(offer => offer.unit)).size > 1;
+      let best = [];
+      if (choices.length && !mixed) {
+        const cheapest = choices.reduce((a,b) => a.cents * b.size <= b.cents * a.size ? a : b);
+        best = choices.filter(o => o.cents * cheapest.size === cheapest.cents * o.size);
+      }
+      result.push({section, id, product, best, count:choices.length, mixed});
+    }
+  }
+  return result.sort((a,b) => a.product.name.localeCompare(b.product.name, 'ca'));
+}

@@ -1,9 +1,10 @@
+import {priceViews} from './price-views.js?v=9';
 import { observeAccount, login, logout } from './firebase.js';
 import { categories, entriesFor, suggestions, key } from './catalog.js';
 import { calendarDay, dueProducts, favoriteProducts } from './recommendations.js?v=8';
-import { copyPersonalPending, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError } from './shopping.js?v=8';
+import { watchOffers, changeOffer, copyPersonalPending, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError } from './shopping.js?v=9';
 
-import { readTrip, saveCatalogSnapshot, savePatternSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, tripOwners, projectChanges } from './trip.js?v=8';
+import { saveOffersSnapshot, readTrip, saveCatalogSnapshot, savePatternSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, tripOwners, projectChanges } from './trip.js?v=9';
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -46,6 +47,27 @@ const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('m
 const offlineFor = section => !navigator.onLine || !confirmed.has(section);
 const queueFor = section => offlineFor(section) || Boolean(trip?.pending.length);
 const canReplay = () => navigator.onLine && trip?.pending.length && confirmed.has(trip.pending[0].section);
+
+let liveOffers, offerError = false;
+const prices = priceViews({
+  state() {
+    const offers = liveOffers ?? trip?.offers;
+    const online = navigator.onLine && confirmed.size > 0;
+    const writable = online && Boolean(liveOffers) && !offerError && !busy && !writingLocal;
+    let notice = '';
+    if (offerError) notice = 'No s’han pogut carregar els preus. Comprova la connexió i recarrega la pàgina.';
+    else if (!navigator.onLine) notice = offers ? 'Sense cobertura. Veus els últims preus desats al dispositiu.' : 'Obre la llista amb connexió per carregar els preus.';
+    else if (!offers || !tabs.every(t => lists[t])) notice = 'Carregant les dades de compra…';
+    return {lists, offers:offerError ? [] : offers ?? [], ready:Boolean(offers) && !offerError, writable, notice, locked:busy || writingLocal};
+  },
+  names:() => tabs.flatMap(t => [...entriesFor(t, lists[t], memory[t] ?? trip?.catalog?.[t]).values()].map(p => p.name)),
+  save(original, fields) {
+    const section = tabs.find(t => confirmed.has(t));
+    if (!section || !navigator.onLine) { formStatus('Cal connexió per desar un preu.'); return; }
+    perform(section, () => changeOffer(uid, ownerId, original, fields), () => $('#price-editor').close());
+  },
+  check:({section,id,product}) => toggleProduct(section, id, product)
+});
 
 function connectionStatus() {
   const node = $('#connection');
@@ -217,7 +239,7 @@ async function flushTrip() {
 channel?.addEventListener('message', ({data}) => {
   if (uid && data.user === uid && data.owner === ownerId) loadTrip();
 });
-window.addEventListener('online', () => { syncMessage = ''; renderCatalog(); connectionStatus(); flushTrip(); });
+window.addEventListener('online', () => { syncMessage = ''; render(); flushTrip(); });
 window.addEventListener('offline', displayTrip);
 window.addEventListener('shellchange', connectionStatus);
 $('#reload').onclick = () => {
@@ -270,6 +292,20 @@ function renderFavorites(favorites) {
   container.replaceChildren(...(rows.length ? rows : [element('p', message)]));
 }
 
+function toggleProduct(section, id, product) {
+  const action = {type:'check', section, id, name:product.name, bought:!product.bought};
+  const local = () => {
+    if (!action.bought && Object.entries(lists[section]).some(([other,p]) =>
+      other !== id && !p.bought && key(p.name) === key(product.name))) {
+      if (!window.confirm('«' + product.name + '» ja està pendent. Vols afegir-lo igualment?')) { render(); return; }
+      action.allowDuplicate = true;
+    }
+    return storeAction(action);
+  };
+  if (queueFor(section)) local();
+  else write(section, (products, allow) => setBought(products, id, action.bought, allow), undefined, undefined, local);
+}
+
 function row([id, product], entries) {
   const container = element('div', undefined, product.bought ? 'row done' : 'row');
   const label = element('label', undefined, 'check');
@@ -277,20 +313,7 @@ function row([id, product], entries) {
   check.type = 'checkbox';
   check.checked = product.bought;
   check.setAttribute('aria-label', (product.bought ? 'Torna a pendents ' : 'Marca com a comprat ') + product.name);
-  check.onchange = () => {
-    const section = tab;
-    const action = {type:'check', section, id, name:product.name, bought:!product.bought};
-    const local = () => {
-      if (!action.bought && Object.entries(lists[section]).some(([other,p]) =>
-        other !== id && !p.bought && key(p.name) === key(product.name))) {
-        if (!window.confirm('«' + product.name + '» ja està pendent. Vols afegir-lo igualment?')) { render(); return; }
-        action.allowDuplicate = true;
-      }
-      return storeAction(action);
-    };
-    if (queueFor(section)) local();
-    else write(section, (products, allow) => setBought(products, id, action.bought, allow), undefined, undefined, local);
-  };
+  check.onchange = () => toggleProduct(tab, id, product);
   label.append(check);
   const text = element('div', undefined, 'task-text');
   text.append(element('span', product.name, 'task-name'));
@@ -362,6 +385,7 @@ document.addEventListener('visibilitychange', refreshDate);
 window.setInterval(refreshDate, 60000);
 
 function controls() {
+  prices.render();
   for (const node of all('nav button,#content button,#content input,#undo,dialog button,dialog input,dialog textarea,dialog select')) {
     node.disabled = busy || writingLocal || node.dataset.unavailable === 'true';
   }
@@ -459,13 +483,14 @@ async function perform(section, operation, success, whenOffline) {
   }
 }
 
-for (const button of all('[data-tab]')) button.onclick = () => {
-  tab = button.dataset.tab;
+for (const button of all('[data-tab]')) button.onclick = () => selectTab(button.dataset.tab);
+function selectTab(section) {
+  tab = section;
   $('#catalog-search').value = '';
   try { localStorage.setItem('marcbook-compra-tab-' + uid, tab); } catch {}
   $('#purchased').open = false;
   render();
-};
+}
 
 function catalog() {
   return entriesFor(tab, lists[tab], memory[tab] ?? trip?.catalog?.[tab]);
@@ -483,7 +508,12 @@ function renderCatalog() {
   const search = key($('#catalog-search').value);
   const items = [...entries.values()].filter(p => key(p.name).includes(search))
     .sort((a,b) => collator.compare(a.name,b.name));
-  const pendingRows = new Map(Object.entries(lists[tab] ?? {}).filter(([,p]) => !p.bought).map(([id,product]) => [key(product.name), {id, product}]));
+  const pendingRows = new Map();
+  for (const section of [...tabs.filter(t => t !== tab), tab]) {
+    for (const [id, product] of Object.entries(lists[section] ?? {})) {
+      if (!product.bought) pendingRows.set(key(product.name), {id, product, section});
+    }
+  }
   const groups = [];
   for (const category of categories[tab]) {
     const members = items.filter(p => p.category === category);
@@ -500,11 +530,16 @@ function renderCatalog() {
       edit.disabled = offline || busy;
       edit.onclick = () => openCatalogEditor(product);
       const pendingRow = pendingRows.get(key(product.name));
-      const add = element('button', pendingRow ? 'A la compra' : '+ Apunta');
+      row.classList.toggle('in-list', Boolean(pendingRow));
+      const add = element('button', pendingRow ? '✓ Pendent' : '+ Apunta');
       add.setAttribute('aria-label', (pendingRow ? 'Edita a la compra: ' : 'Apunta ') + product.name);
-      add.dataset.unavailable = String(Boolean(pendingRow) && offline);
-      add.disabled = (Boolean(pendingRow) && offline) || busy || writingLocal;
-      add.onclick = () => pendingRow ? openEditor(pendingRow) : addFromCatalog(product);
+      add.dataset.unavailable = String(Boolean(pendingRow) && offlineFor(pendingRow.section));
+      add.disabled = add.dataset.unavailable === 'true' || busy || writingLocal;
+      add.onclick = () => {
+        if (!pendingRow) return addFromCatalog(product);
+        if (pendingRow.section !== tab) selectTab(pendingRow.section);
+        openEditor(pendingRow);
+      };
       row.append(heartButton(product), text, edit, add);
       group.append(row);
     }
@@ -702,6 +737,10 @@ $('#paste-form').onsubmit = event => {
 
 for (const button of all('[data-close]')) button.onclick = () => button.closest('dialog').close();
 for (const dialog of all('dialog')) dialog.oncancel = event => { if (busy) event.preventDefault(); };
+$('#price-editor').addEventListener('close', () => {
+  const status = $('#price-form .form-status').textContent;
+  if (status && $('#feedback').classList.contains('error') && $('#feedback').textContent === status) feedback('');
+});
 $('#login').onclick = async () => {
   $('#login').disabled = true;
   try { await login(); }
@@ -761,6 +800,9 @@ function openList(id) {
   ownerId = id;
   copying = false;
   trip = undefined;
+  liveOffers = undefined;
+  offerError = false;
+  prices.reset();
   serverLists = {};
   confirmed = new Set();
   syncing = writingLocal = storageFailed = false;
@@ -785,6 +827,20 @@ function openList(id) {
   render();
   if (!id) return;
   loadTrip(version);
+  subscriptions.push(watchOffers(uid, id, offers => {
+    if (version !== session) return;
+    liveOffers = offers;
+    offerError = false;
+    prices.render();
+    saveOffersSnapshot(uid, id, offers).catch(() => {
+      if (version === session) feedback('No s’han pogut desar els preus per consultar-los sense cobertura.', true);
+    });
+  }, () => {
+    if (version !== session) return;
+    offerError = true;
+    liveOffers = undefined;
+    prices.render();
+  }));
   for (const section of tabs) {
     subscriptions.push(watchPatterns(uid, id, section, loaded => {
       if (session !== version) return;

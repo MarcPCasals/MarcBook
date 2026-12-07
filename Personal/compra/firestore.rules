@@ -25,6 +25,16 @@ service cloud.firestore {
         return shoppingAccount() && (request.auth.uid == uid
           || get(/databases/$(database)/documents/marcbookShoppingShares/$(uid)).data.guestEmail == request.auth.token.email.lower());
       }
+      match /offers/{offer} {
+        allow read, delete: if section == 'prices' && canShop();
+        allow create, update: if section == 'prices' && canShop()
+          && request.resource.data.keys().hasOnly(['product', 'store', 'cents', 'size', 'unit', 'updatedAt'])
+          && request.resource.data.product is string && request.resource.data.product.size() > 0 && request.resource.data.product.size() <= 200
+          && request.resource.data.store is string && request.resource.data.store.size() > 0 && request.resource.data.store.size() <= 100
+          && request.resource.data.cents is int && request.resource.data.cents > 0 && request.resource.data.cents <= 9999999
+          && request.resource.data.size is int && request.resource.data.size > 0 && request.resource.data.size <= 9999999
+          && request.resource.data.unit in ['u','kg','L'] && request.resource.data.updatedAt == request.time;
+      }
       match /catalog/{productKey} {
         allow read: if canShop() && section in ['menjar', 'llar'];
         allow create, update: if canShop() && section in ['menjar', 'llar']

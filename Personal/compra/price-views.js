@@ -1,0 +1,189 @@
+import {key} from './catalog.js';
+import {euros, measure, packSize, purchasePlan, readOffer} from './prices.js?v=9';
+
+const $ = selector => document.querySelector(selector);
+const sort = (a,b) => a.localeCompare(b, 'ca', {sensitivity:'base'});
+const date = new Intl.DateTimeFormat('ca', {day:'numeric', month:'short', year:'numeric', timeZone:'Europe/Andorra'});
+const rate = new Intl.NumberFormat('ca', {minimumFractionDigits:2, maximumFractionDigits:4});
+
+function node(tag, text, style) {
+  const result = document.createElement(tag);
+  if (text != null) result.textContent = text;
+  if (style) result.className = style;
+  return result;
+}
+
+function group(title) {
+  const section = node('section', null, 'price-group');
+  section.append(node('h3', title));
+  return section;
+}
+
+function pack(offer) {
+  return euros(offer.cents) + ' per ' + measure(packSize(offer)) + ' ' + offer.unit;
+}
+function unitRate(offer) {
+  return rate.format(offer.cents / 100 / packSize(offer)) + ' €/' + offer.unit;
+}
+function line(name, detail) {
+  const row = node('div', null, 'price-line');
+  const copy = node('div');
+  copy.append(node('strong', name), node('small', detail));
+  row.append(copy);
+  return row;
+}
+function action(label, handler) {
+  const button = node('button', label);
+  button.type = 'button';
+  button.onclick = handler;
+  return button;
+}
+
+export function priceViews({state, names, save, check}) {
+  let editing, selected = '';
+  const screen = () => ['#on-comprar','#preus'].includes(location.hash) ? location.hash.slice(1) : 'llista';
+  const stores = offers => new Map(offers.map(o => [key(o.store), o.store]).sort((a,b) => sort(a[0],b[0])));
+
+  function open(original, product = '') {
+    const {offers, writable} = state();
+    if (!writable) return;
+    editing = original;
+    $('#price-title').textContent = original ? 'Edita el preu' : 'Anota un preu';
+    $('#price-product').value = original?.product ?? product;
+    $('#price-store').value = original?.store ?? '';
+    $('#price-product').readOnly = $('#price-store').readOnly = Boolean(original);
+    $('#pack-price').value = original ? (original.cents / 100).toFixed(2).replace('.', ',') : '';
+    $('#pack-size').value = original ? String(packSize(original)).replace('.', ',') : '1';
+    $('#pack-unit').value = original?.unit ?? 'u';
+    $('#delete-price').hidden = !original;
+    $('#price-names').replaceChildren(...[...new Set([...names(), ...offers.map(o => o.product)])].sort(sort).map(n => new Option(n,n)));
+    $('#store-names').replaceChildren(...[...stores(offers).values()].map(n => new Option(n,n)));
+    $('#price-form .form-status').textContent = '';
+    if (product && !original) $('#price-product').onchange();
+    $('#price-editor').showModal();
+    $(original ? '#pack-price' : product ? '#price-store' : '#price-product').focus();
+  }
+
+  $('#price-product').onchange = () => {
+    if (editing) return;
+    const known = state().offers.find(o => key(o.product) === key($('#price-product').value));
+    if (known) {
+      $('#pack-unit').value = known.unit;
+      $('#pack-size').value = String(packSize(known)).replace('.', ',');
+    }
+  };
+  $('#new-price').onclick = () => open(null);
+  $('#price-form').onsubmit = event => {
+    event.preventDefault();
+    let offer;
+    try {
+      offer = readOffer(...['price-product','price-store','pack-price','pack-size','pack-unit'].map(id => $('#' + id).value));
+    } catch (error) {
+      $('#price-form .form-status').textContent = error.message;
+      return;
+    }
+    save(editing, offer);
+  };
+  $('#delete-price').onclick = () => {
+    if (editing && window.confirm('Vols eliminar el preu de ' + editing.product + ' a ' + editing.store + '?')) save(editing, null);
+  };
+
+  function database(offers, writable, notice) {
+    $('#new-price').disabled = !writable;
+    $('#prices-status').textContent = notice;
+    const term = key($('#price-search').value);
+    const groups = new Map();
+    const sorted = [...offers].sort((a,b) => sort(a.product,b.product) || sort(a.store,b.store));
+    for (const offer of sorted) {
+      if (!key(offer.product).includes(term) && !key(offer.store).includes(term)) continue;
+      const id = key(offer.product);
+      if (!groups.has(id)) {
+        const section = group(offer.product);
+        const add = action('+ Supermercat', () => open(null, offer.product));
+        add.setAttribute('aria-label', 'Anota un altre supermercat per a ' + offer.product);
+        add.disabled = !writable;
+        section.querySelector('h3').append(add);
+        groups.set(id, section);
+      }
+      const row = line(offer.store, pack(offer) + ' · ' + unitRate(offer) + ' · ' + date.format(offer.updatedAt));
+      const edit = action('Edita', () => open(offer));
+      edit.setAttribute('aria-label', 'Edita el preu de ' + offer.product + ' a ' + offer.store);
+      edit.disabled = !writable;
+      row.append(edit);
+      groups.get(id).append(row);
+    }
+    $('#price-rows').replaceChildren(...groups.values());
+    if (!groups.size && !notice) $('#price-rows').append(node('p', term ? 'Cap preu coincideix amb la cerca.' : 'Encara no heu anotat cap preu.', 'empty-message'));
+  }
+
+  function plan({offers, lists, ready, writable, locked, notice}) {
+    const shops = stores(offers);
+    if (!shops.has(selected)) selected = '';
+    $('#store-filter').replaceChildren(new Option('Tots els supermercats', ''), ...[...shops].map(([id,name]) => new Option(name,id)));
+    $('#store-filter').value = selected;
+    $('#plan-status').textContent = [notice, 'Comparem els preus que heu anotat per kg, litre o unitat.'].filter(Boolean).join(' ');
+    const results = $('#plan-results');
+    results.replaceChildren();
+    if (!ready || !lists.menjar || !lists.llar) return;
+    const rows = purchasePlan(lists, offers);
+    if (!rows.length) { results.append(node('p','La llista no té cap producte pendent.', 'empty-message')); return; }
+    const groups = new Map();
+    const missing = group('Falta informació per comparar');
+    for (const item of rows) {
+      const {product, best, count, mixed} = item;
+      if (!best.length) {
+        const row = line(product.name, mixed ? 'Hi ha mesures incompatibles. Revisa els preus i fes servir la mateixa mesura.' : 'Encara no té cap preu.');
+        if (writable) row.append(action(mixed ? 'Revisa' : 'Anota', () => {
+          if (mixed) { $('#price-search').value = product.name; location.hash = 'preus'; }
+          else open(null, product.name);
+        }));
+        missing.append(row);
+      }
+      for (const offer of best) {
+        const shop = key(offer.store);
+        if (selected && shop !== selected) continue;
+        if (!groups.has(shop)) groups.set(shop, group(shops.get(shop)));
+        const reason = count === 1 ? 'Únic preu anotat' : best.length > 1 ? 'Empat al millor preu' : 'Millor preu';
+        const row = line(product.name, [product.quantity && 'A la llista: ' + product.quantity, pack(offer), unitRate(offer), reason].filter(Boolean).join(' · '));
+        const label = node('label', null, 'check');
+        const box = node('input');
+        box.type = 'checkbox';
+        box.disabled = locked;
+        box.setAttribute('aria-label', 'Marca com a comprat ' + product.name);
+        box.onchange = () => check(item);
+        label.append(box);
+        row.prepend(label);
+        groups.get(shop).append(row);
+      }
+    }
+    for (const shop of shops.keys()) if (groups.has(shop)) results.append(groups.get(shop));
+    if (selected && !groups.size) results.append(node('p','Cap pendent té el millor preu anotat en aquest supermercat.', 'empty-message'));
+    if (missing.childElementCount > 1) results.append(missing);
+  }
+
+  function render() {
+    const page = screen();
+    for (const link of document.querySelectorAll('[data-screen]')) {
+      if (link.dataset.screen === page) link.setAttribute('aria-current','page');
+      else link.removeAttribute('aria-current');
+    }
+    $('#list-screen').hidden = page !== 'llista';
+    $('#plan-screen').hidden = page !== 'on-comprar';
+    $('#prices-screen').hidden = page !== 'preus';
+    if (page === 'llista') return;
+    const data = state();
+    if (page === 'preus') database(data.offers, data.writable, data.notice);
+    else plan(data);
+  }
+  $('#price-search').oninput = render;
+  $('#store-filter').onchange = event => { selected = event.target.value; render(); };
+  window.addEventListener('hashchange', render);
+  return {render, reset() {
+    selected = '';
+    editing = null;
+    $('#price-search').value = '';
+    $('#plan-results').replaceChildren();
+    $('#price-rows').replaceChildren();
+    for (const id of ['store-filter','store-names','price-names']) $('#' + id).replaceChildren();
+  }};
+}
