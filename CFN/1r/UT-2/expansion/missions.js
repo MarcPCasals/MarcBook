@@ -10,16 +10,16 @@
       forecast: 'À l’arrivée, la longueur d’onde sera…',
       predictions: [['smaller', 'plus petite'], ['same', 'la même'], ['larger', 'plus grande']],
       expected: () => 'same',
-      observe: 'Suis les deux crêtes.',
+      observe: 'En haut, suis la petite onde. En bas, regarde l’écart entre les crêtes.',
       reading: 'Écris la mesure à l’arrivée (en nm).',
-      question: 'Que font les deux crêtes ?',
+      question: 'Que vois-tu dans les deux dessins ?',
       options: [
-        ['motionless', 'Elles restent au départ.'],
-        ['stationary-gap', 'Elles avancent. Leur écart reste le même.'],
-        ['stretch', 'Elles avancent et s’écartent.']
+        ['motionless', 'La lumière reste au départ. L’écart entre les crêtes reste le même.'],
+        ['stationary-gap', 'La lumière avance. L’écart entre les crêtes reste le même.'],
+        ['stretch', 'La lumière avance. L’écart entre les crêtes grandit.']
       ],
       answer: () => 'stationary-gap',
-      hint: 'Compare l’écart entre le rond et le losange avant et après le voyage.',
+      hint: 'En haut, où arrive la petite onde ? En bas, compare les mesures du départ et de l’arrivée.',
       next: 'Vérifier ma réponse'
     },
     2: {
@@ -46,7 +46,7 @@
       forecast: 'Après l’arrêt, quelle sera la longueur d’onde à l’arrivée ?',
       predictions: [['initial', 'La valeur de départ'], ['frozen', 'La valeur au moment de l’arrêt'], ['larger', 'Une valeur plus grande qu’à l’arrêt']],
       expected: () => 'frozen',
-      observe: 'Après l’arrêt de l’expansion, suis la lumière.',
+      observe: 'Après l’arrêt de l’expansion, suis la petite onde entre les galaxies.',
       vocabulary: 'Une raie est un trait dans le spectre de la lumière. Ce trait indique une longueur d’onde.',
       question: 'Comment estimer la distance d’Écho ?',
       options: [

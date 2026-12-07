@@ -64,7 +64,7 @@
       prompt: 'Après l’arrêt de l’expansion, qu’est-ce qui avance encore ?',
       options: ['La lumière', 'Le repère A'],
       correct: 0,
-      hint: 'Regarde la flèche de lumière après l’arrêt.'
+      hint: 'En haut, suis la petite onde après l’arrêt de l’expansion.'
     },
     {
       prompt: 'De l’arrêt à l’arrivée, quelle mesure reste la même ?',
@@ -102,7 +102,7 @@
     }
   }
 
-  window.drawMeasurements = ({step, initialNm, nm, scale, freezeNm, arrived, waveWidth, firstX, runId}) => {
+  window.drawMeasurements = ({step, initialNm, nm, scale, freezeNm, arrived, initialSpacing, firstX, runId}) => {
     comparison.hidden = step !== 2;
     stopRecord.hidden = step !== 3;
     if (step === 2) {
@@ -112,9 +112,8 @@
       setText(factorCell, '× ' + formatFactor.format(scale));
       setText(startCell, initialNm + ' nm');
       setText(nowCell, nm + ' nm');
-      const initialWidth = waveWidth * .143 * initialNm / 450;
-      drawArrow(departureArrow, firstX, initialWidth, 10);
-      drawArrow(currentArrow, firstX, initialWidth * scale, 29);
+      drawArrow(departureArrow, firstX, initialSpacing, 10);
+      drawArrow(currentArrow, firstX, initialSpacing * scale, 29);
     }
 
     if (step === 3) {

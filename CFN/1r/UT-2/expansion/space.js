@@ -25,13 +25,21 @@
       <path id="space-original-gaps" fill="none"/>
       <path id="space-current-gaps" fill="none"/>
       <g id="space-light">
-        <path d="M-9 -6 L9 0 L-9 6 L-5 0 Z" stroke-linejoin="round"/>
+        <g id="space-packet-shape">
+          <use href="#space-packet" class="space-packet-outline"/>
+          <path id="space-packet"/>
+        </g>
       </g>
     </svg>
     <div class="space-caption">
       <span class="space-key"><span class="space-dash" aria-hidden="true"></span>Au départ</span>
       <span class="space-key"><span class="space-solid" aria-hidden="true"></span>Chaque écart <strong id="space-factor">× 1,00</strong></span>
-      <span class="space-key space-signal-key"><span aria-hidden="true">➤</span><span id="space-signal-name">Lumière</span></span>
+      <span class="space-key space-signal-key">
+        <svg width="34" height="18" viewBox="-20 -10 40 20" aria-hidden="true">
+          <use href="#space-packet" class="space-packet-outline"/><use href="#space-packet"/>
+        </svg>
+        <span id="space-signal-name">Onde lumineuse</span>
+      </span>
     </div>`;
 
   const part = id => host.querySelector('#space-' + id);
@@ -41,12 +49,23 @@
   const firstMarker = part('marker-a');
   const secondMarker = part('marker-b');
   const light = part('light');
+  const packetShape = part('packet-shape');
   const flightLine = part('flight-line');
   const startGaps = part('original-gaps');
   const nowGaps = part('current-gaps');
   const factor = part('factor');
   const signal = part('signal-name');
   const description = part('description');
+
+  // A compact drawing of three cycles travels along the straight sightline.
+  const packetPoints = [];
+  for (let i = 0; i <= 72; i++) {
+    const t = i / 72;
+    const x = 36 * (t - .5);
+    const y = 8 * Math.sin(6 * Math.PI * t) * Math.sin(Math.PI * t);
+    packetPoints.push(x.toFixed(2) + ' ' + y.toFixed(2));
+  }
+  part('packet').setAttribute('d', 'M' + packetPoints.join(' L'));
   for (let arm = 0; arm < 3; arm++) {
     const points = [];
     for (let sample = 0; sample <= 65; sample++) {
@@ -78,6 +97,7 @@
   let width = map.getBoundingClientRect().width;
   let lastFactor = '';
   let previousIR;
+  let previousNm;
   function render() {
     if (!width) return;
     const {scale, chi, nm} = state;
@@ -96,14 +116,20 @@
     move(light, sourceX + distance * Math.max(0, Math.min(1, chi)), 46);
     const currentFactor = format.format(scale);
     const ir = nm > 700;
+    if (nm !== previousNm) {
+      packetShape.setAttribute('transform', 'scale(' + (nm / 450) + ' 1)');
+      host.style.setProperty('--packet-color', ir ? '#554d60' : (state.stroke || '#354cde'));
+      previousNm = nm;
+    }
     if (previousIR !== ir) {
       host.classList.toggle('space-ir', ir);
-      signal.textContent = ir ? 'Signal infrarouge (symbole)' : 'Lumière';
+      signal.textContent = ir ? 'Infrarouge · invisible à l’œil' : 'Onde lumineuse';
     }
     if (lastFactor !== currentFactor || previousIR !== ir) {
       factor.textContent = '× ' + currentFactor;
       description.textContent = 'Vue depuis la galaxie de droite. Chaque écart mesure ' +
-        currentFactor + ' fois sa longueur de départ. La flèche montre le signal' + (ir ? ' infrarouge, invisible à l’œil humain.' : ' lumineux.');
+        currentFactor + ' fois sa longueur de départ. La petite onde se déplace en ligne droite vers la galaxie d’arrivée.' +
+        (ir ? ' Les pointillés représentent l’infrarouge, invisible à l’œil.' : '');
       lastFactor = currentFactor;
       previousIR = ir;
     }

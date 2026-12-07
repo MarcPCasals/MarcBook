@@ -9,8 +9,8 @@ const steps = [
     title: 'La lumière avance, sans expansion',
     instructions: [
       'Appuie sur « Lire ».',
-      'Suis les deux crêtes marquées par le rond et le losange.',
-      'À l’arrivée, compare leur écart avec celui du départ.'
+      'En haut, suis la petite onde entre les galaxies.',
+      'En bas, regarde si l’écart entre le rond et le losange change.'
     ]
   },
   {
@@ -77,22 +77,23 @@ function move(id, x, y = 0) {
   get(id).setAttribute('transform', 'translate(' + x + ' ' + y + ')');
 }
 function draw() {
+  if (!waveWidth) return;
   const {scale, chi} = positionAt(time);
   const nm = Math.round(initialNm * scale);
   const color = waveColor(nm);
-  window.drawSpace({scale, chi, nm});
+  window.drawSpace({scale, chi, nm, stroke: color.stroke});
 
-  // Moving detail window: it follows the packet, leaving some drift visible.
-  // The magnification is constant. Both phase markers always belong to the
-  // same packet and their physical separation is proportional to a.
-  const firstX = waveWidth * (.2 + .18 * chi);
-  const spacing = waveWidth * .143 * initialNm * scale / 450;
+  // The detail follows the first crest. Only the wavelength changes in this frame.
+  const firstX = waveWidth * .28;
+  const initialSpacing = waveWidth * .20 * initialNm / 450;
+  const spacing = initialSpacing * scale;
   const secondX = firstX + spacing;
   const points = [];
-  for (let i = 0; i <= 160; i++) {
-    const phase = -.75 + 2.5 * i / 160;
-    points.push((firstX + phase * spacing).toFixed(2) + ' ' +
-      (80 - 40 * Math.cos(phase * 2 * Math.PI)).toFixed(2));
+  for (let i = 0; i <= 192; i++) {
+    const x = waveWidth * i / 192;
+    const phase = (x - firstX) / spacing;
+    const y = 80 - 40 * Math.cos(2 * Math.PI * phase);
+    points.push(x.toFixed(2) + ' ' + y.toFixed(2));
   }
   get('curve').setAttribute('d', 'M' + points.join(' L'));
   get('curve').setAttribute('stroke', color.stroke);
@@ -107,7 +108,7 @@ function draw() {
   get('pointer').style.left = (nm - 400) / 6 + '%';
   if (get('hue').textContent !== color.name) get('hue').textContent = color.name;
   const arrived = time >= arrivalTime();
-  window.drawMeasurements({step, initialNm, nm, scale, freezeNm: frozenWavelength(), arrived, waveWidth, firstX, runId});
+  window.drawMeasurements({step, initialNm, nm, scale, freezeNm: frozenWavelength(), arrived, initialSpacing, firstX, runId});
   if (step === 2 && arrived) positionTargets(firstX, spacing);
 }
 
