@@ -1,5 +1,5 @@
-// Distances use the initial galaxy separation as the unit. The same light
-// speed in every experiment gives a 20-second trip in the ×4 model.
+// Model distances use the initial galaxy separation as the unit.
+// Local light speed is the same in all experiments.
 const lightSpeed = 3 / (20 * Math.log(4));
 const steps = [
   {
@@ -51,8 +51,24 @@ function predictionTime() {
   return expandingTripDuration() * .6;
 }
 
-function positionAt(t) {
+function observationDuration() {
+  return expansionFactor === 4 ? 30 : 18;
+}
+
+function observationModelTime(elapsed) {
+  // Only the playback clock changes. All starting colors use the same clock,
+  // so the light, the ruler and the wavelength stay in sync.
+  const progress = Math.min(1, elapsed / observationDuration());
+  // In the strong model, blue reaches infrared about 17 seconds into the 30-second film.
+  const modelProgress = expansionFactor === 4
+    ? .24 * progress + .76 * progress ** 5
+    : progress;
+  return modelProgress * expandingTripDuration();
+}
+
+function positionAt(elapsed) {
   // Integrate dχ/dt = c/a. After the stop, add the remaining distance at fixed a.
+  const t = step === 2 ? observationModelTime(elapsed) : elapsed;
   const rate = expansionRate();
   const growingTime = step === 1 ? 0 : Math.min(t, freezeTime ?? t);
   const scale = 1 + rate * growingTime;
@@ -63,6 +79,7 @@ function positionAt(t) {
 
 function arrivalTime() {
   if (step === 1) return 1 / lightSpeed;
+  if (step === 2) return observationDuration();
   if (freezeTime === null) return expandingTripDuration();
   const {scale, chi} = positionAt(freezeTime);
   return freezeTime + (1 - chi) * scale / lightSpeed;
@@ -92,7 +109,7 @@ function draw() {
   const nm = Math.round(initialNm * scale);
   const color = waveColor(nm);
   const maxScale = step === 1 ? 1 : expansionFactor;
-  window.drawSpace({scale, chi, nm, stroke: color.stroke, maxScale});
+  window.drawSpace({scale, chi, nm, stroke: color.stroke, hue: color.name, maxScale});
 
   // The detail follows the first crest. Only the wavelength changes in this frame.
   const firstX = waveWidth * .28;

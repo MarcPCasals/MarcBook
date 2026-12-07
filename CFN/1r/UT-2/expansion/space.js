@@ -43,7 +43,7 @@
         <svg width="34" height="18" viewBox="-20 -10 40 20" aria-hidden="true">
           <use href="#space-packet" class="space-packet-outline"/><use href="#space-packet"/>
         </svg>
-        <span id="space-signal-name">Onde lumineuse</span>
+        <span id="space-signal-name">Onde lumineuse · bleu</span>
       </span>
     </div>`;
 
@@ -129,7 +129,7 @@
     element.setAttribute('transform', 'translate(' + x + ' ' + y + ')');
   }
   const format = new Intl.NumberFormat('fr', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-  let state = {scale: 1, chi: 0, nm: 450, maxScale: 4};
+  let state = {scale: 1, chi: 0, nm: 450, hue: 'bleu', maxScale: 4};
   let width = map.getBoundingClientRect().width;
   let lastFactor = '';
   let lastCount = '';
@@ -169,8 +169,9 @@
     }
     if (previousIR !== ir) {
       host.classList.toggle('space-ir', ir);
-      signal.textContent = ir ? 'Infrarouge · invisible à l’œil' : 'Onde lumineuse';
     }
+    const signalName = ir ? 'Infrarouge · invisible à l’œil' : 'Onde lumineuse · ' + state.hue;
+    if (signal.textContent !== signalName) signal.textContent = signalName;
     const whole = Math.floor(visibleCount);
     const countText = whole + ' cases' + (visibleCount > whole ? ' + une partie' : '');
     if (lastFactor !== currentFactor || previousIR !== ir || lastCount !== countText) {
