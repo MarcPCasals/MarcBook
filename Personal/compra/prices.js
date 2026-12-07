@@ -24,26 +24,24 @@ export function readOffer(product, store, price, size, unit) {
   return {product, store, cents, size:amount, unit};
 }
 
+export function compareOffers(name, offers) {
+  const choices = offers.filter(offer => key(offer.product) === key(name));
+  const mixed = new Set(choices.map(offer => offer.unit)).size > 1;
+  let best = [];
+  if (choices.length && !mixed) {
+    const cheapest = choices.reduce((a,b) => a.cents * b.size <= b.cents * a.size ? a : b);
+    best = choices.filter(o => o.cents * cheapest.size === cheapest.cents * o.size);
+  }
+  return {choices, best, count:choices.length, mixed};
+}
+
 // Compare integer cents and pack sizes before rounding for display.
 export function purchasePlan(lists, offers) {
-  const byProduct = new Map();
-  for (const offer of offers) {
-    const name = key(offer.product);
-    if (!byProduct.has(name)) byProduct.set(name, []);
-    byProduct.get(name).push(offer);
-  }
   const result = [];
   for (const [section, products] of Object.entries(lists)) {
     for (const [id, product] of Object.entries(products)) {
       if (product.bought) continue;
-      const choices = byProduct.get(key(product.name)) ?? [];
-      const mixed = new Set(choices.map(offer => offer.unit)).size > 1;
-      let best = [];
-      if (choices.length && !mixed) {
-        const cheapest = choices.reduce((a,b) => a.cents * b.size <= b.cents * a.size ? a : b);
-        best = choices.filter(o => o.cents * cheapest.size === cheapest.cents * o.size);
-      }
-      result.push({section, id, product, best, count:choices.length, mixed});
+      result.push({section, id, product, ...compareOffers(product.name, offers)});
     }
   }
   return result.sort((a,b) => a.product.name.localeCompare(b.product.name, 'ca'));

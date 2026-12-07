@@ -1,5 +1,5 @@
 import {observeActivity} from './activity.js?v=12';
-import {priceViews} from './price-views.js?v=14';
+import {priceViews} from './price-views.js?v=15';
 import { observeAccount, login, logout } from './firebase.js';
 import { categories, entriesFor, suggestions, key } from './catalog.js?v=11';
 import { calendarDay, dueProducts, favoriteProducts } from './recommendations.js?v=8';
@@ -81,6 +81,18 @@ const prices = priceViews({
     return {lists, offers:offerError ? [] : offers ?? [], ready:Boolean(offers) && !offerError, writable, marketWritable:Boolean(offers) && !offerError && !busy && !writingLocal, notice, locked:busy || writingLocal};
   },
   names:() => tabs.flatMap(t => [...catalog(t).values()].map(p => p.name)),
+  findProduct(name) {
+    for (const section of tabs) {
+      const product = catalog(section).get(key(name));
+      if (product) return {section,product};
+    }
+  },
+  addProduct(name) {
+    for (const section of tabs) {
+      const product = catalog(section).get(key(name));
+      if (product) return addFromCatalog(product, true, section);
+    }
+  },
   save(original, fields, market) {
     const section = tabs.find(t => confirmed.has(t)) ?? tabs.find(t => lists[t]);
     const saved = () => {
@@ -623,8 +635,7 @@ function renderCatalog() {
   $('#catalog-rows').replaceChildren(...(groups.length ? groups : [element('p', 'Cap producte amb aquesta cerca.')]));
 }
 
-function addFromCatalog({name, category, quantity}, favorite = false) {
-  const section = tab;
+function addFromCatalog({name, category, quantity}, favorite = false, section = tab) {
   const purchased = favorite && Object.entries(lists[section]).find(([,p]) => p.bought && key(p.name) === key(name));
   const id = purchased ? purchased[0] : crypto.randomUUID();
   const fields = {name, category, quantity};

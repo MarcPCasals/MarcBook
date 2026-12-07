@@ -1,6 +1,6 @@
 import {productPicker} from './product-picker.js?v=14';
 import {key} from './catalog.js';
-import {euros, measure, packSize, purchasePlan, readOffer} from './prices.js?v=9';
+import {euros, measure, packSize, purchasePlan, compareOffers, readOffer} from './prices.js?v=15';
 
 const $ = selector => document.querySelector(selector);
 const sort = (a,b) => a.localeCompare(b, 'ca', {sensitivity:'base'});
@@ -40,7 +40,7 @@ function action(label, handler) {
   return button;
 }
 
-export function priceViews({state, names, save, check}) {
+export function priceViews({state, names, save, check, findProduct, addProduct}) {
   let editing, marketProduct, selected = '';
   const screen = () => ['#on-comprar','#preus'].includes(location.hash) ? location.hash.slice(1) : 'llista';
   const stores = offers => new Map(offers.map(o => [key(o.store), o.store]).sort((a,b) => sort(a[0],b[0])));
@@ -153,7 +153,44 @@ export function priceViews({state, names, save, check}) {
     }
   }
 
-  function plan({offers, lists, ready, writable, locked, notice}) {
+  function compareProduct(product, data) {
+    const {offers, lists, writable, locked} = data;
+    const results = $('#plan-results');
+    const {choices, best, mixed} = compareOffers(product.name, offers);
+    const card = group(product.name);
+    card.id = 'product-comparison';
+    const pending = Object.values(lists).some(rows=>Object.values(rows).some(p=>!p.bought && key(p.name)===key(product.name)));
+    const toolbar = node('div',null,'comparison-actions');
+    const add = action(pending ? '✓ Ja és a la llista' : '+ Afegeix a la llista',()=>addProduct(product.name));
+    add.disabled = pending || locked;
+    if (!pending) add.classList.add('primary');
+    toolbar.append(add);
+    if (product.quantity) toolbar.append(node('small','Quantitat habitual · ' + product.quantity));
+    card.append(toolbar);
+    if (mixed) card.append(node('p','Hi ha mesures incompatibles. Revisa els preus per poder comparar-los.','price-note'));
+    if (!choices.length) card.append(node('p','Encara no heu anotat cap preu d’aquest producte.','price-note'));
+    const sorted = [...choices].sort((a,b)=> mixed ? sort(a.store,b.store) : a.cents*b.size-b.cents*a.size || sort(a.store,b.store));
+    for (const offer of sorted) {
+      const isBest = best.includes(offer);
+      const reason = choices.length === 1 ? 'Únic preu anotat' : isBest ? best.length > 1 ? 'Empat al millor preu' : 'Millor preu' : '';
+      const row = line(offer.store,[pack(offer),unitRate(offer),date.format(offer.updatedAt),reason].filter(Boolean).join(' · '));
+      row.classList.toggle('best-price',isBest);
+      const edit = action('Edita',()=>open(offer));
+      edit.setAttribute('aria-label','Edita el preu de ' + product.name + ' a ' + offer.store);
+      edit.disabled = !writable;
+      row.append(edit);
+      card.append(row);
+    }
+    if (writable) {
+      const tools = node('div',null,'comparison-actions');
+      tools.append(action('+ Anota un preu',()=>open(null,product.name)));
+      card.append(tools);
+    }
+    results.append(card);
+  }
+
+  function plan(data) {
+    const {offers, lists, ready, writable, locked, notice} = data;
     const shops = stores(offers);
     if (!shops.has(selected)) selected = '';
     $('#store-filter').replaceChildren(new Option('Tots els supermercats', ''), ...[...shops].map(([id,name]) => new Option(name,id)));
@@ -163,6 +200,10 @@ export function priceViews({state, names, save, check}) {
     results.replaceChildren();
     if (!ready || !lists.menjar || !lists.llar) return;
     const term = key($('#plan-search').value);
+    const match = term && findProduct($('#plan-search').value);
+    $('#store-filter').hidden = Boolean(match);
+    $('label[for="store-filter"]').hidden = Boolean(match);
+    if (match) { compareProduct(match.product, data); return; }
     const rows = purchasePlan(lists, offers).filter(item=>term.split(/\s+/).every(part=>key(item.product.name).includes(part)));
     if (!rows.length) { results.append(node('p',term ? 'Cap producte pendent coincideix amb la cerca.' : 'La llista no té cap producte pendent.', 'empty-message')); return; }
     const groups = new Map();
