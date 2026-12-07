@@ -94,6 +94,7 @@
           answers.replaceChildren();
           setText(prompt, 'Tes observations');
           setText(feedback, `Le signal a continué d’avancer. À l’arrêt et à l’arrivée, les crêtes sont espacées de ${reviewNm} nm.`);
+          document.dispatchEvent(new CustomEvent('echo-stop-reviewed', {detail: reviewRun}));
         }
         prompt.focus({preventScroll: true});
       });

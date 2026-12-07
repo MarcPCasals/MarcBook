@@ -10,7 +10,6 @@ const steps = [
   ['Et si l’expansion s’arrêtait ?', 'La longueur d’onde va-t-elle encore augmenter ? Fais une prévision, puis observe.']
 ];
 const get = id => document.getElementById(id);
-const stepButtons = [...document.querySelectorAll('[data-step]')];
 let step = 1;
 let time = 0;
 let freezeTime = null;
@@ -20,6 +19,7 @@ let frameId;
 let initialNm = Number(get('initial-color').value);
 let waveWidth;
 let runId = 0;
+let stopReviewed = false;
 
 function positionAt(t) {
   // Integrate dχ/dt = c/a. After the stop, add the remaining distance at fixed a.
@@ -122,12 +122,31 @@ for (const pair of targetPairs) {
       return;
     }
     target.setAttribute('aria-pressed', 'true');
-    const done = targetPairs.every(item => get(item.target).getAttribute('aria-pressed') === 'true');
+    const done = pointsFound();
     get('point-feedback').textContent = done
       ? 'Tu as repéré les deux écarts. Tous deux ont été multipliés par 1,5.'
       : pair.found + ' Montre maintenant le changement sur l’autre dessin.';
+    updateControls();
   });
 }
+
+function pointsFound() {
+  return targetPairs.every(item => get(item.target).getAttribute('aria-pressed') === 'true');
+}
+
+function evidenceForCurrentFlight(n) {
+  if (step !== n || time < arrivalTime()) return null;
+  if (n === 2 && !pointsFound()) return null;
+  if (n === 3 && (!stopReviewed || freezeTime === null)) return null;
+  return {start: initialNm, end: Math.round(initialNm * positionAt(time).scale)};
+}
+
+document.addEventListener('echo-stop-reviewed', event => {
+  if (step === 3 && event.detail === runId && time >= arrivalTime()) {
+    stopReviewed = true;
+    updateControls();
+  }
+});
 
 function updateControls() {
   const finished = time >= arrivalTime();
@@ -158,7 +177,7 @@ function updateControls() {
   guideAction.href = finished ? '#mission-title' : '#mission-prediction';
   window.updateMission({step, initialNm, nm, runId, playing, arrived: finished, frozen: freezeTime !== null,
     freezeNm: frozenWavelength(), infrared: nm > 700,
-    canPredict});
+    canPredict, stagePassed: window.echoStagePassed(step), pointsFound: pointsFound(), stopReviewed});
 }
 
 function stopClock() {
@@ -188,6 +207,7 @@ function play() {
 }
 function selectStep(next) {
   stopClock();
+  stopReviewed = false;
   step = next;
   runId++;
   // Start the thought experiment mid-flight, leaving a visible wavelength
@@ -206,18 +226,13 @@ function selectStep(next) {
   get('prompt').textContent = steps[step - 1][1];
   get('step-count').textContent = 'Étape ' + step + ' sur 3';
   get('scenario').hidden = get('freeze').hidden = step !== 3;
-  for (const button of stepButtons) {
-    if (Number(button.dataset.step) === step) button.setAttribute('aria-current', 'step');
-    else button.removeAttribute('aria-current');
-  }
-  draw();
+  resize();
   updateControls();
 }
 function resize() {
   waveWidth = get('wave').getBoundingClientRect().width;
   draw();
 }
-stepButtons.forEach(button => button.addEventListener('click', () => selectStep(Number(button.dataset.step))));
 get('initial-color').addEventListener('change', event => {
   initialNm = Number(event.target.value);
   selectStep(step);
@@ -237,6 +252,5 @@ get('freeze').addEventListener('click', () => {
   else play();
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && playing) pause(); });
-resize();
 new ResizeObserver(resize).observe(get('wave'));
-selectStep(1);
+window.startEchoCampaign();
