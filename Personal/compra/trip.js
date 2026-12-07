@@ -75,6 +75,30 @@ export async function tripOwners(user) {
   });
   return keys.map(([,owner]) => owner);
 }
+// Move queued intentions and remove the retired cache in one device transaction.
+export async function transferPending(user, previous, owner, aliases = {}) {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('trips','readwrite');
+    const store = tx.objectStore('trips');
+    const source = store.get([user,previous]);
+    const destination = store.get([user,owner]);
+    destination.onsuccess = () => {
+      if (!source.result) return;
+      const trip = destination.result ?? {sections:{},pending:[]};
+      const tokens = new Set(trip.pending.map(a=>a.token));
+      const older = source.result.pending.filter(a=>!tokens.has(a.token)).map(action => {
+        const alias = aliases[action.section]?.[action.id];
+        return action.type === 'check' && alias ? {...action,id:alias} : action;
+      });
+      trip.pending = [...older,...trip.pending];
+      store.put(trip,[user,owner]);
+      store.delete([user,previous]);
+    };
+    tx.oncomplete = resolve;
+    tx.onabort = () => reject(tx.error);
+  });
+}
 export async function forgetTrip(user, owner) {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {

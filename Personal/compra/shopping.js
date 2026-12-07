@@ -1,4 +1,5 @@
-import { collection, doc, query, where, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
+import { collection, doc, getDocFromServer, query, where, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
+import {recordChange} from './activity.js?v=12';
 import { auth, db } from './firebase.js';
 
 import { calendarDay, isPostponed, purchasePatterns } from './recommendations.js?v=8';
@@ -35,6 +36,11 @@ export async function setGuest(user, previous, email) {
 function list(uid, ownerId, tab) {
   if (!uid || auth.currentUser?.uid !== uid) throw new ProductError('El compte ha canviat.');
   return doc(db, 'marcbookShopping', ownerId, 'lists', tab);
+}
+
+export async function migratedTrip(user, previous) {
+  if (auth.currentUser?.uid !== user) throw new ProductError('El compte ha canviat.');
+  return (await getDocFromServer(doc(db,'marcbookShoppingRedirects',previous))).data();
 }
 
 export function watch(uid, ownerId, tab, next, error) {
@@ -95,6 +101,7 @@ export async function changeOffer(uid, owner, original, fields, replay = false) 
       ['cents','size','unit'].some(k => original[k] !== saved[k]))) {
       throw new ProductError('El preu ha canviat. Tanca la fitxa i torna-la a obrir.');
     }
+    recordChange(tx, uid, owner, 'price');
     if (fields) tx.set(ref, {...fields, updatedAt:serverTimestamp()});
     else tx.delete(ref);
   });
@@ -119,6 +126,7 @@ export function postpone(uid, ownerId, tab, proposal, fields) {
     const listDoc = await tx.get(ref);
     const saved = await checkRecommendation(tx, uid, ownerId, tab, listDoc.data()?.products ?? {}, proposal);
     const defaults = saved.exists() ? {} : {name:proposal.name, quantity:fields.quantity, category:fields.category};
+    recordChange(tx, uid, ownerId, 'catalog');
     tx.set(saved.ref, {...defaults, snoozedAt:serverTimestamp()}, {merge:true});
   });
 }
@@ -128,6 +136,7 @@ export async function setFavorite(uid, ownerId, tab, {name, category, quantity},
   return runTransaction(db, async tx => {
     const saved = await tx.get(ref);
     const defaults = saved.exists() ? {} : {name, category, quantity};
+    recordChange(tx, uid, ownerId, 'catalog');
     tx.set(ref, {...defaults, favorite, ...(favorite ? {removed:false} : {})}, {merge:true});
   });
 }
@@ -151,8 +160,19 @@ export async function editCatalog(uid, ownerId, tab, original, fields, replay = 
     if (replay && (!fields ? !current : sameFields(entries.get(key(fields.name)), fields) && (!rename || !current))) return;
     if ((!original || rename) && entries.has(key(fields.name))) throw new ProductError('Ja hi ha un producte amb aquest nom al catàleg.');
     if (original && !sameFields(current, original)) throw new ProductError('La fitxa ha canviat. Tanca-la i torna-la a obrir.');
+    recordChange(tx, uid, ownerId, 'catalog');
     if (rename || !fields) {
       tx.set(source, {name:original.name, category:original.category, quantity:original.quantity, removed:true, favorite:false});
+    }
+    if (fields && !rename && original) {
+      const products = {...listDoc.data()?.products};
+      let changed = false;
+      for (const [id, product] of Object.entries(products)) {
+        if (key(product.name) !== key(name)) continue;
+        products[id] = {...product, category:fields.category, quantity:fields.quantity};
+        changed = true;
+      }
+      if (changed) tx.set(ref,{products});
     }
     if (fields) {
       const favorite = rename && typeof current.favorite === 'boolean' ? {favorite:current.favorite} : {};
@@ -178,8 +198,7 @@ export function change(uid, ownerId, tab, modify, options = {}) {
     }
     if (options.proposal) await checkRecommendation(tx, uid, ownerId, tab, before, options.proposal);
     const products = {...before};
-    const source = options.copyPersonal ? await tx.get(list(uid, uid, tab)) : undefined;
-    const result = modify(products, source?.data()?.products ?? {});
+    const result = modify(products);
     const oldByName = new Map(Object.values(before).map(p => [key(p.name), p]));
     const pendingNames = new Set(Object.values(before).filter(p => !p.bought).map(p => key(p.name)));
     const updates = [];
@@ -210,7 +229,7 @@ export function change(uid, ownerId, tab, modify, options = {}) {
       }
       // Buying, undoing and deleting preserve preferences. If a legacy row is
       // being removed this also keeps its only surviving copy of the defaults.
-      const fieldsChanged = item && !options.undo && !(options.copyPersonal && known) && (!old || !sameFields(old, item));
+      const fieldsChanged = item && !options.undo && (!old || !sameFields(old, item));
       const source = fieldsChanged ? item : known ?? old ?? item;
       const entry = {name:source.name, category:source.category, quantity:source.quantity};
       if (fieldsChanged && (options.rememberQuantity === false || (old && old.quantity === item.quantity && key(old.name) === nameKey))) {
@@ -218,6 +237,7 @@ export function change(uid, ownerId, tab, modify, options = {}) {
       }
       if (!sameFields(known, entry)) tx.set(entryRef, entry, {merge:true});
     });
+    recordChange(tx, uid, ownerId, 'list');
     tx.set(ref, {products});
     if (additions.length) tx.set(eventRef, {at:serverTimestamp(), items:additions});
     return result;
@@ -275,20 +295,4 @@ export function addLines(products, entries) {
     added++;
   }
   return added;
-}
-
-export function copyPersonalPending(uid, ownerId, tab) {
-  if (ownerId === uid) throw new ProductError('Tria primer la llista compartida.');
-  return change(uid, ownerId, tab, (destination, source) => {
-    const names = new Set(Object.values(destination).filter(p => !p.bought).map(p => key(p.name)));
-    let count = 0;
-    for (const [id, product] of Object.entries(source)) {
-      const name = key(product.name);
-      if (product.bought || Object.hasOwn(destination, id) || names.has(name)) continue;
-      destination[id] = {...product};
-      names.add(name);
-      count++;
-    }
-    return count;
-  }, {copyPersonal:true});
 }
