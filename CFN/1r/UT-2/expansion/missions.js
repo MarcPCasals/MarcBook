@@ -24,7 +24,7 @@
     },
     2: {
       title: 'Observer les cases et choisir le bon appareil',
-      scene: 'Cette fois, l’espace grandit entre les galaxies. C’est l’expansion.',
+      scene: 'L’espace grandit entre les galaxies. Tu peux refaire le même voyage avec une autre couleur de départ.',
       forecast: 'Quel appareil captera la lumière à l’arrivée ?',
       predictions: [['visible', 'La caméra pour la lumière visible'], ['infrared', 'Le capteur infrarouge']],
       expected: state => state.infrared ? 'infrared' : 'visible',
@@ -78,7 +78,7 @@
           <fieldset disabled><legend>Au départ, il y avait 2 cases entre A et B. Combien en vois-tu à l’arrivée ?</legend>
             <div class="mission-choices">
               <label><input type="radio" required name="mission-cell-count" value="same"> 2 cases.</label>
-              <label><input type="radio" required name="mission-cell-count" value="more"> <span id="mission-final-cell-count"></span> cases.</label>
+              <label><input type="radio" required name="mission-cell-count" value="more"> 3 cases.</label>
             </div>
           </fieldset>
         </li>
@@ -92,7 +92,7 @@
         </li>
         <li id="mission-reading-step">
           <div id="mission-reading"><label id="mission-nm-label" for="mission-nm"></label>
-            <input type="number" inputmode="numeric" id="mission-nm" min="1" max="2600" step="1" required>
+            <input type="number" inputmode="numeric" id="mission-nm" min="1" max="1000" step="1" required>
           </div>
         </li>
         <li>
@@ -136,7 +136,6 @@
       item.hidden = flight.step !== 2;
       item.querySelector('fieldset').disabled = item.hidden;
     }
-    if (flight.step === 2) get('mission-final-cell-count').textContent = 2 * flight.maxScale;
     get('mission-nm').disabled = !trial.reading;
     get('mission-reading-step').hidden = !trial.reading;
     get('mission-nm-label').textContent = trial.reading || '';

@@ -129,7 +129,7 @@
     element.setAttribute('transform', 'translate(' + x + ' ' + y + ')');
   }
   const format = new Intl.NumberFormat('fr', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-  let state = {scale: 1, chi: 0, nm: 450, hue: 'bleu', maxScale: 4};
+  let state = {scale: 1, chi: 0, nm: 450, hue: 'bleu', maxScale: 1.5};
   let width = map.getBoundingClientRect().width;
   let lastFactor = '';
   let lastCount = '';
@@ -137,7 +137,7 @@
   let lastColor;
   function render() {
     if (!width) return;
-    const {scale, chi, nm, maxScale = 4} = state;
+    const {scale, chi, nm, maxScale = 1.5} = state;
     const observerX = width - (width < 435 ? 45 : 64);
     const initialDistance = (observerX - (width < 435 ? 36 : 54)) / maxScale;
     const distance = initialDistance * scale;
@@ -194,4 +194,45 @@
     render();
   }).observe(map);
   render();
+})();
+
+// The optional ruler starts at reception, after the wave's measurement is complete.
+(() => {
+  const panel = document.getElementById('space-extension');
+  const view = document.getElementById('space-extension-view');
+  if (!panel || !view) return;
+  view.innerHTML = `
+    <figure><figcaption>À l’arrivée · 3 cases</figcaption>
+      <div class="extension-ruler" aria-hidden="true"><span></span></div></figure>
+    <figure><figcaption>Plus tard · <strong id="space-extension-count">3 cases</strong></figcaption>
+      <div class="extension-ruler" aria-hidden="true"><span></span></div></figure>`;
+  const ruler = view.lastElementChild.querySelector('.extension-ruler');
+  const count = document.getElementById('space-extension-count');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let frame;
+  function draw(cases) {
+    ruler.style.setProperty('--rule-start', (1 - cases / 8) * 100 + '%');
+    const whole = Math.floor(cases);
+    const text = whole + ' cases' + (whole < cases ? ' + une partie' : '');
+    if (text !== count.textContent) count.textContent = text;
+  }
+  function showExtension() {
+    cancelAnimationFrame(frame);
+    if (panel.hidden || !panel.open) return;
+    if (reducedMotion.matches) {
+      draw(8);
+      return;
+    }
+    draw(3);
+    const start = performance.now();
+    function advance(now) {
+      if (panel.hidden || !panel.open) return;
+      const progress = Math.min(1, Math.max(0, (now - start) / 4500));
+      draw(3 + 5 * progress);
+      if (progress < 1) frame = requestAnimationFrame(advance);
+    }
+    frame = requestAnimationFrame(advance);
+  }
+  panel.addEventListener('toggle', showExtension);
+  reducedMotion.addEventListener('change', showExtension);
 })();
