@@ -43,7 +43,7 @@ export function saveSnapshot(user, owner, section, products) {
 export function saveCatalogSnapshot(user, owner, section, entries) {
   return record(user, owner, 'readwrite', trip => {
     trip.catalog ??= {};
-    trip.catalog[section] = entries.map(({name, category, quantity, favorite, removed}) => ({name, category, quantity, favorite, removed}));
+    trip.catalog[section] = entries.map(({name, category, quantity, favorite, removed, renamedTo}) => ({name, category, quantity, favorite, removed, renamedTo}));
   });
 }
 export function saveOffersSnapshot(user, owner, offers) {
@@ -115,6 +115,13 @@ export function projectChanges(products, actions, section) {
     if (action.section !== section) continue;
     if (action.type === 'check') {
       if (rows[action.id]) rows[action.id] = {...rows[action.id], bought:action.bought};
+    } else if (action.type === 'catalog' && action.original && action.fields) {
+      for (const [id, row] of Object.entries(rows)) {
+        if (row.name !== action.original.name) continue;
+        rows[id] = {...row, name:action.fields.name,
+          category:action.fields.category !== action.original.category ? action.fields.category : row.category,
+          quantity:action.fields.quantity !== action.original.quantity ? action.fields.quantity : row.quantity};
+      }
     } else if (action.type === 'add') {
       for (const {id, fields} of action.entries) rows[id] ??= {...fields, bought:false};
     }

@@ -29,3 +29,16 @@ test('Els canvis locals al catàleg i als preus deixen intactes els pendents', (
   assert.deepEqual(projectChanges(rows,[{type:'catalog', section:'menjar', fields:null},
     {type:'price', section:'menjar', fields:{product:'Ous', store:'Prova'}}],'menjar'),rows);
 });
+
+test('Canviar el nom fora de línia vincula pendents i comprats conservant les quantitats puntuals', () => {
+  const rows={a:{name:'Arròs',category:'Rebost',quantity:'2 kg',bought:false}, b:{name:'Arròs',category:'Rebost',quantity:'3 kg',bought:true}};
+  const action={type:'catalog',section:'menjar',original:{name:'Arròs',category:'Rebost',quantity:'1 kg'},
+    fields:{name:'Arròs integral',category:'Rebost',quantity:'1 kg'}};
+  const result=projectChanges(rows,[action],'menjar');
+  assert.equal(result.a.name,'Arròs integral');
+  assert.equal(result.b.name,'Arròs integral');
+  assert.equal(result.a.quantity,'2 kg');
+  assert.equal(result.b.quantity,'3 kg');
+  assert.equal(result.b.bought,true);
+  assert.equal(rows.a.name,'Arròs');
+});

@@ -1,4 +1,4 @@
-import { collection, doc, getDocFromServer, query, where, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
+import { collection, doc, getDocFromServer, getDocsFromServer, query, where, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
 import {recordChange} from './activity.js?v=12';
 import { auth, db } from './firebase.js';
 
@@ -90,11 +90,19 @@ export function watchOffers(uid, owner, next, error) {
   }, error);
 }
 
+async function priceRef(uid, owner, product, store) {
+  return doc(offers(uid, owner), await hashId(JSON.stringify([key(product), key(store)])));
+}
+
 export async function changeOffer(uid, owner, original, fields, replay = false) {
   const {product, store} = original ?? fields;
-  const ref = doc(offers(uid, owner), await hashId(JSON.stringify([key(product), key(store)])));
+  const ref = await priceRef(uid, owner, product, store);
+  const catalogRefs = await Promise.all(['menjar','llar'].map(tab => catalogRef(list(uid,owner,tab),product)));
   return runTransaction(db, async tx => {
-    const saved = (await tx.get(ref)).data();
+    const [price, ...catalog] = await Promise.all([tx.get(ref),
+      ...catalogRefs.map(ref=>tx.get(ref))]);
+    const saved = price.data();
+    if (catalog.some(c => c.data()?.renamedTo)) throw new ProductError('Aquest producte ha canviat de nom. Tanca la fitxa i torna-la a obrir.');
     if (replay && fields && saved && ['cents','size','unit'].every(k => fields[k] === saved[k])) return;
     if (!original && saved) throw new ProductError('Aquest preu ja és a la base. Obre’l amb «Edita».');
     if (original && (!saved || (!replay && saved.updatedAt.toMillis() !== original.updatedAt) ||
@@ -152,6 +160,16 @@ export async function editCatalog(uid, ownerId, tab, original, fields, replay = 
   const source = await catalogRef(ref, name);
   const rename = fields && key(name) !== key(fields.name);
   const target = rename ? await catalogRef(ref, fields.name) : source;
+  const nameChanged = original && fields && name !== fields.name;
+  const activity = doc(db,'marcbookShopping',ownerId,'lists','home','activity','latest');
+  let revision, priceMoves = [];
+  if (nameChanged) {
+    revision = (await getDocFromServer(activity)).data()?.at?.valueOf();
+    const allPrices = await getDocsFromServer(offers(uid,ownerId));
+    priceMoves = await Promise.all(allPrices.docs.filter(d => key(d.data().product) === key(name)).map(async d => ({
+      source:d.ref, target:await priceRef(uid,ownerId,fields.name,d.data().store)
+    })));
+  }
   return runTransaction(db, async tx => {
     const [listDoc, stored, destination] = await Promise.all([tx.get(ref), tx.get(source), rename ? tx.get(target) : null]);
     const memory = [stored.data(), destination?.data()].filter(Boolean);
@@ -160,23 +178,39 @@ export async function editCatalog(uid, ownerId, tab, original, fields, replay = 
     if (replay && (!fields ? !current : sameFields(entries.get(key(fields.name)), fields) && (!rename || !current))) return;
     if ((!original || rename) && entries.has(key(fields.name))) throw new ProductError('Ja hi ha un producte amb aquest nom al catàleg.');
     if (original && !sameFields(current, original)) throw new ProductError('La fitxa ha canviat. Tanca-la i torna-la a obrir.');
-    recordChange(tx, uid, ownerId, 'catalog');
-    if (rename || !fields) {
-      tx.set(source, {name:original.name, category:original.category, quantity:original.quantity, removed:true, favorite:false});
+    const movedPrices = [];
+    if (nameChanged) {
+      const state = await tx.get(activity);
+      if (state.data()?.at?.valueOf() !== revision) throw new ProductError('Hi ha hagut un altre canvi. Torna a desar el nom.');
+      for (const move of priceMoves) {
+        const [oldPrice,newPrice] = await Promise.all([tx.get(move.source), tx.get(move.target)]);
+        if (move.source.path !== move.target.path && newPrice.exists()) throw new ProductError('El nom nou ja té preus anotats. Tria un altre nom.');
+        if (oldPrice.exists()) movedPrices.push({...move, data:oldPrice.data()});
+      }
     }
-    if (fields && !rename && original) {
+    recordChange(tx, uid, ownerId, 'catalog');
+    for (const move of movedPrices) {
+      if (move.source.path !== move.target.path) tx.delete(move.source);
+      tx.set(move.target,{...move.data, product:fields.name, updatedAt:serverTimestamp()});
+    }
+    if (rename || !fields) {
+      tx.set(source, {name:original.name, category:original.category, quantity:original.quantity, removed:true, favorite:false, ...(rename ? {renamedTo:fields.name} : {})});
+    }
+    if (fields && original) {
       const products = {...listDoc.data()?.products};
       let changed = false;
       for (const [id, product] of Object.entries(products)) {
         if (key(product.name) !== key(name)) continue;
-        products[id] = {...product, category:fields.category, quantity:fields.quantity};
+        products[id] = {...product, name:fields.name,
+          category:fields.category !== original.category ? fields.category : product.category,
+          quantity:fields.quantity !== original.quantity ? fields.quantity : product.quantity};
         changed = true;
       }
       if (changed) tx.set(ref,{products});
     }
     if (fields) {
       const favorite = rename && typeof current.favorite === 'boolean' ? {favorite:current.favorite} : {};
-      tx.set(target, {...fields, ...favorite, removed:false}, {merge:true});
+      tx.set(target, {...fields, ...favorite, removed:false, renamedTo:''}, {merge:true});
     }
   });
 }

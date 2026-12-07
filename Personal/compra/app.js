@@ -3,9 +3,9 @@ import {priceViews} from './price-views.js?v=10';
 import { observeAccount, login, logout } from './firebase.js';
 import { categories, entriesFor, suggestions, key } from './catalog.js?v=11';
 import { calendarDay, dueProducts, favoriteProducts } from './recommendations.js?v=8';
-import { watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError } from './shopping.js?v=12';
+import { watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError } from './shopping.js?v=13';
 
-import { saveOffersSnapshot, readTrip, saveCatalogSnapshot, savePatternSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, transferPending, tripOwners, projectChanges } from './trip.js?v=12';
+import { saveOffersSnapshot, readTrip, saveCatalogSnapshot, savePatternSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, transferPending, tripOwners, projectChanges } from './trip.js?v=13';
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -55,6 +55,11 @@ function currentOffers() {
   if (!saved) return;
   const offers = [...saved];
   for (const action of trip?.pending ?? []) {
+    if (action.type === 'catalog' && action.original && action.fields) {
+      for (let i = 0; i < offers.length; i++) {
+        if (key(offers[i].product) === key(action.original.name)) offers[i] = {...offers[i], product:action.fields.name};
+      }
+    }
     if (action.type !== 'price') continue;
     const offer = {...action.fields, updatedAt:action.at};
     const index = offers.findIndex(o => key(o.product) === key(offer.product) && key(o.store) === key(offer.store));
