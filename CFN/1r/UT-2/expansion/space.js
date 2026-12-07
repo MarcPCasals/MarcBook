@@ -18,8 +18,8 @@
         </g>
       </defs>
       <path id="space-flight-line" fill="none" stroke="#ada6c2" stroke-opacity=".55"/>
-      <g id="space-emitter"><use href="#space-galaxy" transform="rotate(-20)"/><text y="-26">Émettrice</text></g>
-      <g id="space-observer"><use href="#space-galaxy" transform="rotate(19)"/><text y="-26">Observatrice</text></g>
+      <g id="space-emitter"><use href="#space-galaxy" transform="rotate(-20)"/><text y="-26">Départ</text></g>
+      <g id="space-observer"><use href="#space-galaxy" transform="rotate(19)"/><text y="-26">Arrivée</text></g>
       <g id="space-marker-a" class="space-marker"><circle r="3"/><text y="24">A</text></g>
       <g id="space-marker-b" class="space-marker"><circle r="3"/><text y="24">B</text></g>
       <path id="space-original-gaps" fill="none"/>
@@ -30,7 +30,7 @@
     </svg>
     <div class="space-caption">
       <span class="space-key"><span class="space-dash" aria-hidden="true"></span>Au départ</span>
-      <span class="space-key"><span class="space-solid" aria-hidden="true"></span>Chaque intervalle <strong id="space-factor">× 1,00</strong></span>
+      <span class="space-key"><span class="space-solid" aria-hidden="true"></span>Chaque écart <strong id="space-factor">× 1,00</strong></span>
       <span class="space-key space-signal-key"><span aria-hidden="true">➤</span><span id="space-signal-name">Lumière</span></span>
     </div>`;
 
@@ -102,8 +102,8 @@
     }
     if (lastFactor !== currentFactor || previousIR !== ir) {
       factor.textContent = '× ' + currentFactor;
-      description.textContent = 'Vue depuis la galaxie observatrice. A et B repèrent deux positions dans l’espace. Chaque intervalle mesure ' +
-        currentFactor + ' fois sa longueur de départ. Le symbole indique la position du signal' + (ir ? ' infrarouge, invisible à l’œil humain.' : ' lumineux.');
+      description.textContent = 'Vue depuis la galaxie de droite. Chaque écart mesure ' +
+        currentFactor + ' fois sa longueur de départ. La flèche montre le signal' + (ir ? ' infrarouge, invisible à l’œil humain.' : ' lumineux.');
       lastFactor = currentFactor;
       previousIR = ir;
     }

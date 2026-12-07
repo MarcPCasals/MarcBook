@@ -11,15 +11,15 @@
     <table aria-label="Comparaison des deux dessins">
       <thead><tr><td></td><th scope="col">Au départ</th><th scope="col" id="measure-current">Maintenant</th></tr></thead>
       <tbody>
-        <tr><th scope="row">Intervalle A–B</th><td>× 1,00</td><td id="measure-factor"></td></tr>
+        <tr><th scope="row">Écart entre A et B</th><td>× 1,00</td><td id="measure-factor"></td></tr>
         <tr><th scope="row">Écart entre les crêtes</th><td id="measure-start-nm"></td><td id="measure-now-nm"></td></tr>
       </tbody>
     </table>`;
 
   stopRecord.innerHTML = `
-    <h3>Longueur d’onde du signal</h3>
+    <h3>Les trois mesures</h3>
     <dl class="measure-record">
-      <div><dt>À l’émission</dt><dd id="record-start"></dd></div>
+      <div><dt>Au départ</dt><dd id="record-start"></dd></div>
       <div><dt>À l’arrêt de l’expansion</dt><dd id="record-freeze"></dd></div>
       <div><dt>À l’arrivée</dt><dd id="record-end"></dd></div>
     </dl>
@@ -61,16 +61,16 @@
 
   const questions = [
     {
-      prompt: 'Après l’arrêt de l’expansion, qu’est-ce qui a continué d’avancer ?',
-      options: ['Le signal lumineux', 'Le repère A par rapport au repère B'],
+      prompt: 'Après l’arrêt de l’expansion, qu’est-ce qui avance encore ?',
+      options: ['La lumière', 'Le repère A'],
       correct: 0,
-      hint: 'Recommence le voyage si besoin. Suis la flèche de lumière après l’arrêt.'
+      hint: 'Regarde la flèche de lumière après l’arrêt.'
     },
     {
-      prompt: 'Quelle mesure du signal est restée la même entre l’arrêt et l’arrivée ?',
-      options: ['Sa distance à la galaxie observatrice', 'Sa longueur d’onde'],
+      prompt: 'De l’arrêt à l’arrivée, quelle mesure reste la même ?',
+      options: ['La distance qui reste à parcourir', 'La longueur d’onde'],
       correct: 1,
-      hint: 'Compare les deux dernières cases du relevé.'
+      hint: 'Compare les deux dernières mesures.'
     }
   ];
 
@@ -89,11 +89,11 @@
         }
         if (index === 0) {
           showQuestion(1);
-          setText(feedback, 'Oui, le signal a poursuivi son voyage.');
+          setText(feedback, 'Oui. La lumière avance encore.');
         } else {
           answers.replaceChildren();
           setText(prompt, 'Tes observations');
-          setText(feedback, `Le signal a continué d’avancer. À l’arrêt et à l’arrivée, les crêtes sont espacées de ${reviewNm} nm.`);
+          setText(feedback, `La lumière a avancé. Sa longueur d’onde est restée à ${reviewNm} nm.`);
           document.dispatchEvent(new CustomEvent('echo-stop-reviewed', {detail: reviewRun}));
         }
         prompt.focus({preventScroll: true});

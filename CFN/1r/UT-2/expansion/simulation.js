@@ -5,9 +5,9 @@ const expansionRate = 0.5 / journeyDuration;
 const lightSpeed = expansionRate / Math.log(1.5);
 const predictionTime = journeyDuration * .6;
 const steps = [
-  ['La lumière avance, sans expansion', 'Suis les deux crêtes. La distance entre elles change-t-elle ?'],
-  ['La lumière avance et l’espace s’agrandit', 'Suis les mêmes crêtes. Que devient la distance qui les sépare ?'],
-  ['Et si l’expansion s’arrêtait ?', 'La longueur d’onde va-t-elle encore augmenter ? Fais une prévision, puis observe.']
+  ['La lumière avance, sans expansion', 'La distance entre les deux crêtes change-t-elle ?'],
+  ['La lumière avance et l’espace s’agrandit', 'Que devient la distance entre les deux crêtes ?'],
+  ['Et si l’expansion s’arrêtait ?', 'Si l’espace arrête de grandir, que devient la longueur d’onde ?']
 ];
 const get = id => document.getElementById(id);
 let step = 1;
@@ -108,8 +108,8 @@ function positionTargets(firstX, spacing) {
 }
 
 const targetPairs = [
-  {figure: 'space-figure', target: 'point-space', hint: 'Les trois intervalles ont grandi. Montre celui entre A et B.',
-   found: 'Oui, l’intervalle A–B s’est allongé.'},
+  {figure: 'space-figure', target: 'point-space', hint: 'Touche l’espace entre A et B.',
+   found: 'Oui. A et B sont plus éloignés.'},
   {figure: 'wave-figure', target: 'point-wave', hint: 'Regarde la flèche entre le rond et le losange.',
    found: 'Oui, l’écart entre les crêtes a augmenté.'}
 ];
@@ -124,8 +124,8 @@ for (const pair of targetPairs) {
     target.setAttribute('aria-pressed', 'true');
     const done = pointsFound();
     get('point-feedback').textContent = done
-      ? 'Tu as repéré les deux écarts. Tous deux ont été multipliés par 1,5.'
-      : pair.found + ' Montre maintenant le changement sur l’autre dessin.';
+      ? 'Oui. Les deux écarts sont plus grands (× 1,5).'
+      : pair.found + ' Regarde l’autre dessin.';
     updateControls();
   });
 }
@@ -151,31 +151,28 @@ document.addEventListener('echo-stop-reviewed', event => {
 function updateControls() {
   const finished = time >= arrivalTime();
   const waiting = step === 3 && freezeTime === null && time >= predictionTime;
-  const label = playing ? 'Pause' : 'Lire';
+  const manual = get('stepped-motion').checked;
+  const label = manual ? 'Avancer d’un pas' : playing ? 'Pause' : 'Lire';
   get('toggle').disabled = finished || waiting;
   get('toggle').setAttribute('aria-label', label);
   get('play-text').textContent = label;
-  get('play-icon').textContent = playing ? 'Ⅱ' : '▶';
+  get('play-icon').textContent = manual ? '→' : playing ? 'Ⅱ' : '▶';
   get('freeze').disabled = freezeTime !== null;
-  get('status').textContent = finished ? 'Lumière arrivée' : playing ? 'Voyage en cours'
-    : waiting ? 'En pause pour la prévision' : time === 0 ? 'Prêt au départ' : 'Voyage en pause';
+  get('status').textContent = finished ? 'Lumière arrivée' : playing ? 'La lumière avance'
+    : waiting ? 'À toi d’arrêter l’expansion.' : time === 0 ? 'Prêt à partir' : 'Voyage en pause';
   const nm = Math.round(initialNm * positionAt(time).scale);
   get('point-wave').hidden = get('point-space').hidden = !(step === 2 && finished);
   if (step === 1 && finished) {
-    get('result').textContent = `À l’arrivée, les crêtes sont toujours séparées de ${nm} nm.`;
+    get('result').textContent = `À l’arrivée, l’écart entre les crêtes est de ${nm} nm.`;
   } else if (step === 2 && finished) {
-    get('prompt').textContent = 'Montre sur les deux dessins ce qui s’est agrandi.';
-    get('result').textContent = 'Tu peux toucher les dessins ou utiliser la touche de tabulation.';
+    get('prompt').textContent = 'Quel écart a grandi dans chaque dessin ?';
+    get('result').textContent = 'Touche un écart. Au clavier, utilise Tab puis Entrée.';
   } else if (step === 3 && freezeTime !== null) {
-    get('result').textContent = finished ? 'Compare les trois mesures du voyage.' : 'Expansion arrêtée. Suis le signal jusqu’à la galaxie observatrice.';
+    get('result').textContent = finished ? 'Lis les trois mesures.' : 'L’espace a cessé de grandir. Suis la lumière.';
   }
   get('wave').setAttribute('aria-label', 'Deux crêtes voisines. Longueur d’onde mesurée : ' + nm + ' nanomètres.');
   const canPredict = !playing && !finished && (step === 3 ? freezeTime === null : time === 0);
-  const guideAction = get('guide-action');
-  guideAction.hidden = !finished && !canPredict;
-  guideAction.textContent = finished ? 'Expliquer mon observation ↓' : 'Faire ma prévision ↓';
-  guideAction.href = finished ? '#mission-title' : '#mission-prediction';
-  window.updateMission({step, initialNm, nm, runId, playing, arrived: finished, frozen: freezeTime !== null,
+  window.updateMission({step, initialNm, nm, runId, playing, manual, arrived: finished, frozen: freezeTime !== null,
     freezeNm: frozenWavelength(), infrared: nm > 700,
     canPredict, stagePassed: window.echoStagePassed(step), pointsFound: pointsFound(), stopReviewed});
 }
@@ -189,9 +186,12 @@ function pause() {
   stopClock();
   updateControls();
 }
+function flightLimit() {
+  return step === 3 && freezeTime === null ? predictionTime : arrivalTime();
+}
 function frame(stamp) {
   if (!playing) return;
-  const limit = step === 3 && freezeTime === null ? predictionTime : arrivalTime();
+  const limit = flightLimit();
   if (previousFrame !== null) time = Math.min(limit, time + (stamp - previousFrame) / 1000);
   previousFrame = stamp;
   draw();
@@ -220,7 +220,7 @@ function selectStep(next) {
   get('crest-help').hidden = step !== 1;
   if (step === 3) {
     const now = Math.round(initialNm * positionAt(time).scale);
-    get('scenario').textContent = `Le signal est parti à ${initialNm} nm. Nous reprenons son voyage à ${now} nm. Imaginons que l’expansion s’arrête en chemin.`;
+    get('scenario').textContent = `La lumière est déjà en route. Au départ : ${initialNm} nm. Ici : ${now} nm.`;
   }
   get('step-title').textContent = steps[step - 1][0];
   get('prompt').textContent = steps[step - 1][1];
@@ -243,13 +243,26 @@ get('guide-action').addEventListener('click', () => {
     get('mission-prediction').querySelector('summary').focus();
   }
 });
-get('restart').addEventListener('click', () => selectStep(step));
-get('toggle').addEventListener('click', () => playing ? pause() : play());
+get('restart').addEventListener('click', window.replayEchoStage);
+get('toggle').addEventListener('click', () => {
+  if (get('stepped-motion').checked) {
+    time = Math.min(flightLimit(), time + journeyDuration / 8);
+    draw();
+    updateControls();
+  } else if (playing) pause();
+  else play();
+});
 get('freeze').addEventListener('click', () => {
   freezeTime = time;
   draw();
-  if (playing) updateControls();
+  if (playing || get('stepped-motion').checked) updateControls();
   else play();
+});
+for (const event of ['echo-teacher-open', 'echo-reading-open']) {
+  document.addEventListener(event, () => { if (playing) pause(); });
+}
+document.addEventListener('echo-reading-change', () => {
+  if (!get('echo-lab').hidden) updateControls();
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && playing) pause(); });
 new ResizeObserver(resize).observe(get('wave'));

@@ -3,10 +3,11 @@
   const key = 'marcbook-operation-echo-v1';
   const el = id => document.getElementById(id);
   const stations = Array.from(document.querySelectorAll('.echo-route button'));
-  const names = ['Signal témoin', 'Lecture du spectre', 'Test de l’arrêt'];
+  const names = ['Sans expansion', 'Avec expansion', 'Arrêt de l’expansion'];
   const empty = () => ({started: false, evidence: [], complete: false});
   let game = empty();
   let page = 0;
+  let practising = false;
 
   function restore() {
     try {
@@ -32,20 +33,20 @@
       button.classList.toggle('echo-passed', passed);
       if (page === n) button.setAttribute('aria-current', 'step');
       else button.removeAttribute('aria-current');
-      let status = 'À explorer';
-      if (button.disabled) status = n === 4 ? 'Verrouillée' : 'Verrouillé';
-      if (!game.started && n === 1) status = 'Premier poste';
+      let status = 'À faire';
+      if (button.disabled) status = n === 4 ? 'Fermée' : 'Fermé';
+      if (!game.started && n === 1) status = 'Départ';
       if (page === n) status = 'En cours';
-      if (passed) status = n === 4 ? 'Écho localisée' : 'Preuve acquise';
+      if (passed) status = n === 4 ? 'Écho trouvée' : 'Réussi';
       button.querySelector('small').textContent = status;
     }
     el('echo-count').textContent = 'Dossier · ' + count + '/3 preuves';
     const list = el('echo-evidence');
     list.replaceChildren();
     const notes = [
-      p => `Sans expansion, le signal avance. Il est émis et reçu à ${p.end} nm.`,
-      p => `Avec expansion, l’écart A–B et l’onde grandissent ensemble. Le signal passe de ${p.start} à ${p.end} nm.`,
-      p => `Après l’arrêt de l’expansion, le signal continue. À l’arrêt et à l’arrivée, tu as mesuré ${p.end} nm.`
+      p => `La lumière avance. Sa longueur d’onde reste à ${p.end} nm.`,
+      p => `A et B s’éloignent. Les crêtes aussi. Départ : ${p.start} nm. Arrivée : ${p.end} nm.`,
+      p => `À l’arrêt : ${p.end} nm. À l’arrivée : ${p.end} nm. La lumière a continué son voyage.`
     ];
     game.evidence.forEach((proof, index) => {
       const item = document.createElement('li');
@@ -58,6 +59,7 @@
   function open(n, announce = '', focus = true) {
     if (n !== 0 && (!game.started || n > game.evidence.length + 1 || n > 4)) return;
     page = n;
+    practising = false;
     stopClock();
     el('echo-journal').open = false;
     refreshRoute();
@@ -74,24 +76,42 @@
       if (n === 0) el('echo-start').focus({preventScroll: true});
     }
   }
-  window.echoStagePassed = n => n <= game.evidence.length;
+  window.echoStagePassed = n => n <= game.evidence.length && !practising;
+  window.replayEchoStage = () => {
+    if (page < 1 || page > 3) return;
+    practising = page <= game.evidence.length;
+    selectStep(page);
+    el('echo-transmission').textContent = 'Tu recommences cette étape. Tu gardes tes preuves.';
+    el('step-title').focus();
+  };
   window.continueEchoGame = () => open(game.evidence.length + 1);
   window.passEchoStage = (n, outcome) => {
-    if (page !== n || game.evidence.length + 1 !== n) return;
+    if (page !== n || (!practising && game.evidence.length + 1 !== n)) return;
     const proof = evidenceForCurrentFlight(n);
     if (!proof) return;
+    if (practising) {
+      open(n + 1, 'Étape réussie à nouveau !');
+      return;
+    }
     game.evidence.push(proof);
     save();
-    const next = n < 3 ? 'Poste suivant : ' + names[n] + '.' : 'Le catalogue de référence est ouvert. À toi de situer Écho.';
-    const revised = outcome?.revised ? ' Tu as corrigé ta prévision grâce à ta mesure.' : '';
-    open(n + 1, 'Preuve acquise. ' + outcome.message + revised + ' ' + next);
+    const next = n < 3 ? 'Étape suivante : ' + names[n] + '.' : 'Tu peux ouvrir la carte d’Écho.';
+    const revised = outcome?.revised ? ' Ta mesure t’a aidé à changer de réponse.' : '';
+    open(n + 1, 'Étape réussie !' + revised + ' ' + next);
   };
+  window.addEventListener('echo-final-restarted', () => {
+    if (page !== 4 || game.evidence.length !== 3) return;
+    game.complete = false;
+    save();
+    refreshRoute();
+    el('echo-transmission').textContent = 'Tu recommences le défi final. Tu gardes tes trois preuves.';
+  });
   window.addEventListener('echo-complete', () => {
     if (page !== 4 || game.evidence.length !== 3 || game.complete) return;
     game.complete = true;
     save();
     refreshRoute();
-    el('echo-transmission').textContent = 'Rapport validé. La position d’Écho figure sur ta carte.';
+    el('echo-transmission').textContent = 'Bravo ! Tu as trouvé où placer Écho.';
   });
   stations.forEach((button, i) => button.addEventListener('click', () => {
     if (page !== i + 1) open(i + 1);
@@ -99,7 +119,7 @@
   el('echo-start').addEventListener('click', () => {
     game.started = true;
     save();
-    open(1, 'Premier poste ouvert. Vérifie le signal de référence.');
+    open(1, 'Étape 1. Observe la lumière.');
   });
   const dialog = el('echo-reset-dialog');
   el('echo-reset').addEventListener('click', () => {
