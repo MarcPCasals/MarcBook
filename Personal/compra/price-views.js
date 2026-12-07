@@ -1,3 +1,4 @@
+import {productPicker} from './product-picker.js?v=14';
 import {key} from './catalog.js';
 import {euros, measure, packSize, purchasePlan, readOffer} from './prices.js?v=9';
 
@@ -58,11 +59,12 @@ export function priceViews({state, names, save, check}) {
     $('#pack-size').value = original ? String(packSize(original)).replace('.', ',') : '1';
     $('#pack-unit').value = original?.unit ?? 'u';
     $('#delete-price').hidden = !original;
-    $('#price-names').replaceChildren(...[...new Set([...names(), ...offers.map(o => o.product)])].sort(sort).map(n => new Option(n,n)));
+    pickers.forEach(p=>p.close());
     $('#store-names').replaceChildren(...[...stores(offers).values()].map(n => new Option(n,n)));
     $('#price-form .form-status').textContent = '';
     if (product && !original) $('#price-product').onchange();
     if (market) selectMarketOffer();
+    pickers.forEach(p=>p.refresh());
     $('#price-editor').showModal();
     $(original || (market && $('#price-store').value) ? '#pack-price' : product ? '#price-store' : '#price-product').focus();
   }
@@ -92,7 +94,16 @@ export function priceViews({state, names, save, check}) {
       $('#pack-size').value = String(packSize(known)).replace('.', ',');
     }
   };
-  $('#new-price').onclick = () => open(null);
+  const productNames = () => [...new Map(names().map(name=>[key(name),name])).values()];
+  const pickers = [
+    productPicker($('#price-search'),productNames,()=>render()),
+    productPicker($('#plan-search'),productNames,()=>render()),
+    productPicker($('#price-product'),productNames,()=>$('#price-product').onchange())
+  ];
+  $('#new-price').onclick = () => {
+    const selected = productNames().find(name=>key(name)===key($('#price-search').value));
+    open(null,selected ?? '');
+  };
   $('#price-form').onsubmit = event => {
     event.preventDefault();
     let offer;
@@ -133,7 +144,13 @@ export function priceViews({state, names, save, check}) {
       groups.get(id).append(row);
     }
     $('#price-rows').replaceChildren(...groups.values());
-    if (!groups.size && !notice) $('#price-rows').append(node('p', term ? 'Cap preu coincideix amb la cerca.' : 'Encara no heu anotat cap preu.', 'empty-message'));
+    if (!groups.size && !notice) {
+      const name = productNames().find(name=>key(name)===term);
+      const message = node('div',null,'empty-message');
+      message.append(node('p',name ? 'Encara no heu anotat cap preu de ' + name + '.' : term ? 'Cap preu coincideix amb la cerca.' : 'Encara no heu anotat cap preu.'));
+      if (name && writable) message.append(action('+ Anota un preu',()=>open(null,name)));
+      $('#price-rows').append(message);
+    }
   }
 
   function plan({offers, lists, ready, writable, locked, notice}) {
@@ -145,8 +162,9 @@ export function priceViews({state, names, save, check}) {
     const results = $('#plan-results');
     results.replaceChildren();
     if (!ready || !lists.menjar || !lists.llar) return;
-    const rows = purchasePlan(lists, offers);
-    if (!rows.length) { results.append(node('p','La llista no té cap producte pendent.', 'empty-message')); return; }
+    const term = key($('#plan-search').value);
+    const rows = purchasePlan(lists, offers).filter(item=>term.split(/\s+/).every(part=>key(item.product.name).includes(part)));
+    if (!rows.length) { results.append(node('p',term ? 'Cap producte pendent coincideix amb la cerca.' : 'La llista no té cap producte pendent.', 'empty-message')); return; }
     const groups = new Map();
     const missing = group('Falta informació per comparar');
     for (const item of rows) {
@@ -190,21 +208,24 @@ export function priceViews({state, names, save, check}) {
     $('#list-screen').hidden = page !== 'llista';
     $('#plan-screen').hidden = page !== 'on-comprar';
     $('#prices-screen').hidden = page !== 'preus';
-    if (page === 'llista') return;
+    pickers.forEach(p=>p.refresh());
+    if (page === 'llista') { pickers.forEach(p=>p.close()); return; }
     const data = state();
     if (page === 'preus') database(data.offers, data.writable, data.notice);
     else plan(data);
   }
   $('#price-search').oninput = render;
+  $('#plan-search').oninput = render;
   $('#store-filter').onchange = event => { selected = event.target.value; render(); };
   window.addEventListener('hashchange', render);
   return {render, openMarket:product => open(null, product, true), reset() {
     marketProduct = null;
     selected = '';
     editing = null;
-    $('#price-search').value = '';
+    $('#price-search').value = $('#plan-search').value = '';
+    pickers.forEach(p=>p.close());
     $('#plan-results').replaceChildren();
     $('#price-rows').replaceChildren();
-    for (const id of ['store-filter','store-names','price-names']) $('#' + id).replaceChildren();
+    for (const id of ['store-filter','store-names']) $('#' + id).replaceChildren();
   }};
 }

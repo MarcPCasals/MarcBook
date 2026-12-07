@@ -1,5 +1,5 @@
 import {observeActivity} from './activity.js?v=12';
-import {priceViews} from './price-views.js?v=10';
+import {priceViews} from './price-views.js?v=14';
 import { observeAccount, login, logout } from './firebase.js';
 import { categories, entriesFor, suggestions, key } from './catalog.js?v=11';
 import { calendarDay, dueProducts, favoriteProducts } from './recommendations.js?v=8';
