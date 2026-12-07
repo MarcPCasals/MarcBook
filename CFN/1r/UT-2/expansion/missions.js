@@ -28,7 +28,7 @@
       forecast: 'Quel appareil captera la lumière à l’arrivée ?',
       predictions: [['visible', 'La caméra pour la lumière visible'], ['infrared', 'Le capteur infrarouge']],
       expected: state => state.infrared ? 'infrared' : 'visible',
-      observe: 'Suis les cases entre A et B, puis les deux crêtes.',
+      observe: 'Compte les cases entre A et B au départ. Compte-les à nouveau à l’arrivée.',
       reading: 'Écris la mesure à l’arrivée (en nm).',
       question: 'Quel appareil peut capter ce signal ?',
       options: [
@@ -75,24 +75,24 @@
       <p id="mission-recall"></p>
       <ol class="instruction-points">
         <li class="cell-question" hidden>
-          <fieldset disabled><legend>Compte les cases entre A et B. Y en a-t-il plus qu’au départ ?</legend>
+          <fieldset disabled><legend>Au départ, il y avait 2 cases entre A et B. Combien en vois-tu à l’arrivée ?</legend>
             <div class="mission-choices">
-              <label><input type="radio" required name="mission-cell-count" value="more"> Oui, il y a plus de cases.</label>
-              <label><input type="radio" required name="mission-cell-count" value="same"> Non, il y en a toujours quatre.</label>
+              <label><input type="radio" required name="mission-cell-count" value="same"> 2 cases.</label>
+              <label><input type="radio" required name="mission-cell-count" value="more"> <span id="mission-final-cell-count"></span> cases.</label>
             </div>
           </fieldset>
         </li>
         <li class="cell-question" hidden>
-          <fieldset disabled><legend>Et la largeur d’une case, a-t-elle changé ?</legend>
+          <fieldset disabled><legend>Que devient la largeur d’une case ?</legend>
             <div class="mission-choices">
-              <label><input type="radio" required name="mission-cell-width" value="wider"> Oui, la case est plus large.</label>
-              <label><input type="radio" required name="mission-cell-width" value="same"> Non, la largeur est la même.</label>
+              <label><input type="radio" required name="mission-cell-width" value="same"> La case garde la même largeur.</label>
+              <label><input type="radio" required name="mission-cell-width" value="wider"> La case devient plus large.</label>
             </div>
           </fieldset>
         </li>
         <li id="mission-reading-step">
           <div id="mission-reading"><label id="mission-nm-label" for="mission-nm"></label>
-            <input type="number" inputmode="numeric" id="mission-nm" min="1" max="1500" step="1" required>
+            <input type="number" inputmode="numeric" id="mission-nm" min="1" max="2600" step="1" required>
           </div>
         </li>
         <li>
@@ -136,6 +136,7 @@
       item.hidden = flight.step !== 2;
       item.querySelector('fieldset').disabled = item.hidden;
     }
+    if (flight.step === 2) get('mission-final-cell-count').textContent = 2 * flight.maxScale;
     get('mission-nm').disabled = !trial.reading;
     get('mission-reading-step').hidden = !trial.reading;
     get('mission-nm-label').textContent = trial.reading || '';
@@ -241,12 +242,12 @@
     const trial = trials[flight.step];
     const feedback = get('mission-feedback');
     const answers = new FormData(event.currentTarget);
-    if (flight.step === 2 && answers.get('mission-cell-count') !== 'same') {
-      feedback.textContent = 'Compte seulement les cases entre A et B. Au départ, il y en avait quatre.';
+    if (flight.step === 2 && answers.get('mission-cell-count') !== 'more') {
+      feedback.textContent = 'Repars du point A. Compte chaque case jusqu’au point B.';
       return;
     }
-    if (flight.step === 2 && answers.get('mission-cell-width') !== 'wider') {
-      feedback.textContent = 'Suis les deux bords d’une case. Pendant le voyage, ils s’éloignent.';
+    if (flight.step === 2 && answers.get('mission-cell-width') !== 'same') {
+      feedback.textContent = 'Chaque case sert à mesurer, comme sur une règle. Observe la place que prend une seule case.';
       return;
     }
     if (trial.reading && get('mission-nm').valueAsNumber !== flight.nm) {

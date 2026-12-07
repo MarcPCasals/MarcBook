@@ -8,6 +8,9 @@
     <svg class="space-map" width="100%" height="108" role="img" aria-labelledby="space-description">
       <title id="space-description"></title>
       <defs>
+        <clipPath id="space-gap-clip" clipPathUnits="userSpaceOnUse">
+          <rect id="space-gap-window" height="14"/>
+        </clipPath>
         <radialGradient id="space-glow">
           <stop stop-color="#fff8dc"/><stop offset=".25" stop-color="#ffce97"/>
           <stop offset=".59" stop-color="#a991cd" stop-opacity=".75"/><stop offset="1" stop-color="#a991cd" stop-opacity="0"/>
@@ -35,6 +38,7 @@
     <div class="space-caption">
       <span class="space-key"><span class="space-dash" aria-hidden="true"></span>Au départ</span>
       <span class="space-key"><span class="space-solid" aria-hidden="true"></span>Chaque écart <strong id="space-factor">× 1,00</strong></span>
+      <span class="space-key">Entre A et B <strong id="space-count">2 cases</strong></span>
       <span class="space-key space-signal-key">
         <svg width="34" height="18" viewBox="-20 -10 40 20" aria-hidden="true">
           <use href="#space-packet" class="space-packet-outline"/><use href="#space-packet"/>
@@ -50,7 +54,6 @@
   const firstMarker = part('marker-a');
   const secondMarker = part('marker-b');
   const light = part('light');
-  const packetShape = part('packet-shape');
   const flightLine = part('flight-line');
   const startGaps = part('original-gaps');
   const nowGaps = part('current-gaps');
@@ -58,20 +61,36 @@
   const signal = part('signal-name');
   const description = part('description');
   const cells = part('cells');
+  const gapWindow = part('gap-window');
+  const count = part('count');
   const gapCount = 3;
-  const cellsPerGap = 4;
-  // Build the same twelve cells once. Their shared horizontal scale follows the galaxy separation.
-  for (let gap = 0; gap < gapCount; gap++) {
-    const group = document.createElementNS(map.namespaceURI, 'g');
-    group.setAttribute('transform', 'translate(' + gap * cellsPerGap + ' 0)');
-    for (let i = 0; i < cellsPerGap; i++) {
-      const cell = document.createElementNS(map.namespaceURI, 'rect');
-      cell.setAttribute('x', i);
-      cell.setAttribute('width', 1);
-      cell.setAttribute('height', 15);
-      group.append(cell);
-    }
-    cells.append(group);
+  const initialCells = 2;
+  const strips = Array.from({length: gapCount}, () => {
+    const strip = document.createElementNS(map.namespaceURI, 'g');
+    strip.setAttribute('clip-path', 'url(#space-gap-clip)');
+    cells.append(strip);
+    return strip;
+  });
+  let lastUnitWidth = 0;
+  function drawRulers(sourceX, gapWidth, unitWidth, visibleCount) {
+    const needed = Math.ceil(visibleCount);
+    const updateUnits = needed !== strips[0].childElementCount || unitWidth !== lastUnitWidth;
+    gapWindow.setAttribute('width', gapWidth);
+    strips.forEach((strip, gap) => {
+      move(strip, sourceX + gap * gapWidth, 28);
+      if (!updateUnits) return;
+      while (strip.childElementCount > needed) strip.lastElementChild.remove();
+      while (strip.childElementCount < needed) {
+        const cell = document.createElementNS(map.namespaceURI, 'rect');
+        cell.setAttribute('height', 14);
+        strip.append(cell);
+      }
+      Array.from(strip.children).forEach((cell, i) => {
+        cell.setAttribute('x', i * unitWidth);
+        cell.setAttribute('width', unitWidth);
+      });
+    });
+    lastUnitWidth = unitWidth;
   }
 
   // A compact drawing of three cycles travels along the straight sightline.
@@ -110,20 +129,28 @@
     element.setAttribute('transform', 'translate(' + x + ' ' + y + ')');
   }
   const format = new Intl.NumberFormat('fr', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-  let state = {scale: 1, chi: 0, nm: 450};
+  let state = {scale: 1, chi: 0, nm: 450, maxScale: 4};
   let width = map.getBoundingClientRect().width;
   let lastFactor = '';
+  let lastCount = '';
   let previousIR;
-  let previousNm;
+  let lastColor;
   function render() {
     if (!width) return;
-    const {scale, chi, nm} = state;
+    const {scale, chi, nm, maxScale = 4} = state;
     const observerX = width - (width < 435 ? 45 : 64);
-    const initialDistance = (observerX - (width < 435 ? 36 : 54)) / 1.5;
+    const initialDistance = (observerX - (width < 435 ? 36 : 54)) / maxScale;
     const distance = initialDistance * scale;
     const sourceX = observerX - distance;
     const gapWidth = distance / gapCount;
-    cells.setAttribute('transform', 'translate(' + sourceX + ' 31) scale(' + gapWidth / cellsPerGap + ' 1)');
+    const unitWidth = initialDistance / (gapCount * initialCells);
+    const visibleCount = Math.round(initialCells * scale * 1e8) / 1e8;
+    drawRulers(sourceX, gapWidth, unitWidth, visibleCount);
+    // Galaxy symbols keep the same size throughout a flight, even in a narrow viewport.
+    const galaxySize = Math.min(1, initialDistance / (gapCount * 38));
+    emitter.firstElementChild.setAttribute('transform', 'rotate(-20) scale(' + galaxySize + ')');
+    observer.firstElementChild.setAttribute('transform', 'rotate(19) scale(' + galaxySize + ')');
+    map.classList.toggle('space-close-labels', distance < 60);
     move(emitter, sourceX, 46);
     move(observer, observerX, 46);
     move(firstMarker, sourceX + gapWidth, 46);
@@ -135,20 +162,24 @@
     move(light, sourceX + distance * Math.max(0, Math.min(1, chi)), 46);
     const currentFactor = format.format(scale);
     const ir = nm > 700;
-    if (nm !== previousNm) {
-      packetShape.setAttribute('transform', 'scale(' + (nm / 450) + ' 1)');
-      host.style.setProperty('--packet-color', ir ? '#554d60' : (state.stroke || '#354cde'));
-      previousNm = nm;
+    const color = ir ? '#554d60' : (state.stroke || '#354cde');
+    if (color !== lastColor) {
+      host.style.setProperty('--packet-color', color);
+      lastColor = color;
     }
     if (previousIR !== ir) {
       host.classList.toggle('space-ir', ir);
       signal.textContent = ir ? 'Infrarouge · invisible à l’œil' : 'Onde lumineuse';
     }
-    if (lastFactor !== currentFactor || previousIR !== ir) {
+    const whole = Math.floor(visibleCount);
+    const countText = whole + ' cases' + (visibleCount > whole ? ' + une partie' : '');
+    if (lastFactor !== currentFactor || previousIR !== ir || lastCount !== countText) {
+      if (lastCount !== countText) count.textContent = countText;
       factor.textContent = '× ' + currentFactor;
-      description.textContent = 'Vue depuis la galaxie de droite. Il y a quatre cases dans chacun des trois écarts. Chaque écart mesure ' +
+      description.textContent = 'Vue depuis la galaxie de droite. Entre A et B : ' + countText + '. Une case garde la même largeur. Chaque écart mesure ' +
         currentFactor + ' fois sa longueur de départ. La petite onde se déplace en ligne droite vers la galaxie d’arrivée.' +
         (ir ? ' Les pointillés représentent l’infrarouge, invisible à l’œil.' : '');
+      lastCount = countText;
       lastFactor = currentFactor;
       previousIR = ir;
     }

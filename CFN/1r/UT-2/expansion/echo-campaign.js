@@ -16,10 +16,19 @@
       if (saved?.started !== true || !Array.isArray(saved.evidence) || saved.evidence.length > 3) return;
       if (!saved.evidence.every(proof => proof && Number.isFinite(proof.start) && Number.isFinite(proof.end))) return;
       game = {started: true, evidence: saved.evidence, complete: saved.complete === true && saved.evidence.length === 3};
+      const expansionProof = game.evidence[1];
+      if (expansionProof) {
+        const factor = expansionProof.end / expansionProof.start;
+        if (factor === 4 || factor === 1.5) setExpansion(factor);
+      }
     } catch { /* The activity also works in a tab with storage disabled. */ }
   }
   function save() {
     try { sessionStorage.setItem(key, JSON.stringify(game)); } catch { /* Keep playing in memory. */ }
+  }
+  function setExpansion(factor) {
+    expansionFactor = factor;
+    el('expansion-factor').value = String(factor);
   }
   function canOpen(n) {
     return n >= 1 && n <= stations.length &&
@@ -53,7 +62,7 @@
     list.replaceChildren();
     const notes = [
       p => `La lumière avance. Sa longueur d’onde reste à ${p.end} nm.`,
-      p => `Entre A et B, les quatre cases sont plus larges. Les crêtes s’écartent aussi. Départ : ${p.start} nm. Arrivée : ${p.end} nm.`,
+      p => `Entre A et B, on passe de 2 à ${Math.round(2 * p.end / p.start)} cases. Chaque case garde sa largeur. Entre deux crêtes, on passe de ${p.start} à ${p.end} nm.`,
       p => `À l’arrêt : ${p.end} nm. À l’arrivée : ${p.end} nm. La lumière a continué son voyage.`
     ];
     game.evidence.forEach((proof, index) => {
@@ -93,7 +102,7 @@
     if (teacher) {
       if (studentView) return;
       studentView = {
-        page, practising, color: initialNm,
+        page, practising, color: initialNm, factor: expansionFactor,
         journalOpen: el('echo-journal').open,
         message: el('echo-transmission').textContent,
         flight: page > 0 && page < 4 ? window.captureEchoFlight() : null
@@ -106,6 +115,7 @@
       window.setDistanceTeacherMode(false);
       initialNm = resume.color;
       el('initial-color').value = String(initialNm);
+      setExpansion(resume.factor);
       open(resume.page, resume.message, false, resume);
     }
   });
@@ -174,6 +184,7 @@
     window.resetDistanceGame();
     el('initial-color').value = '450';
     initialNm = 450;
+    setExpansion(4);
     if (window.isEchoTeacherMode()) {
       open(1, 'Choisissez une étape ou la carte d’Écho.');
       return;
