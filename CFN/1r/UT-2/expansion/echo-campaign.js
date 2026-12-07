@@ -53,7 +53,7 @@
     list.replaceChildren();
     const notes = [
       p => `La lumière avance. Sa longueur d’onde reste à ${p.end} nm.`,
-      p => `A et B s’éloignent. Les crêtes aussi. Départ : ${p.start} nm. Arrivée : ${p.end} nm.`,
+      p => `Entre A et B, les quatre cases sont plus larges. Les crêtes s’écartent aussi. Départ : ${p.start} nm. Arrivée : ${p.end} nm.`,
       p => `À l’arrêt : ${p.end} nm. À l’arrivée : ${p.end} nm. La lumière a continué son voyage.`
     ];
     game.evidence.forEach((proof, index) => {

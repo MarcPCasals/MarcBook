@@ -23,12 +23,12 @@
       next: 'Vérifier ma réponse'
     },
     2: {
-      title: 'Choisir le bon appareil',
+      title: 'Observer les cases et choisir le bon appareil',
       scene: 'Cette fois, l’espace grandit entre les galaxies. C’est l’expansion.',
       forecast: 'Quel appareil captera la lumière à l’arrivée ?',
       predictions: [['visible', 'La caméra pour la lumière visible'], ['infrared', 'Le capteur infrarouge']],
       expected: state => state.infrared ? 'infrared' : 'visible',
-      observe: 'Regarde l’écart entre les crêtes.',
+      observe: 'Suis les cases entre A et B, puis les deux crêtes.',
       reading: 'Écris la mesure à l’arrivée (en nm).',
       question: 'Quel appareil peut capter ce signal ?',
       options: [
@@ -74,6 +74,22 @@
     <form id="mission-evidence" hidden>
       <p id="mission-recall"></p>
       <ol class="instruction-points">
+        <li class="cell-question" hidden>
+          <fieldset disabled><legend>Compte les cases entre A et B. Y en a-t-il plus qu’au départ ?</legend>
+            <div class="mission-choices">
+              <label><input type="radio" required name="mission-cell-count" value="more"> Oui, il y a plus de cases.</label>
+              <label><input type="radio" required name="mission-cell-count" value="same"> Non, il y en a toujours quatre.</label>
+            </div>
+          </fieldset>
+        </li>
+        <li class="cell-question" hidden>
+          <fieldset disabled><legend>Et la largeur d’une case, a-t-elle changé ?</legend>
+            <div class="mission-choices">
+              <label><input type="radio" required name="mission-cell-width" value="wider"> Oui, la case est plus large.</label>
+              <label><input type="radio" required name="mission-cell-width" value="same"> Non, la largeur est la même.</label>
+            </div>
+          </fieldset>
+        </li>
         <li id="mission-reading-step">
           <div id="mission-reading"><label id="mission-nm-label" for="mission-nm"></label>
             <input type="number" inputmode="numeric" id="mission-nm" min="1" max="1500" step="1" required>
@@ -115,7 +131,11 @@
     get('mission-question').textContent = trial.forecast;
     setOptions('mission-guesses', 'mission-guess', trial.predictions);
     get('mission-title').textContent = `Épreuve ${flight.step} · ${trial.title}`;
-    get('mission-nm').value = '';
+    get('mission-evidence').reset();
+    for (const item of get('mission-evidence').querySelectorAll('.cell-question')) {
+      item.hidden = flight.step !== 2;
+      item.querySelector('fieldset').disabled = item.hidden;
+    }
     get('mission-nm').disabled = !trial.reading;
     get('mission-reading-step').hidden = !trial.reading;
     get('mission-nm-label').textContent = trial.reading || '';
@@ -160,7 +180,8 @@
     const guess = prediction;
     const expanded = get('mission-prediction').open;
     const reading = get('mission-nm').value;
-    const proof = get('evidence-choices').querySelector(':checked')?.value;
+    const answers = Array.from(get('mission-evidence').querySelectorAll('input[type="radio"]:checked'),
+      input => [input.name, input.value]);
     const feedback = get('mission-feedback').textContent;
     return () => {
       if (guess) {
@@ -170,7 +191,7 @@
       }
       get('mission-prediction').open = expanded;
       get('mission-nm').value = reading;
-      if (proof) get('evidence-choices').querySelector(`input[value="${proof}"]`).checked = true;
+      for (const [name, value] of answers) get('mission-evidence').elements.namedItem(name).value = value;
       get('mission-feedback').textContent = feedback;
     };
   };
@@ -219,12 +240,21 @@
     if (!flight.arrived || flight.stagePassed || nextObservation(flight)) return;
     const trial = trials[flight.step];
     const feedback = get('mission-feedback');
+    const answers = new FormData(event.currentTarget);
+    if (flight.step === 2 && answers.get('mission-cell-count') !== 'same') {
+      feedback.textContent = 'Compte seulement les cases entre A et B. Au départ, il y en avait quatre.';
+      return;
+    }
+    if (flight.step === 2 && answers.get('mission-cell-width') !== 'wider') {
+      feedback.textContent = 'Suis les deux bords d’une case. Pendant le voyage, ils s’éloignent.';
+      return;
+    }
     if (trial.reading && get('mission-nm').valueAsNumber !== flight.nm) {
       feedback.textContent = 'Essaie encore. Écris le nombre affiché à l’arrivée.';
       get('mission-nm').focus();
       return;
     }
-    if (new FormData(event.currentTarget).get('mission-proof') !== trial.answer(flight)) {
+    if (answers.get('mission-proof') !== trial.answer(flight)) {
       feedback.textContent = trial.hint;
       return;
     }

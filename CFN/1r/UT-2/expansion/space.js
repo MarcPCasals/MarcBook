@@ -17,6 +17,7 @@
           <ellipse rx="4.8" ry="2" fill="#fff7d9"/>
         </g>
       </defs>
+      <g id="space-cells" aria-hidden="true"></g>
       <path id="space-flight-line" fill="none" stroke="#ada6c2" stroke-opacity=".55"/>
       <g id="space-emitter"><use href="#space-galaxy" transform="rotate(-20)"/><text y="-26">Départ</text></g>
       <g id="space-observer"><use href="#space-galaxy" transform="rotate(19)"/><text y="-26">Arrivée</text></g>
@@ -56,6 +57,22 @@
   const factor = part('factor');
   const signal = part('signal-name');
   const description = part('description');
+  const cells = part('cells');
+  const gapCount = 3;
+  const cellsPerGap = 4;
+  // Build the same twelve cells once. Their shared horizontal scale follows the galaxy separation.
+  for (let gap = 0; gap < gapCount; gap++) {
+    const group = document.createElementNS(map.namespaceURI, 'g');
+    group.setAttribute('transform', 'translate(' + gap * cellsPerGap + ' 0)');
+    for (let i = 0; i < cellsPerGap; i++) {
+      const cell = document.createElementNS(map.namespaceURI, 'rect');
+      cell.setAttribute('x', i);
+      cell.setAttribute('width', 1);
+      cell.setAttribute('height', 15);
+      group.append(cell);
+    }
+    cells.append(group);
+  }
 
   // A compact drawing of three cycles travels along the straight sightline.
   const packetPoints = [];
@@ -80,8 +97,8 @@
 
   function threeGaps(start, end, y) {
     const paths = [];
-    const interval = (end - start) / 3;
-    for (let i = 0; i < 3; i++) {
+    const interval = (end - start) / gapCount;
+    for (let i = 0; i < gapCount; i++) {
       const left = start + i * interval + 2;
       const right = start + (i + 1) * interval - 2;
       paths.push('M' + left + ' ' + (y - 5) + 'v5 H' + right + 'v-5');
@@ -105,10 +122,12 @@
     const initialDistance = (observerX - (width < 435 ? 36 : 54)) / 1.5;
     const distance = initialDistance * scale;
     const sourceX = observerX - distance;
+    const gapWidth = distance / gapCount;
+    cells.setAttribute('transform', 'translate(' + sourceX + ' 31) scale(' + gapWidth / cellsPerGap + ' 1)');
     move(emitter, sourceX, 46);
     move(observer, observerX, 46);
-    move(firstMarker, sourceX + distance / 3, 46);
-    move(secondMarker, sourceX + 2 * distance / 3, 46);
+    move(firstMarker, sourceX + gapWidth, 46);
+    move(secondMarker, sourceX + 2 * gapWidth, 46);
     flightLine.setAttribute('d', 'M' + sourceX + ' 46H' + observerX);
     // The dashed reference is always drawn at its original physical size.
     startGaps.setAttribute('d', threeGaps(observerX - initialDistance, observerX, 101));
@@ -127,7 +146,7 @@
     }
     if (lastFactor !== currentFactor || previousIR !== ir) {
       factor.textContent = '× ' + currentFactor;
-      description.textContent = 'Vue depuis la galaxie de droite. Chaque écart mesure ' +
+      description.textContent = 'Vue depuis la galaxie de droite. Il y a quatre cases dans chacun des trois écarts. Chaque écart mesure ' +
         currentFactor + ' fois sa longueur de départ. La petite onde se déplace en ligne droite vers la galaxie d’arrivée.' +
         (ir ? ' Les pointillés représentent l’infrarouge, invisible à l’œil.' : '');
       lastFactor = currentFactor;

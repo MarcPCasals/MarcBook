@@ -16,8 +16,9 @@ const steps = [
   {
     title: 'La lumière avance et l’espace s’agrandit',
     instructions: [
+      'Au départ, compte les cases entre A et B.',
       'Appuie sur « Lire ».',
-      'Regarde l’espace entre les repères A et B.',
+      'Regarde la largeur des cases pendant le voyage.',
       'Observe aussi l’écart entre les deux crêtes.'
     ]
   },
