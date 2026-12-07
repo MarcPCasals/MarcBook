@@ -30,3 +30,12 @@ test('Eliminar una fitxa amaga també els productes inicials i antics sense reti
   assert.equal(lists.eggs.bought, false);
   assert.equal(entriesFor('menjar', lists, [{...product, removed:false}]).get('ous').quantity, '12');
 });
+
+test('El pebre es troba al passadís d’espècies i la sal continua a Rebost', () => {
+  const food = entriesFor('menjar');
+  assert.equal(food.get('pebre').category, 'Espècies');
+  assert.equal(food.get('sal').category, 'Rebost');
+  const shared = entriesFor('menjar', {}, [{name:'Farigola', category:'Espècies', quantity:'1 pot', favorite:true}]);
+  assert.equal(suggestions(shared,'farig')[0].category, 'Espècies');
+  assert.equal(shared.get('farigola').favorite, true);
+});

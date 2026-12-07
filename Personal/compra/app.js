@@ -1,8 +1,8 @@
 import {priceViews} from './price-views.js?v=10';
 import { observeAccount, login, logout } from './firebase.js';
-import { categories, entriesFor, suggestions, key } from './catalog.js?v=10';
+import { categories, entriesFor, suggestions, key } from './catalog.js?v=11';
 import { calendarDay, dueProducts, favoriteProducts } from './recommendations.js?v=8';
-import { watchOffers, changeOffer, copyPersonalPending, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError } from './shopping.js?v=10';
+import { watchOffers, changeOffer, copyPersonalPending, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError } from './shopping.js?v=11';
 
 import { saveOffersSnapshot, readTrip, saveCatalogSnapshot, savePatternSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, tripOwners, projectChanges } from './trip.js?v=10';
 

@@ -2,7 +2,7 @@ import { collection, doc, query, where, onSnapshot, runTransaction, serverTimest
 import { auth, db } from './firebase.js';
 
 import { calendarDay, isPostponed, purchasePatterns } from './recommendations.js?v=8';
-import { entriesFor, initialCatalog, key } from './catalog.js?v=10';
+import { entriesFor, initialCatalog, key } from './catalog.js?v=11';
 
 export class ProductError extends Error {}
 export class Duplicate extends ProductError {}

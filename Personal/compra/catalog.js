@@ -1,12 +1,13 @@
 export const categories = {
-  menjar: ['Fruita i verdura', 'Frescos', 'Rebost', 'Congelats', 'Altres'],
+  menjar: ['Fruita i verdura', 'Frescos', 'Rebost', 'Espècies', 'Congelats', 'Altres'],
   llar: ['Higiene personal', 'Productes de neteja', 'Estris', 'Paper i bosses', 'Altres'],
 };
 
 const staples = {
   'Fruita i verdura': ['Pomes', 'Plàtans', 'Peres', 'Taronges', 'Llimones', 'Maduixes', 'Alvocats', 'Tomàquets', 'Enciam', 'Espinacs', 'Patates', 'Cebes', 'Alls', 'Pastanagues', 'Carbassó', 'Pebrots', 'Bròquil', 'Cogombre', 'Xampinyons'],
   Frescos: ['Ous', 'Llet fresca', 'Iogurt natural', 'Formatge', 'Mantega', 'Nata', 'Pollastre', 'Gall dindi', 'Carn picada', 'Pernil dolç', 'Salmó', 'Lluç', 'Tofu'],
-  Rebost: ['Pa', 'Arròs', 'Pasta', 'Cuscús', 'Farina', 'Sucre', 'Sal', 'Pebre', 'Oli d’oliva', 'Vinagre', 'Llenties', 'Cigrons', 'Mongetes', 'Tonyina en conserva', 'Tomàquet triturat', 'Cereals', 'Flocs de civada', 'Llet de civada', 'Llet de soja', 'Llet sencera', 'Llet semidesnatada', 'Cafè', 'Te', 'Galetes', 'Fruits secs', 'Mel', 'Brou de verdures'],
+  Rebost: ['Pa', 'Arròs', 'Pasta', 'Cuscús', 'Farina', 'Sucre', 'Sal', 'Oli d’oliva', 'Vinagre', 'Llenties', 'Cigrons', 'Mongetes', 'Tonyina en conserva', 'Tomàquet triturat', 'Cereals', 'Flocs de civada', 'Llet de civada', 'Llet de soja', 'Llet sencera', 'Llet semidesnatada', 'Cafè', 'Te', 'Galetes', 'Fruits secs', 'Mel', 'Brou de verdures'],
+  Espècies: ['Pebre'],
   Congelats: ['Pèsols congelats', 'Espinacs congelats', 'Peix congelat', 'Pizza congelada', 'Gelat'],
   'Higiene personal': ['Xampú', 'Condicionador', 'Gel de dutxa', 'Sabó de mans', 'Pasta de dents', 'Raspall de dents', 'Fil dental', 'Desodorant', 'Compreses', 'Tampons', 'Crema hidratant', 'Crema d’afaitar'],
   'Productes de neteja': ['Detergent per a la roba', 'Suavitzant', 'Rentaplats a mà', 'Pastilles per al rentaplats', 'Lleixiu', 'Fregaterres', 'Netejavidres', 'Desgreixant'],
