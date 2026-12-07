@@ -14,14 +14,14 @@
 
   game.innerHTML = `
     <h2 id="echo-title" tabindex="-1">Défi final · Où est Écho ?</h2>
-    <p id="echo-final-brief">Ton but : trouver la distance d’Écho sur la carte.</p>
+    <p id="echo-final-brief">Ta mission est de placer Écho sur la carte.</p>
 
     <form id="echo-shift">
       <h3 id="echo-shift-title" tabindex="-1">1 sur 3 · Le signal d’Écho</h3>
-      <div class="echo-signal">
-        <div><strong>Au départ</strong><span>${signal.emitted} nm · bleu</span></div>
-        <div><strong>À l’arrivée</strong><span>${signal.received} nm · rouge</span></div>
-      </div>
+      <ol class="instruction-points echo-signal">
+        <li>Lis la mesure au <strong>départ</strong>. <span>${signal.emitted} nm · bleu</span></li>
+        <li>Compare avec la mesure à <strong>l’arrivée</strong>. <span>${signal.received} nm · rouge</span></li>
+      </ol>
       <fieldset>
         <legend>Pourquoi les crêtes sont-elles plus espacées à l’arrivée ?</legend>
         <div class="echo-options">
@@ -38,11 +38,14 @@
       <div id="echo-catalogue">
         <p>Dans ce jeu, chaque galaxie envoie la même raie à ${signal.emitted} nm.</p>
         <details class="echo-word"><summary>Que veut dire « raie » ?</summary>
-          <p>Une raie est un trait dans le spectre. Ce trait indique une longueur d’onde précise.</p>
+          <p>Une raie est un trait du spectre qui indique une longueur d’onde précise.</p>
         </details>
         <fieldset>
-          <legend>Coche les deux mesures voisines de <strong>${signal.received} nm</strong>.</legend>
-          <p id="echo-ref-help">Une mesure juste en dessous. Une mesure juste au-dessus.</p>
+          <legend>La mesure d’Écho est de <strong>${signal.received} nm</strong>.</legend>
+          <ol class="instruction-points" id="echo-ref-help">
+            <li>Coche la mesure juste en dessous de ${signal.received} nm.</li>
+            <li>Coche la mesure juste au-dessus de ${signal.received} nm.</li>
+          </ol>
           <table aria-describedby="echo-ref-help">
             <caption>Catalogue fictif du jeu</caption>
             <thead><tr><th scope="col">Galaxie</th><th scope="col">Mesure à l’arrivée</th></tr></thead>
@@ -56,16 +59,18 @@
     <form id="echo-estimate" hidden>
       <h3 id="echo-estimate-title" tabindex="-1">3 sur 3 · La distance d’Écho</h3>
       <p>Dans ce modèle, plus la galaxie est loin, plus la mesure reçue est grande.</p>
-      <p>L’équipe connaît déjà les distances de tes deux galaxies.</p>
       <table>
-        <caption>Distances actuelles dans le jeu</caption>
+        <caption>Distances connues des deux galaxies</caption>
         <thead><tr><th scope="col">Galaxie</th><th scope="col">Mesure reçue</th><th scope="col">Distance <small>(milliards d’années-lumière)</small></th></tr></thead>
         <tbody>${[lower, upper].map(ref => `<tr><th scope="row">${ref.name}</th><td>${ref.received} nm</td><td>${ref.distance}</td></tr>`).join('')}</tbody>
       </table>
       <details class="echo-word"><summary>Qu’est-ce qu’une année-lumière ?</summary><p>C’est la distance que la lumière parcourt en un an.</p></details>
       <fieldset>
         <legend>Entre quelles distances se trouve Écho ?</legend>
-        <p id="echo-distance-unit">Écris les nombres en milliards d’années-lumière.</p>
+        <ol class="instruction-points" id="echo-distance-unit">
+          <li>Lis la colonne « Distance » du tableau.</li>
+          <li>Écris les deux distances en milliards d’années-lumière.</li>
+        </ol>
         <div class="echo-bounds">
           <label>Petite valeur <input id="echo-min" type="number" min="0" step="any" required inputmode="decimal" aria-describedby="echo-distance-unit"></label>
           <label>Grande valeur <input id="echo-max" type="number" min="0" step="any" required inputmode="decimal" aria-describedby="echo-distance-unit"></label>
@@ -77,7 +82,10 @@
     <p id="echo-feedback" role="status"></p>
     <div id="echo-report" hidden>
       <h3 id="echo-report-title" tabindex="-1">Tu as trouvé Écho !</h3>
-      <p>Dans ce jeu, Écho se trouve <strong>entre ${lower.distance} et ${upper.distance} milliards d’années-lumière</strong> de l’observatoire.</p>
+      <ul class="instruction-points">
+        <li>La mesure d’Écho (${signal.received} nm) se trouve entre celle de ${lower.name} (${lower.received} nm) et celle de ${upper.name} (${upper.received} nm).</li>
+        <li>Dans ce jeu, Écho se trouve <strong>entre ${lower.distance} et ${upper.distance} milliards d’années-lumière</strong> de l’observatoire.</li>
+      </ul>
       <figure class="echo-map" aria-label="Carte des distances dans le jeu">
         <figcaption>Distance en milliards d’années-lumière</figcaption>
         <div class="echo-axis">
@@ -86,7 +94,6 @@
           ${references.map(ref => `<span class="echo-tick" style="left:${100 * ref.distance / upper.distance}%">${ref.distance}<small>${ref.name}</small></span>`).join('')}
         </div>
       </figure>
-      <p>Écho (${signal.received} nm) se place entre ${lower.name} (${lower.received} nm) et ${upper.name} (${upper.received} nm).</p>
     </div>
     <button type="button" id="echo-retry-final">Refaire le défi final</button>
     <dialog id="echo-retry-dialog" aria-labelledby="echo-retry-title">
@@ -119,8 +126,8 @@
     if (stage !== 0 || game.hidden) return;
     if (!get('shift-longer').checked) {
       feedback.textContent = get('shift-travel').checked
-        ? 'Pense au test 3. Après l’arrêt de l’expansion, la lumière avançait encore. La longueur d’onde restait la même.'
-        : 'Au départ, les crêtes étaient espacées de 450 nm. À l’arrivée, leur écart est de 675 nm.';
+        ? 'Après l’arrêt de l’expansion, la lumière avançait en gardant la même longueur d’onde.'
+        : `Compare l’écart au départ (${signal.emitted} nm) avec l’écart à l’arrivée (${signal.received} nm).`;
       return;
     }
     advance();

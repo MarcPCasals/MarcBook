@@ -73,13 +73,19 @@
     <p id="mission-task"><span></span> <a id="mission-task-link" href="#toggle"></a></p>
     <form id="mission-evidence" hidden>
       <p id="mission-recall"></p>
-      <div id="mission-reading"><label id="mission-nm-label" for="mission-nm"></label>
-        <input type="number" inputmode="numeric" id="mission-nm" min="1" max="1500" step="1" required>
-      </div>
-      <p id="mission-vocabulary" hidden></p>
-      <fieldset><legend id="evidence-question"></legend>
-        <div class="mission-choices" id="evidence-choices"></div>
-      </fieldset>
+      <ol class="instruction-points">
+        <li id="mission-reading-step">
+          <div id="mission-reading"><label id="mission-nm-label" for="mission-nm"></label>
+            <input type="number" inputmode="numeric" id="mission-nm" min="1" max="1500" step="1" required>
+          </div>
+        </li>
+        <li>
+          <p id="mission-vocabulary" hidden></p>
+          <fieldset><legend id="evidence-question"></legend>
+            <div class="mission-choices" id="evidence-choices"></div>
+          </fieldset>
+        </li>
+      </ol>
       <button type="submit" id="mission-check"></button>
     </form>
     <p id="mission-feedback" role="status"></p>
@@ -111,7 +117,7 @@
     get('mission-title').textContent = `Épreuve ${flight.step} · ${trial.title}`;
     get('mission-nm').value = '';
     get('mission-nm').disabled = !trial.reading;
-    get('mission-reading').hidden = !trial.reading;
+    get('mission-reading-step').hidden = !trial.reading;
     get('mission-nm-label').textContent = trial.reading || '';
     get('mission-vocabulary').hidden = !trial.vocabulary;
     get('mission-vocabulary').textContent = trial.vocabulary || '';
@@ -128,8 +134,7 @@
       if (state.step === 3 && !state.frozen) return {
         text: 'Arrête l’expansion pendant le voyage.', link: 'Aller au bouton', target: '#freeze'
       };
-      const text = state.manual ? 'Appuie sur la flèche pour avancer d’un pas.' :
-        state.playing ? 'Attends que la lumière arrive.' : 'Appuie sur « Lire » pour faire avancer la lumière.';
+      const text = state.playing ? 'Attends que la lumière arrive.' : 'Appuie sur « Lire » pour faire avancer la lumière.';
       return {text, link: 'Voir le voyage', target: '#toggle'};
     }
     if (state.step === 2 && !state.pointsFound) return {

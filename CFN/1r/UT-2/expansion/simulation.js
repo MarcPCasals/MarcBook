@@ -5,9 +5,30 @@ const expansionRate = 0.5 / journeyDuration;
 const lightSpeed = expansionRate / Math.log(1.5);
 const predictionTime = journeyDuration * .6;
 const steps = [
-  ['La lumière avance, sans expansion', 'La distance entre les deux crêtes change-t-elle ?'],
-  ['La lumière avance et l’espace s’agrandit', 'Que devient la distance entre les deux crêtes ?'],
-  ['Et si l’expansion s’arrêtait ?', 'Si l’espace arrête de grandir, que devient la longueur d’onde ?']
+  {
+    title: 'La lumière avance, sans expansion',
+    instructions: [
+      'Appuie sur « Lire ».',
+      'Suis les deux crêtes marquées par le rond et le losange.',
+      'À l’arrivée, compare leur écart avec celui du départ.'
+    ]
+  },
+  {
+    title: 'La lumière avance et l’espace s’agrandit',
+    instructions: [
+      'Appuie sur « Lire ».',
+      'Regarde l’espace entre les repères A et B.',
+      'Observe aussi l’écart entre les deux crêtes.'
+    ]
+  },
+  {
+    title: 'Et si l’expansion s’arrêtait ?',
+    instructions: [
+      'Appuie sur « Lire ».',
+      'Pendant le voyage, appuie sur « Arrêter l’expansion ».',
+      'Compare la mesure à l’arrêt avec la mesure à l’arrivée.'
+    ]
+  }
 ];
 const get = id => document.getElementById(id);
 let step = 1;
@@ -151,12 +172,11 @@ document.addEventListener('echo-stop-reviewed', event => {
 function updateControls() {
   const finished = time >= arrivalTime();
   const waiting = step === 3 && freezeTime === null && time >= predictionTime;
-  const manual = get('stepped-motion').checked;
-  const label = manual ? 'Avancer d’un pas' : playing ? 'Pause' : 'Lire';
+  const label = playing ? 'Pause' : 'Lire';
   get('toggle').disabled = finished || waiting;
   get('toggle').setAttribute('aria-label', label);
   get('play-text').textContent = label;
-  get('play-icon').textContent = manual ? '→' : playing ? 'Ⅱ' : '▶';
+  get('play-icon').textContent = playing ? 'Ⅱ' : '▶';
   get('freeze').disabled = freezeTime !== null;
   get('status').textContent = finished ? 'Lumière arrivée' : playing ? 'La lumière avance'
     : waiting ? 'À toi d’arrêter l’expansion.' : time === 0 ? 'Prêt à partir' : 'Voyage en pause';
@@ -165,14 +185,13 @@ function updateControls() {
   if (step === 1 && finished) {
     get('result').textContent = `À l’arrivée, l’écart entre les crêtes est de ${nm} nm.`;
   } else if (step === 2 && finished) {
-    get('prompt').textContent = 'Quel écart a grandi dans chaque dessin ?';
-    get('result').textContent = 'Touche un écart. Au clavier, utilise Tab puis Entrée.';
+    get('result').textContent = 'Dans chaque dessin, choisis l’écart qui a grandi. Au clavier, utilise Tab puis Entrée.';
   } else if (step === 3 && freezeTime !== null) {
     get('result').textContent = finished ? 'Lis les trois mesures.' : 'L’espace a cessé de grandir. Suis la lumière.';
   }
   get('wave').setAttribute('aria-label', 'Deux crêtes voisines. Longueur d’onde mesurée : ' + nm + ' nanomètres.');
   const canPredict = !playing && !finished && (step === 3 ? freezeTime === null : time === 0);
-  window.updateMission({step, initialNm, nm, runId, playing, manual, arrived: finished, frozen: freezeTime !== null,
+  window.updateMission({step, initialNm, nm, runId, playing, arrived: finished, frozen: freezeTime !== null,
     freezeNm: frozenWavelength(), infrared: nm > 700,
     canPredict, stagePassed: window.echoStagePassed(step), pointsFound: pointsFound(), stopReviewed});
 }
@@ -222,8 +241,13 @@ function selectStep(next) {
     const now = Math.round(initialNm * positionAt(time).scale);
     get('scenario').textContent = `La lumière est déjà en route. Au départ : ${initialNm} nm. Ici : ${now} nm.`;
   }
-  get('step-title').textContent = steps[step - 1][0];
-  get('prompt').textContent = steps[step - 1][1];
+  const guide = steps[step - 1];
+  get('step-title').textContent = guide.title;
+  get('prompt').replaceChildren(...guide.instructions.map(instruction => {
+    const item = document.createElement('li');
+    item.textContent = instruction;
+    return item;
+  }));
   get('step-count').textContent = 'Étape ' + step + ' sur 3';
   get('scenario').hidden = get('freeze').hidden = step !== 3;
   resize();
@@ -245,25 +269,18 @@ get('guide-action').addEventListener('click', () => {
 });
 get('restart').addEventListener('click', window.replayEchoStage);
 get('toggle').addEventListener('click', () => {
-  if (get('stepped-motion').checked) {
-    time = Math.min(flightLimit(), time + journeyDuration / 8);
-    draw();
-    updateControls();
-  } else if (playing) pause();
+  if (playing) pause();
   else play();
 });
 get('freeze').addEventListener('click', () => {
   freezeTime = time;
   draw();
-  if (playing || get('stepped-motion').checked) updateControls();
+  if (playing) updateControls();
   else play();
 });
 for (const event of ['echo-teacher-open', 'echo-reading-open']) {
   document.addEventListener(event, () => { if (playing) pause(); });
 }
-document.addEventListener('echo-reading-change', () => {
-  if (!get('echo-lab').hidden) updateControls();
-});
 document.addEventListener('visibilitychange', () => { if (document.hidden && playing) pause(); });
 new ResizeObserver(resize).observe(get('wave'));
 window.startEchoCampaign();
