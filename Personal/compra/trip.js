@@ -43,7 +43,13 @@ export function saveSnapshot(user, owner, section, products) {
 export function saveCatalogSnapshot(user, owner, section, entries) {
   return record(user, owner, 'readwrite', trip => {
     trip.catalog ??= {};
-    trip.catalog[section] = entries.map(({name, category, quantity}) => ({name, category, quantity}));
+    trip.catalog[section] = entries.map(({name, category, quantity, favorite}) => ({name, category, quantity, favorite}));
+  });
+}
+export function savePatternSnapshot(user, owner, section, patterns) {
+  return record(user, owner, 'readwrite', trip => {
+    trip.patterns ??= {};
+    trip.patterns[section] = patterns;
   });
 }
 export function queueChange(user, owner, action) {

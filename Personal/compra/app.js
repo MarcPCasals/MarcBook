@@ -1,9 +1,9 @@
 import { observeAccount, login, logout } from './firebase.js';
 import { categories, entriesFor, suggestions, key } from './catalog.js';
-import { calendarDay, dueProducts } from './recommendations.js';
-import { copyPersonalPending, editCatalog, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError } from './shopping.js?v=7';
+import { calendarDay, dueProducts, favoriteProducts } from './recommendations.js?v=8';
+import { copyPersonalPending, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError } from './shopping.js?v=8';
 
-import { readTrip, saveCatalogSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, tripOwners, projectChanges } from './trip.js?v=6';
+import { readTrip, saveCatalogSnapshot, savePatternSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, tripOwners, projectChanges } from './trip.js?v=8';
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -123,7 +123,8 @@ async function storeAction(action, success) {
 function replay(action, products) {
   const skipped = [];
   if (action.type === 'check') {
-    if (!products[action.id]) skipped.push(action.name);
+    const row = products[action.id];
+    if (!row || (action.options?.favoriteName && key(row.name) !== key(action.name))) skipped.push(action.name);
     else setBought(products, action.id, action.bought, action.allowDuplicate);
   } else {
     for (const {id, fields} of action.entries) {
@@ -229,7 +230,47 @@ $('#market').onclick = () => {
   try { sessionStorage.setItem('compra-mercat-' + uid, String(active)); } catch {}
 };
 
-function row([id, product]) {
+function heartButton(product) {
+  const selected = product.favorite === true;
+  const button = element('button', undefined, 'heart');
+  const title = (selected ? 'Treu dels favorits: ' : 'Marca com a favorit: ') + product.name;
+  button.type = 'button';
+  button.title = title;
+  button.setAttribute('aria-label', title);
+  button.setAttribute('aria-pressed', String(selected));
+  button.dataset.unavailable = String(offlineFor(tab) || !memory[tab]);
+  button.disabled = busy || writingLocal || button.dataset.unavailable === 'true';
+  button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg>';
+  button.onclick = () => perform(tab, () => setFavorite(uid, ownerId, tab, product, !selected));
+  return button;
+}
+
+function favoritesForTab(entries) {
+  return favoriteProducts(patterns[tab] ?? trip?.patterns?.[tab] ?? [], entries, today);
+}
+
+function renderFavorites(favorites) {
+  const container = $('#favorite-products');
+  const pendingNames = new Set(Object.values(lists).flatMap(list => Object.values(list).filter(pending).map(p => key(p.name))));
+  const rows = favorites.map(({product, pinned}) => {
+    const row = element('div', undefined, 'favorite-row');
+    const text = element('div', product.name, 'task-text');
+    text.append(element('span', [pinned ? 'Amb cor' : 'Compra freqüent', product.quantity].filter(Boolean).join(' · '), 'quantity'));
+    const already = pendingNames.has(key(product.name));
+    const add = element('button', already ? 'Pendent' : '+ Apunta');
+    add.setAttribute('aria-label', (already ? 'Ja està pendent: ' : 'Apunta el favorit: ') + product.name);
+    add.dataset.unavailable = String(already);
+    add.disabled = already || busy || writingLocal;
+    add.onclick = () => addFromCatalog(product, true);
+    row.append(heartButton(product), text, add);
+    return row;
+  });
+  const message = recommendationErrors.has(tab) ? 'No s’han pogut carregar tots els favorits. Recarrega la pàgina.' :
+    'Toca el cor d’un producte per tenir-lo aquí. També hi veuràs els que apunteu sovint.';
+  container.replaceChildren(...(rows.length ? rows : [element('p', message)]));
+}
+
+function row([id, product], entries) {
   const container = element('div', undefined, product.bought ? 'row done' : 'row');
   const label = element('label', undefined, 'check');
   const check = element('input');
@@ -261,7 +302,7 @@ function row([id, product]) {
   text.onclick = () => {
     if (document.body.classList.contains('market-mode') && !check.disabled) check.click();
   };
-  container.append(label, text, edit);
+  container.append(label, text, heartButton(entries.get(key(product.name)) ?? product), edit);
   return container;
 }
 
@@ -308,14 +349,14 @@ function renderRecommendations() {
       () => feedback('«' + fields.name + '» ajornat una setmana.'));
     add.disabled = later.disabled = busy;
     actions.append(add, later);
-    row.append(text, actions);
+    row.append(heartButton(fields), text, actions);
     return row;
   }));
 }
 
 function refreshDate() {
   const currentDay = calendarDay(Date.now());
-  if (currentDay !== today) { today = currentDay; renderRecommendations(); }
+  if (currentDay !== today) { today = currentDay; render(); }
 }
 document.addEventListener('visibilitychange', refreshDate);
 window.setInterval(refreshDate, 60000);
@@ -343,23 +384,27 @@ function render() {
   $('#content').hidden = !lists[tab];
   if (openingContent) followCatalogLink();
   const entries = Object.entries(lists[tab] ?? {}).sort((a,b) => collator.compare(a[1].name,b[1].name));
+  const products = catalog();
+  const favorites = favoritesForTab(products);
+  const productRow = entry => row(entry, products);
   const groups = [];
   for (const category of categories[tab]) {
     const rows = entries.filter(([,p]) => pending(p) && p.category === category);
     if (!rows.length) continue;
     const section = element('section', undefined, 'group');
     section.dataset.category = category;
-    section.append(element('h3', category), ...rows.map(row));
+    section.append(element('h3', category), ...rows.map(productRow));
     groups.push(section);
   }
   $('#pending').replaceChildren(...(groups.length ? groups : [element('p', 'Cap producte pendent.', 'empty-message')]));
   const bought = entries.filter(([,p]) => p.bought);
   $('#purchased-count').textContent = bought.length;
-  $('#purchased-list').replaceChildren(...(bought.length ? bought.map(row) : [element('p', 'Encara no hi ha productes comprats.')]));
+  $('#purchased-list').replaceChildren(...(bought.length ? bought.map(productRow) : [element('p', 'Encara no hi ha productes comprats.')]));
   const last = deletions.at(-1);
   $('#undo-bar').hidden = !last;
   $('#deleted').textContent = last ? 'Has eliminat «' + last.product.name + '».' : '';
   renderRecommendations();
+  renderFavorites(favorites);
   renderCatalog();
   controls();
   connectionStatus();
@@ -460,7 +505,7 @@ function renderCatalog() {
       add.dataset.unavailable = String(Boolean(pendingRow) && offline);
       add.disabled = (Boolean(pendingRow) && offline) || busy || writingLocal;
       add.onclick = () => pendingRow ? openEditor(pendingRow) : addFromCatalog(product);
-      row.append(text, edit, add);
+      row.append(heartButton(product), text, edit, add);
       group.append(row);
     }
     groups.push(group);
@@ -468,18 +513,26 @@ function renderCatalog() {
   $('#catalog-rows').replaceChildren(...(groups.length ? groups : [element('p', 'Cap producte amb aquesta cerca.')]));
 }
 
-function addFromCatalog({name, category, quantity}) {
-  const id = crypto.randomUUID(), section = tab;
+function addFromCatalog({name, category, quantity}, favorite = false) {
+  const section = tab;
+  const purchased = favorite && Object.entries(lists[section]).find(([,p]) => p.bought && key(p.name) === key(name));
+  const id = purchased ? purchased[0] : crypto.randomUUID();
   const fields = {name, category, quantity};
   const options = {autoQuantity:true, autoCategory:true};
-  const local = () => storeAction({type:'add', section, entries:[{id, fields}], options});
+  if (favorite) options.favoriteName = name;
+  const local = () => storeAction(purchased
+    ? {type:'check', section, id, name, bought:false, options}
+    : {type:'add', section, entries:[{id, fields}], options});
   if (queueFor(section)) return local();
   write(section, products => {
     if (Object.values(products).some(p => !p.bought && key(p.name) === key(name))) {
       throw new ProductError('Aquest producte ja està pendent.');
     }
-    saveProduct(products, id, fields, null, false);
-  }, () => feedback('«' + name + '» afegit a pendents.'), options, local);
+    if (purchased) {
+      if (key(current(products, id).name) !== key(name)) throw new ProductError('El producte ha canviat. Torna a tocar el favorit.');
+      setBought(products, id, false, false);
+    } else saveProduct(products, id, fields, null, false);
+  }, result => feedback(result?.skipped?.length ? 'Aquest producte ja està pendent.' : '«' + name + '» afegit a pendents.'), options, local);
 }
 
 function openCatalogEditor(product) {
@@ -736,7 +789,10 @@ function openList(id) {
     subscriptions.push(watchPatterns(uid, id, section, loaded => {
       if (session !== version) return;
       patterns[section] = loaded;
-      if (tab === section) renderRecommendations();
+      savePatternSnapshot(uid, id, section, loaded).catch(() => {
+        if (version === session) feedback('No s’han pogut desar els habituals per consultar-los sense cobertura.', true);
+      });
+      if (tab === section) render();
     }, () => {
       if (session !== version) return;
       recommendationErrors.add(section);
@@ -748,9 +804,8 @@ function openList(id) {
       saveCatalogSnapshot(uid, id, section, entries).catch(() => {
         if (version === session) feedback('No s’ha pogut desar el catàleg per consultar-lo sense cobertura.', true);
       });
-      if (tab === section) renderCatalog();
       if (tab === section) {
-        renderRecommendations();
+        render();
         if (!busy) refreshSuggestions();
       }
     }, () => {

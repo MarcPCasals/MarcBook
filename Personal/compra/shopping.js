@@ -1,7 +1,7 @@
 import { collection, doc, query, where, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
 import { auth, db } from './firebase.js';
 
-import { calendarDay, isPostponed, purchasePatterns } from './recommendations.js';
+import { calendarDay, isPostponed, purchasePatterns } from './recommendations.js?v=8';
 import { entriesFor, initialCatalog, key } from './catalog.js';
 
 export class ProductError extends Error {}
@@ -91,6 +91,15 @@ export function postpone(uid, ownerId, tab, proposal, fields) {
   });
 }
 
+export async function setFavorite(uid, ownerId, tab, {name, category, quantity}, favorite) {
+  const ref = await catalogRef(list(uid, ownerId, tab), name);
+  return runTransaction(db, async tx => {
+    const saved = await tx.get(ref);
+    const defaults = saved.exists() ? {} : {name, category, quantity};
+    tx.set(ref, {...defaults, favorite}, {merge:true});
+  });
+}
+
 function sameFields(a, b) {
   return a?.name === b.name && a.category === b.category && a.quantity === b.quantity;
 }
@@ -119,6 +128,13 @@ export function change(uid, ownerId, tab, modify, options = {}) {
   return runTransaction(db, async tx => {
     const snapshot = await tx.get(ref);
     const before = snapshot.data()?.products ?? {};
+    if (options.favoriteName) {
+      const other = await tx.get(list(uid, ownerId, tab === 'menjar' ? 'llar' : 'menjar'));
+      const name = key(options.favoriteName);
+      if ([...Object.values(before), ...Object.values(other.data()?.products ?? {})].some(p => !p.bought && key(p.name) === name)) {
+        return {products:before, skipped:[options.favoriteName]};
+      }
+    }
     if (options.proposal) await checkRecommendation(tx, uid, ownerId, tab, before, options.proposal);
     const products = {...before};
     const source = options.copyPersonal ? await tx.get(list(uid, uid, tab)) : undefined;
@@ -133,7 +149,7 @@ export function change(uid, ownerId, tab, modify, options = {}) {
       const nameKey = key((item ?? old).name);
       // Reactivation is a dated need, except for a freshly corrected check.
       const checkedAt = old?.boughtAt?.toMillis();
-      const correction = !options.proposal && checkedAt != null && Date.now() - checkedAt < 60000;
+      const correction = !options.proposal && !options.favoriteName && checkedAt != null && Date.now() - checkedAt < 60000;
       if (item && !item.bought && !options.undo && (!old || (old.bought && !correction))
           && !pendingNames.has(nameKey)) {
         additions.push({name:item.name, productId:id, source:old ? 'reobert' : 'alta'});
@@ -146,7 +162,7 @@ export function change(uid, ownerId, tab, modify, options = {}) {
     updates.forEach(({item, old, nameKey, ref:entryRef}, index) => {
       const known = saved[index].data();
       const defaults = known ?? oldByName.get(nameKey) ?? initialCatalog[tab].get(nameKey);
-      if (item && (!old || options.proposal) && !options.undo && defaults) {
+      if (item && (!old || options.proposal || options.favoriteName) && !options.undo && defaults) {
         if (options.autoCategory) item.category = defaults.category;
         if (options.autoQuantity) item.quantity = defaults.quantity;
       }

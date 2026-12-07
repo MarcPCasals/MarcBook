@@ -26,11 +26,12 @@ export function purchasePatterns(events) {
   const patterns = [];
   for (const {name, days, lastAt} of byName.values()) {
     if (days.size < 3) continue;
-    const recent = [...days].sort((a,b) => a-b).slice(-6);
+    const dates = [...days].sort((a,b) => a-b);
+    const recent = dates.slice(-6);
     const gaps = recent.slice(1).map((day,i) => day - recent[i]).sort((a,b) => a-b);
     const middle = Math.floor(gaps.length / 2);
     const interval = Math.round((gaps[middle] + gaps[Math.floor((gaps.length-1)/2)]) / 2);
-    patterns.push({name, interval, lastAt, dueDay:recent.at(-1) + interval});
+    patterns.push({name, interval, lastAt, dueDay:recent.at(-1) + interval, dates:dates.slice(-90)});
   }
   return patterns;
 }
@@ -45,4 +46,21 @@ export function dueProducts(patterns, pendingNames, catalog, today) {
     const snoozedAt = catalog.get(id)?.snoozedAt?.toMillis();
     return dueDay <= today && !pendingNames.has(id) && !isPostponed(snoozedAt, lastAt, today);
   }).sort((a,b) => a.dueDay - b.dueDay || a.name.localeCompare(b.name,'ca'));
+}
+
+// Rank distinct shopping days, so a bulk paste or two shoppers adding the
+// same item on one day cannot inflate its frequency.
+export function favoriteProducts(patterns, catalog, today) {
+  const pinned = [...catalog.values()].filter(p => p.favorite === true)
+    .sort((a,b) => a.name.localeCompare(b.name, 'ca'))
+    .map(product => ({product, pinned:true}));
+  const frequent = [];
+  for (const pattern of patterns) {
+    const product = catalog.get(key(pattern.name));
+    if (!product || typeof product.favorite === 'boolean') continue;
+    const days = pattern.dates.filter(d => d > today - 90 && d <= today).length;
+    if (days >= 3) frequent.push({product, days, lastAt:pattern.lastAt});
+  }
+  frequent.sort((a,b) => b.days - a.days || b.lastAt - a.lastAt || a.product.name.localeCompare(b.product.name, 'ca'));
+  return [...pinned, ...frequent.slice(0,6)];
 }
