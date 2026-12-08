@@ -1,6 +1,6 @@
 import {productPicker} from './product-picker.js?v=14';
 import {key} from './catalog.js';
-import {recipeOrigin} from './recipes.js?v=19';
+import {recipeOrigin} from './recipes.js?v=21';
 import {packSize, pack, unitRate, offerDate, purchasePlan, compareOffers, readOffer} from './prices.js?v=20';
 
 const $ = selector => document.querySelector(selector);
@@ -49,7 +49,7 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
     updateCatalogField();
     $('#price-store').value = original?.store ?? (market ? $('#market-store').value.trim() : '');
     $('#price-product').readOnly = Boolean(original || market);
-    $('#price-store').readOnly = Boolean(original && !market);
+    $('#price-store').readOnly = Boolean(original || market);
     $('#pack-price').value = original ? (original.cents / 100).toFixed(2).replace('.', ',') : '';
     $('#pack-size').value = original ? String(packSize(original)).replace('.', ',') : '1';
     $('#pack-unit').value = original?.unit ?? 'u';
@@ -172,7 +172,9 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
   function compareProduct(product, data) {
     const {offers, lists, writable, locked} = data;
     const results = $('#plan-results');
-    const {choices, best, mixed} = compareOffers(product.name, offers);
+    const {choices} = compareOffers(product.name,offers);
+    const observed = data.observations.get(key(product.name)) || [];
+    const {best,mixed} = compareOffers(product.name,choices.filter(o=>!observed.some(s => key(s.store) === key(o.store) && s.misses >= 2)));
     const card = group(product.name);
     card.id = 'product-comparison';
     const pending = Object.values(lists).flatMap(rows=>Object.values(rows)).find(p=>!p.bought && key(p.name)===key(product.name));
@@ -186,6 +188,7 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
     if (product.quantity) toolbar.append(node('small','Quantitat habitual · ' + product.quantity));
     card.append(toolbar);
     if (recipeOrigin(pending)) card.append(node('p',recipeOrigin(pending),'price-note'));
+    for (const shop of observed) card.append(line(shop.store,shop.label + ' · ' + offerDate.format(shop.at)));
     if (mixed) card.append(node('p','Hi ha mesures incompatibles. Revisa els preus per poder comparar-los.','price-note'));
     if (!choices.length) card.append(node('p','Encara no heu anotat cap preu d’aquest producte.','price-note'));
     const sorted = [...choices].sort((a,b)=> mixed ? sort(a.store,b.store) : a.cents*b.size-b.cents*a.size || sort(a.store,b.store));
@@ -210,7 +213,7 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
 
   function plan(data) {
     const {offers, lists, ready, writable, locked, notice} = data;
-    const shops = stores(offers);
+    const shops = stores([...offers,...[...data.observations.values()].flat()]);
     if (!shops.has(selected)) selected = '';
     $('#store-filter').replaceChildren(new Option('Tots els supermercats', ''), ...[...shops].map(([id,name]) => new Option(name,id)));
     $('#store-filter').value = selected;
@@ -224,15 +227,25 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
     $('#store-filter').hidden = Boolean(match);
     $('label[for="store-filter"]').hidden = Boolean(match);
     if (match) { compareProduct(match.product, data); return; }
-    const rows = purchasePlan(lists, offers).filter(item=>term.split(/\s+/).every(part=>key(item.product.name).includes(part)));
+    const available = offers.filter(o => !data.observations.get(key(o.product))?.some(s => key(s.store) === key(o.store) && s.misses >= 2));
+    const rows = purchasePlan(lists, available).filter(item=>term.split(/\s+/).every(part=>key(item.product.name).includes(part)));
     if (!rows.length) { results.append(node('p',term ? 'Cap producte pendent coincideix amb la cerca.' : 'La llista no té cap producte pendent.', 'empty-message')); return; }
     const groups = new Map();
     const missing = group('Falta informació per comparar');
     for (const item of rows) {
       const {product, best, count, mixed} = item;
       const origin = recipeOrigin(product);
+      const observed = data.observations.get(key(product.name)) || [];
+      if (selected) {
+        const stock = observed.find(s=>key(s.store) === selected);
+        if (stock && !best.some(o=>key(o.store) === selected)) {
+          if (!groups.has(selected)) groups.set(selected,group(shops.get(selected)));
+          groups.get(selected).append(line(product.name,stock.label));
+        }
+      }
       if (!best.length) {
-        const row = line(product.name, mixed ? 'Hi ha mesures incompatibles. Revisa els preus i fes servir la mateixa mesura.' : 'Encara no té cap preu.');
+        const row = line(product.name, mixed ? 'Hi ha mesures incompatibles. Revisa els preus i fes servir la mateixa mesura.' : observed.some(s=>s.misses >= 2) ? 'Sense preu en una botiga amb disponibilitat confirmada.' : 'Encara no té cap preu.');
+        for (const s of observed) row.firstChild.append(node('small',s.store + ' · ' + s.label));
         if (origin) row.firstChild.append(node('small',origin));
         if (writable) row.append(action(mixed ? 'Revisa' : 'Anota', () => {
           if (mixed) { $('#price-search').value = product.name; location.hash = 'preus'; }
@@ -245,7 +258,8 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
         if (selected && shop !== selected) continue;
         if (!groups.has(shop)) groups.set(shop, group(shops.get(shop)));
         const reason = count === 1 ? 'Únic preu anotat' : best.length > 1 ? 'Empat al millor preu' : 'Millor preu';
-        const row = line(product.name, [product.quantity && 'A la llista: ' + product.quantity, pack(offer), unitRate(offer), reason, origin].filter(Boolean).join(' · '));
+        const availability = observed.find(s => key(s.store) === shop);
+        const row = line(product.name, [availability?.label, product.quantity && 'A la llista: ' + product.quantity, pack(offer), unitRate(offer), reason, origin].filter(Boolean).join(' · '));
         const label = node('label', null, 'check');
         const box = node('input');
         box.type = 'checkbox';

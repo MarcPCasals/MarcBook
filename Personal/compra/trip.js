@@ -56,7 +56,7 @@ export function saveSnapshot(user, owner, section, products) {
 export function saveCatalogSnapshot(user, owner, section, entries) {
   return record(user, owner, 'readwrite', trip => {
     trip.catalog ??= {};
-    trip.catalog[section] = entries.map(({name, category, quantity, favorite, removed, renamedTo, inStock}) => ({name, category, quantity, favorite, removed, renamedTo, inStock}));
+    trip.catalog[section] = entries.map(({name, category, quantity, favorite, removed, renamedTo, inStock, stockQuantity, availability}) => ({name, category, quantity, favorite, removed, renamedTo, inStock, stockQuantity, availability}));
   });
 }
 export function saveRecipesSnapshot(user, owner, recipes) {

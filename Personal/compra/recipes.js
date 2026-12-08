@@ -59,6 +59,30 @@ function display(group) {
   const label = group.one ? (amount === 1 ? group.one : group.many) : group.label;
   return [formatAmount(amount), label].filter(Boolean).join(' ');
 }
+// Home stock is independent of the usual shopping quantity. Compare only like units.
+export function validStockQuantity(text, name) {
+  if (!text.trim()) return true;
+  const amount = parseQuantity(text,name);
+  return !!amount && Number.isFinite(amount.value) && amount.value <= 1e9;
+}
+export function stockBalance(entry, needed, name) {
+  const have = parseQuantity(entry?.stockQuantity || '',name);
+  const use = parseQuantity(needed || '',name);
+  if (entry?.removed || !have || !use || have.kind !== use.kind || use.value <= 0 || (have.value > 0 && !entry.inStock)) return null;
+  const remaining = Math.max(0, Number((have.value - use.value).toPrecision(8)));
+  return {
+    after:display({...have,value:remaining}),
+    empty:remaining === 0,
+    low:remaining <= (['mass','volume'].includes(have.kind) ? use.value : 2),
+    missing:use.value > have.value ? display({...use,value:use.value-have.value}) : ''
+  };
+}
+export function purchasedBalance(entry, quantity, name) {
+  const have = parseQuantity(entry?.stockQuantity || '',name);
+  const added = parseQuantity(quantity || '',name);
+  return have && added && have.kind === added.kind ? display({...have,value:have.value+added.value}) : '';
+}
+export function positiveStock(text,name) { return (parseQuantity(text,name)?.value ?? 0) > 0; }
 export function scaleQuantity(quantity = '', factor = 1) {
   const text = quantity.trim();
   if (!text || factor === 1 || !Number.isFinite(factor) || factor <= 0) return text;
@@ -117,8 +141,7 @@ function manualQuantity(row) {
   return row.recipeBaseline ?? '';
 }
 
-export function deriveIngredientRow(recipe, ingredient, servings, row) {
-  const quantity = scaleQuantity(ingredient.quantity, servings / recipe.servings);
+export function deriveIngredientRow(recipe, ingredient, servings, row, quantity = scaleQuantity(ingredient.quantity, servings / recipe.servings)) {
   const uses = row?.bought ? [] : row?.recipeUses ?? [];
   const round = recipe.round ?? 0;
   const use = {recipeId:recipe.id, round, name:recipe.name, quantity};
@@ -139,9 +162,9 @@ export function removeRecipeUse(row, recipe) {
 
 // Keep purchases historical. A legacy plan without a serving count can carry
 // the new title, but its ingredient quantities cannot be reliably rescaled.
-export function revisedContribution(row, current, edited, ingredient) {
+export function revisedContribution(row, current, edited, ingredient, quantity) {
   if (!row.bought && current.plannedServings) {
-    return deriveIngredientRow({...current,...edited}, ingredient,current.plannedServings,row);
+    return deriveIngredientRow({...current,...edited}, ingredient,current.plannedServings,row,quantity);
   }
   if (current.name === edited.name) return null;
   return {recipeUses:row.recipeUses.map(use => use.recipeId === current.id && use.round === current.round ?
@@ -182,10 +205,12 @@ export function reviewRecipe(recipe, servings, findProduct, findPending) {
     const inStock = Boolean(product?.inStock && !product.removed);
     const pending = findPending(ingredient) ?? null;
     const quantity = scaleQuantity(ingredient.quantity, servings / recipe.servings);
-    const target = deriveIngredientRow(recipe, ingredient, servings, pending).quantity;
+    const balance = stockBalance(product,quantity,ingredient.name);
+    const shopping = balance?.missing || quantity;
+    const target = deriveIngredientRow(recipe, ingredient, servings, pending, shopping).quantity;
     const assigned = Boolean(pending?.recipeUses?.some(use => use.recipeId === recipe.id
-      && use.round === (recipe.round ?? 0) && use.quantity === quantity));
-    return {ingredient, status:inStock ? 'stock' : pending ? 'pending' : 'missing', inStock, pending, quantity, target, assigned};
+      && use.round === (recipe.round ?? 0) && use.quantity === shopping));
+    return {ingredient, balance, status:inStock && !balance?.missing ? 'stock' : pending ? 'pending' : 'missing', inStock, pending, quantity, target, assigned};
   });
 }
 
@@ -193,7 +218,7 @@ export function discoverRecipes(recipes, findProduct) {
   return recipes.map(recipe => ({
     recipe, missing:recipe.ingredients.filter(ingredient => {
       const entry = findProduct(ingredient);
-      return !entry?.inStock || entry.removed;
+      return !entry?.inStock || entry.removed || Boolean(stockBalance(entry,ingredient.quantity,ingredient.name)?.missing);
     }),
   })).sort((a,b) => a.missing.length - b.missing.length || a.recipe.name.localeCompare(b.recipe.name, 'ca'));
 }

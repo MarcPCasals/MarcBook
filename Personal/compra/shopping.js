@@ -1,8 +1,10 @@
 import { collection, doc, getDocFromServer, getDocsFromServer, query, where, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
+import {recordVisit} from './availability.js?v=21';
+import {purchasedBalance} from './recipes.js?v=21';
 import {recordChange} from './activity.js?v=20';
 import {catalogRef, hashId, list, ProductError} from './shopping-refs.js?v=16';
-import {recipesUsing, renameIngredient} from './recipe-store.js?v=20';
-export {watchRecipes, saveRecipe, deleteRecipe, cookRecipe, setInStock, cancelRecipe, applyRecipe} from './recipe-store.js?v=20';
+import {recipesUsing, renameIngredient} from './recipe-store.js?v=21';
+export {watchRecipes, saveRecipe, deleteRecipe, cookRecipe, setInStock, cancelRecipe, applyRecipe} from './recipe-store.js?v=21';
 import { auth, db } from './firebase.js';
 
 import { calendarDay, isPostponed, purchasePatterns } from './recommendations.js?v=8';
@@ -81,7 +83,24 @@ async function priceRef(uid, owner, product, store) {
   return doc(offers(uid, owner), await hashId(JSON.stringify([key(product), key(store)])));
 }
 
-export async function changeOffer(uid, owner, original, fields, replay = false, newSection = null) {
+function writeVisit(tx, snap, product, observation) {
+  const entry = snap.data();
+  if (entry?.removed || entry?.renamedTo) throw new ProductError('La fitxa del catàleg ha canviat. Torna a obrir el producte.');
+  const availability = recordVisit(entry?.availability,observation);
+  if (entry?.availability === availability) return;
+  const defaults = entry ? {} : {name:product.name,category:product.category,quantity:product.quantity};
+  tx.set(snap.ref,{...defaults,availability},{merge:true});
+}
+
+export async function saveVisit(uid,owner,section,product,observation) {
+  const ref = await catalogRef(list(uid,owner,section),product.name);
+  return runTransaction(db,async tx => {
+    writeVisit(tx,await tx.get(ref),product,observation);
+    recordChange(tx,uid,owner,'catalog');
+  });
+}
+
+export async function changeOffer(uid, owner, original, fields, replay = false, newSection = null, sighting) {
   const {product, store} = original ?? fields;
   const ref = await priceRef(uid, owner, product, store);
   const catalogRefs = await Promise.all(['menjar','llar'].map(tab => catalogRef(list(uid,owner,tab),product)));
@@ -90,6 +109,7 @@ export async function changeOffer(uid, owner, original, fields, replay = false, 
       ...catalogRefs.map(ref=>tx.get(ref))]);
     const saved = price.data();
     if (catalog.some(c => c.data()?.renamedTo)) throw new ProductError('Aquest producte ha canviat de nom. Tanca la fitxa i torna-la a obrir.');
+    if (sighting && fields) writeVisit(tx,catalog[sighting.section === 'llar' ? 1 : 0],sighting.product,sighting.observation);
     if (replay && fields && saved && ['cents','size','unit'].every(k => fields[k] === saved[k])) return;
     if (!original && saved) throw new ProductError('Aquest preu ja és a la base. Obre’l amb «Edita».');
     if (original && (!saved || (!replay && saved.updatedAt.toMillis() !== original.updatedAt) ||
@@ -212,8 +232,9 @@ export async function editCatalog(uid, ownerId, tab, original, fields, replay = 
     }
     if (fields) {
       const favorite = rename && typeof current.favorite === 'boolean' ? {favorite:current.favorite} : {};
+      const count = rename ? {stockQuantity:current.stockQuantity ?? '',availability:current.availability ?? []} : stockChanged && Boolean(current?.inStock) !== fields.inStock ? {stockQuantity:''} : {};
       const stock = rename && typeof current.inStock === 'boolean' ? {inStock:current.inStock} : {};
-      tx.set(target, {...stock, ...fields, ...favorite, removed:false, renamedTo:''}, {merge:true});
+      tx.set(target, {...count,...stock, ...fields, ...favorite, removed:false, renamedTo:''}, {merge:true});
     }
   });
 }
@@ -252,12 +273,24 @@ export function change(uid, ownerId, tab, modify, options = {}) {
         additions.push({name:item.name, productId:id, source:old ? 'reobert' : 'alta'});
         pendingNames.add(nameKey);
       }
-      updates.push({item, old, nameKey, ref:await catalogRef(ref, (item ?? old).name)});
+      updates.push({item, old, correction, nameKey, ref:await catalogRef(ref, (item ?? old).name)});
     }
-    if (!updates.length) return result;
+    if (!updates.length) {
+      if (options.sighting) {
+        const {product, observation} = options.sighting;
+        const row = products[options.sighting.id];
+        if (row?.bought && key(row.name) === key(product.name)) {
+          writeVisit(tx,await tx.get(await catalogRef(ref,product.name)),product,observation);
+        }
+      }
+      return result;
+    }
     const saved = await Promise.all(updates.map(entry => tx.get(entry.ref)));
-    updates.forEach(({item, old, nameKey, ref:entryRef}, index) => {
+    updates.forEach(({item, old, correction, nameKey, ref:entryRef}, index) => {
       const known = saved[index].data();
+      if (options.sighting && item?.bought && key(options.sighting.product.name) === nameKey) {
+        writeVisit(tx,saved[index],options.sighting.product,options.sighting.observation);
+      }
       if (known?.removed) return;
       const defaults = known ?? oldByName.get(nameKey) ?? initialCatalog[tab].get(nameKey);
       if (item && (!old || options.proposal || options.favoriteName) && !options.undo && defaults) {
@@ -274,7 +307,19 @@ export function change(uid, ownerId, tab, modify, options = {}) {
       }
       const purchased = item?.bought && old && !old.bought && !options.undo;
       if (purchased && tab === 'menjar') entry.inStock = true;
-      if (!sameFields(known, entry) || (entry.inStock && !known?.inStock)) tx.set(entryRef, entry, {merge:true});
+      if (purchased && known?.stockQuantity && tab === 'menjar') {
+        entry.stockQuantity = purchasedBalance(known,item.quantity,item.name);
+        item.stockReceipt = {before:known.stockQuantity, stocked:!!known.inStock, after:entry.stockQuantity};
+      }
+      if (old?.bought && item && !item.bought && old.stockReceipt) {
+        const receipt = old.stockReceipt;
+        if (correction && !options.undo && known?.stockQuantity === receipt.after && known.inStock) {
+          entry.stockQuantity = receipt.before;
+          entry.inStock = receipt.stocked;
+        }
+        delete item.stockReceipt;
+      }
+      if (!sameFields(known, entry) || 'stockQuantity' in entry || (entry.inStock && !known?.inStock)) tx.set(entryRef, entry, {merge:true});
     });
     recordChange(tx, uid, ownerId, 'list');
     tx.set(ref, {products});

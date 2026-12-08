@@ -1,5 +1,6 @@
+import {availabilityByStore} from './availability.js?v=21';
 import {key} from './catalog.js';
-import {ingredientKey} from './recipes.js?v=19';
+import {ingredientKey} from './recipes.js?v=21';
 import {compareOffers, pack, unitRate, offerDate} from './prices.js?v=20';
 
 const labels = {menjar:'Menjar', llar:'Neteja i llar'};
@@ -43,10 +44,10 @@ function button(text,action) {
   return el;
 }
 
-export function productViews({state, add, stock, updateQuantity}) {
+export function productViews({state, add, stock, updateQuantity, openRecipe, saveStockQuantity}) {
   const get = id => document.getElementById(id);
   const dialog = get('product-browser'), search = get('lookup-query'), details = get('lookup-recipes');
-  let selection, fromSearch, editing, rendered = {}, returnId;
+  let editingStock, selection, fromSearch, editing, rendered = {}, returnId;
   function message(value = '') { get('lookup-message').textContent = value; }
   function changed(part, value) {
     const signature = JSON.stringify(value);
@@ -57,14 +58,19 @@ export function productViews({state, add, stock, updateQuantity}) {
   function stockText(entry, data) {
     if (!entry.section) return 'Sense fitxa al catàleg';
     if (!data.stockReady[entry.section]) return 'Estat del rebost pendent de confirmar';
+    if (entry.catalog?.stockQuantity) return 'A casa · ' + entry.catalog.stockQuantity;
     return entry.catalog?.inStock ? 'En tenim a casa' : 'Sense marcar a casa';
   }
-  function closeEdit() { editing = null; get('lookup-edit').hidden = true; }
+  function closeEdit() {
+    editing = editingStock = null;
+    get('lookup-edit').hidden = get('stock-form').hidden = true;
+  }
   function open(entry, viaSearch = false) {
     selection = {name:entry.name,section:entry.section};
     fromSearch = viaSearch;
     returnId = entry.id;
     closeEdit(); message(); rendered = {}; details.open = false;
+    get('lookup-recipe-message').textContent = '';
     get('lookup-section').value = 'menjar';
     if (!dialog.open) dialog.showModal();
     render(); dialog.scrollTop = 0; get('lookup-title').focus();
@@ -98,9 +104,11 @@ export function productViews({state, add, stock, updateQuantity}) {
     }));
     if (focusId) [...get('lookup-results').children].find(el=>el.dataset.productId === focusId)?.focus({preventScroll:true});
   }
-  function showOffers(data,name) {
-    const {choices,best,mixed} = compareOffers(name,data.offers ?? []);
-    if (!changed('offers',[choices,data.offersNotice])) return;
+  function showOffers(data,entry) {
+    const {choices} = compareOffers(entry.name,data.offers ?? []);
+    const observed = availabilityByStore(entry.catalog?.availability);
+    const {best,mixed} = compareOffers(entry.name,choices.filter(o=>!observed.some(s=>key(s.store) === key(o.store) && s.misses >= 2)));
+    if (!changed('offers',[choices,observed,data.offersNotice])) return;
     const rows = [];
     if (data.offersNotice) rows.push(node('p',data.offersNotice));
     else if (!choices.length) rows.push(node('p','Encara no heu anotat cap preu.'));
@@ -113,6 +121,7 @@ export function productViews({state, add, stock, updateQuantity}) {
       line.append(node('strong',offer.store),node('small',[pack(offer),unitRate(offer),offerDate.format(offer.updatedAt),badge].filter(Boolean).join(' · ')));
       rows.push(line);
     }
+    for (const shop of observed) rows.push(node('p',shop.store + ' · ' + shop.label + ' · ' + offerDate.format(shop.at)));
     get('lookup-offers').replaceChildren(...rows);
   }
   function showRecipes(entry,data,index) {
@@ -120,11 +129,31 @@ export function productViews({state, add, stock, updateQuantity}) {
       const ingredient = recipe.ingredients.find(i=>ingredientKey(i) === entry.id);
       if (!ingredient) return [];
       const planned = recipe.plannedServings || index.planned.has(recipe.id+'/'+recipe.round);
-      return [[recipe.name,ingredient.quantity,planned ? 'Plat previst' : ''].filter(Boolean).join(' · ')];
-    }).sort(sort);
-    if (!changed('recipes',[matches,data.recipesNotice])) return;
+      const label = [recipe.name,ingredient.quantity,planned ? 'Plat previst' : ''].filter(Boolean).join(' · ');
+      return [{id:recipe.id,label}];
+    }).sort((a,b) => sort(a.label,b.label));
+    if (!changed('recipes',[matches,data.recipesNotice,data.locked])) return;
     get('lookup-recipe-count').textContent = data.recipesNotice ? '…' : matches.length;
-    get('lookup-recipe-list').replaceChildren(...(matches.length ? matches : [data.recipesNotice || 'Cap recepta conté aquest producte.']).map(text=>node('p',text)));
+    const list = get('lookup-recipe-list');
+    if (!matches.length) {
+      list.replaceChildren(node('p',data.recipesNotice || 'Cap recepta conté aquest producte.'));
+      return;
+    }
+    // Keep the opener mounted so closing the recipe returns focus to its button.
+    const existing = new Map([...list.children].map(el => [el.dataset.recipeId,el]));
+    const buttons = matches.map(({id,label}) => {
+      const link = existing.get(id) ?? button('',() => {
+        get('lookup-recipe-message').textContent = '';
+        openRecipe(id);
+      });
+      link.dataset.recipeId = id;
+      link.textContent = label;
+      link.disabled = data.locked;
+      return link;
+    });
+    if (buttons.length !== list.children.length || buttons.some((el,i) => el !== list.children[i])) {
+      list.replaceChildren(...buttons);
+    }
   }
   function card(data,index) {
     let entry = index.entries.get(ingredientKey(selection));
@@ -143,6 +172,16 @@ export function productViews({state, add, stock, updateQuantity}) {
     toggle.hidden = !entry.section || !entry.catalog;
     toggle.disabled = data.locked || !data.stockReady[entry.section];
     toggle.onclick = () => stock(entry.section,entry.catalog);
+    const amount = get('stock-edit');
+    amount.hidden = !entry.catalog || entry.section !== 'menjar';
+    amount.disabled = data.locked || !data.online[entry.section] || !data.stockReady[entry.section];
+    amount.onclick = () => {
+      editingStock = entry.catalog;
+      get('stock-amount').value = editingStock.stockQuantity || '';
+      get('stock-form').hidden = false;
+      get('stock-amount').focus();
+    };
+    get('stock-form').querySelector('button.primary').disabled = amount.disabled;
     const rows = index.pending.get(key(entry.name)) ?? [];
     const listText = rows.length ? rows.map(({product})=>['A la llista',product.quantity].filter(Boolean).join(' · ')).join(' / ') : 'No està pendent.';
     get('lookup-pending').textContent = data.listReady ? listText : 'Carregant la llista…';
@@ -169,7 +208,7 @@ export function productViews({state, add, stock, updateQuantity}) {
     }
     if (editing && !rows.some(row => row.id === editing.id && row.section === editing.section)) closeEdit();
     for (const el of get('lookup-edit').elements) el.disabled = data.locked || Boolean(editing && !data.online[editing.section]);
-    showOffers(data,entry.name); showRecipes(entry,data,index);
+    showOffers(data,entry); showRecipes(entry,data,index);
   }
   function render() {
     if (!dialog.open) return;
@@ -180,6 +219,13 @@ export function productViews({state, add, stock, updateQuantity}) {
     if (!selection) { get('lookup-title').textContent = 'Cerca producte'; results(data,index); }
     else card(data,index);
   }
+  get('stock-cancel').onclick = () => { closeEdit(); get('stock-edit').focus(); };
+  get('stock-form').onsubmit = e => {
+    e.preventDefault();
+    if (editingStock) saveStockQuantity(selection.section,editingStock,get('stock-amount').value.trim(),() => {
+      closeEdit(); message('Quantitat del rebost desada.'); get('stock-edit').focus();
+    });
+  };
   search.oninput = render;
   get('find-product').onclick = () => showSearch();
   get('lookup-close').onclick = () => dialog.close();
@@ -191,8 +237,8 @@ export function productViews({state, add, stock, updateQuantity}) {
   };
   function reset() {
     dialog.close(); selection = null; fromSearch = false; rendered = {}; closeEdit();
-    search.value = get('lookup-quantity').value = '';
-    for (const id of ['lookup-results','lookup-title','lookup-stock','lookup-category','lookup-pending','lookup-actions','lookup-offers','lookup-recipe-list','lookup-message','lookup-count','lookup-recipe-count']) get(id).replaceChildren();
+    search.value = get('stock-amount').value = get('lookup-quantity').value = '';
+    for (const id of ['lookup-results','lookup-title','lookup-stock','lookup-category','lookup-pending','lookup-actions','lookup-offers','lookup-recipe-list','lookup-recipe-message','lookup-message','lookup-count','lookup-recipe-count']) get(id).replaceChildren();
   }
   return {render,open,reset,message};
 }

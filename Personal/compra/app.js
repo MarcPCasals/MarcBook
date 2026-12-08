@@ -1,14 +1,15 @@
 import {observeActivity} from './activity.js?v=20';
-import {priceViews} from './price-views.js?v=20';
-import {productViews} from './product-view.js?v=20';
-import {recipeViews} from './recipe-views.js?v=19';
-import {recipeOrigin} from './recipes.js?v=19';
+import {recordVisit, availabilityByStore} from './availability.js?v=21';
+import {priceViews} from './price-views.js?v=21';
+import {productViews} from './product-view.js?v=21';
+import {recipeViews} from './recipe-views.js?v=21';
+import {recipeOrigin} from './recipes.js?v=21';
 import { observeAccount, login, logout } from './firebase.js';
 import { categories, entriesFor, suggestions, key } from './catalog.js?v=11';
 import { calendarDay, dueProducts, favoriteProducts } from './recommendations.js?v=8';
-import { watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError, watchRecipes, saveRecipe, deleteRecipe, setInStock, cancelRecipe, applyRecipe, cookRecipe } from './shopping.js?v=20';
+import { saveVisit, watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError, watchRecipes, saveRecipe, deleteRecipe, setInStock, cancelRecipe, applyRecipe, cookRecipe } from './shopping.js?v=21';
 
-import { writeRecipeDraft, saveOffersSnapshot, saveRecipesSnapshot, readTrip, saveCatalogSnapshot, savePatternSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, transferPending, tripOwners, projectChanges } from './trip.js?v=19';
+import { writeRecipeDraft, saveOffersSnapshot, saveRecipesSnapshot, readTrip, saveCatalogSnapshot, savePatternSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, transferPending, tripOwners, projectChanges } from './trip.js?v=21';
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -52,7 +53,19 @@ const offlineFor = section => !navigator.onLine || !confirmed.has(section);
 const queueFor = section => offlineFor(section) || Boolean(trip?.pending.length);
 const canReplay = () => navigator.onLine && trip?.pending.length && confirmed.has(trip.pending[0].section);
 
-let liveOffers, offerError = false;
+let liveOffers, offerError = false, visitId;
+function storeObservations() {
+  const observations = new Map();
+  for (const section of tabs) {
+    for (const product of catalog(section).values()) {
+      if (product.availability?.length) {
+        const id = key(product.name);
+        observations.set(id,[...(observations.get(id) || []),...product.availability]);
+      }
+    }
+  }
+  return new Map([...observations].map(([id,history]) => [id,availabilityByStore(history)]));
+}
 function currentOffers() {
   const saved = liveOffers ?? trip?.offers;
   if (!saved) return;
@@ -81,7 +94,7 @@ const prices = priceViews({
     if (offerError) notice = 'No s’han pogut carregar els preus. Comprova la connexió i recarrega la pàgina.';
     else if (!navigator.onLine) notice = offers ? 'Sense cobertura. Veus els últims preus desats al dispositiu.' : 'Obre la llista amb connexió per carregar els preus.';
     else if (!offers || !tabs.every(t => lists[t])) notice = 'Carregant les dades de compra…';
-    return {lists, offers:offerError ? [] : offers ?? [], ready:Boolean(offers) && !offerError, writable, marketWritable:Boolean(offers) && !offerError && !busy && !writingLocal, notice, locked:busy || writingLocal};
+    return {lists, observations:storeObservations(), offers:offerError ? [] : offers ?? [], ready:Boolean(offers) && !offerError, writable, marketWritable:Boolean(offers) && !offerError && !busy && !writingLocal, notice, locked:busy || writingLocal};
   },
   names:() => tabs.flatMap(t => [...catalog(t).values()].map(p => p.name)),
   findProduct(name) {
@@ -102,10 +115,12 @@ const prices = priceViews({
       if (market) rememberStore(fields.store);
       $('#price-editor').close();
     };
-    const local = market ? () => storeAction({type:'price', section, original, fields, at:Date.now()}, saved) : undefined;
+    const area = market && tabs.find(t => catalog(t).has(key(fields.product)));
+    const sighting = area && makeSighting(area,catalog(area).get(key(fields.product)),true);
+    const local = market ? () => storeAction({type:'price',section,original,fields,sighting,at:Date.now()},saved) : undefined;
     if (local && queueFor(section)) return local();
     if (!section || !navigator.onLine) { formStatus('Cal connexió per desar un preu.'); return; }
-    perform(section, () => changeOffer(uid, ownerId, original, fields, false, newSection), saved, local);
+    perform(section, () => changeOffer(uid, ownerId, original, fields, false, newSection, sighting), saved, local);
   },
   check:({section,id,product}) => toggleProduct(section, id, product)
 });
@@ -140,6 +155,10 @@ const kitchenAction = operation => async (...args) => {
   }
 };
 const kitchen = recipeViews({
+  openProduct:entry => finder.open(entry),
+  onResult(message) {
+    if ($('#product-browser').open) $('#lookup-recipe-message').textContent = message;
+  },
   async storeDraft(id, draft) {
     const version = session, user = uid, owner = ownerId;
     if (!user || !owner) throw new Error('Obre la llar per desar l’esborrany.');
@@ -151,6 +170,14 @@ const kitchen = recipeViews({
 });
 
 const finder = productViews({
+  saveStockQuantity(section,product,quantity,success) {
+    perform(section, () => setInStock(uid,ownerId,section,product,!!product.inStock,quantity),success);
+  },
+  openRecipe(id) {
+    const recipe = kitchenState().recipes.find(r => r.id === id);
+    if (recipe) kitchen.openReview(recipe);
+    else $('#lookup-recipe-message').textContent = 'Aquesta recepta ja no és disponible.';
+  },
   state() {
     const {catalog, recipes} = kitchenState();
     const offers = currentOffers();
@@ -310,13 +337,16 @@ async function syncAction(user, owner, action) {
     if (action.type === 'catalog') {
       await editCatalog(user, owner, action.section, action.original, action.fields, true);
       result = {skipped:[]};
+    } else if (action.type === 'visit') {
+      await saveVisit(user,owner,action.section,action.sighting.product,action.sighting.observation);
+      result = {skipped:[]};
     } else if (action.type === 'price') {
-      await changeOffer(user, owner, action.original, action.fields, true);
+      await changeOffer(user, owner, action.original, action.fields, true,null,action.sighting);
       result = {skipped:[]};
     } else result = await change(user, owner, action.section, products => replay(action, products), action.options);
   } catch (error) {
-    if (['price','catalog'].includes(action.type) && error instanceof ProductError) {
-      result = {skipped:[(action.fields?.product ?? action.fields?.name ?? action.original.name) + ' — ' + error.message]};
+    if (['price','catalog','visit'].includes(action.type) && error instanceof ProductError) {
+      result = {skipped:[(action.fields?.product ?? action.fields?.name ?? action.original?.name ?? action.sighting?.product.name) + ' — ' + error.message]};
     } else if (error instanceof Duplicate) result = {skipped:[action.name]};
     else throw error;
   }
@@ -407,14 +437,43 @@ function rememberStore(store) {
   $('#market-store').value = store;
   try { sessionStorage.setItem('compra-botiga-' + uid + '/' + ownerId, store); } catch {}
 }
-$('#market-store').onchange = event => rememberStore(event.target.value.trim());
-$('#market').onclick = () => {
-  const active = document.body.classList.toggle('market-mode');
+function setMarket(active) {
+  document.body.classList.toggle('market-mode',active);
   $('#market').setAttribute('aria-pressed', String(active));
   try { sessionStorage.setItem('compra-mercat-' + uid, String(active)); } catch {}
-  if (active && ['#preus','#on-comprar'].includes(location.hash)) location.hash = 'llista';
   render();
+}
+function chooseStore() {
+  const shops = [...(currentOffers() ?? []).map(o=>o.store), ...[...storeObservations().values()].flat().map(o=>o.store)];
+  $('#market-stores').replaceChildren(...[...new Set(shops)].sort(collator.compare).map(s=>new Option(s,s)));
+  $('#visit-store').value = $('#market-store').value;
+  $('#visit-dialog').showModal(); $('#visit-store').select();
+}
+$('#change-store').onclick = chooseStore;
+$('#market').onclick = () => document.body.classList.contains('market-mode') ? setMarket(false) : chooseStore();
+$('#visit-form').onsubmit = event => {
+  event.preventDefault();
+  const store = $('#visit-store').value.trim();
+  if (!store) { $('#visit-store').focus(); return; }
+  rememberStore(store);
+  visitId = crypto.randomUUID();
+  try { sessionStorage.setItem('compra-visita-' + uid + '/' + ownerId,visitId); } catch {}
+  $('#visit-dialog').close();
+  setMarket(true);
 };
+function makeSighting(section,product,found) {
+  const store = $('#market-store').value;
+  if (!visitId || !store) return;
+  return {section,product:{name:product.name,quantity:product.quantity ?? '',category:product.category || 'Altres'},
+    observation:{visit:visitId,store,found,at:Date.now()}};
+}
+function noteAvailability(section,product,found) {
+  const sighting = makeSighting(section,product,found);
+  if (!sighting) return chooseStore();
+  const local = () => storeAction({type:'visit',section,sighting});
+  if (queueFor(section)) return local();
+  perform(section,()=>saveVisit(uid,ownerId,section,sighting.product,sighting.observation),undefined,local);
+}
 
 function heartButton(product) {
   const selected = product.favorite === true;
@@ -456,8 +515,13 @@ function renderFavorites(favorites) {
   container.replaceChildren(...(rows.length ? rows : [element('p', message)]));
 }
 
-function toggleProduct(section, id, product) {
+function toggleProduct(section, id, product, market = false) {
   const action = {type:'check', section, id, name:product.name, bought:!product.bought};
+  if (market && action.bought) {
+    const sighting = makeSighting(section,product,true);
+    if (!sighting) { render(); chooseStore(); return; }
+    action.options = {sighting:{...sighting,id}};
+  }
   const local = () => {
     if (!action.bought && Object.entries(lists[section]).some(([other,p]) =>
       other !== id && !p.bought && key(p.name) === key(product.name))) {
@@ -467,7 +531,7 @@ function toggleProduct(section, id, product) {
     return storeAction(action);
   };
   if (queueFor(section)) local();
-  else write(section, (products, allow) => setBought(products, id, action.bought, allow), undefined, undefined, local);
+  else write(section, (products, allow) => setBought(products, id, action.bought, allow), undefined, action.options, local);
 }
 
 function productLink(section,name) {
@@ -488,7 +552,7 @@ function row([id, product], entries, section, market) {
   check.type = 'checkbox';
   check.checked = product.bought;
   check.setAttribute('aria-label', (product.bought ? 'Torna a pendents ' : 'Marca com a comprat ') + product.name);
-  check.onchange = () => toggleProduct(section, id, product);
+  check.onchange = () => toggleProduct(section, id, product,market);
   label.append(check);
   const text = element('div', undefined, 'task-text');
   text.append(productLink(section,product.name));
@@ -510,6 +574,14 @@ function row([id, product], entries, section, market) {
     price.dataset.unavailable = String(offerError || !(liveOffers ?? trip?.offers));
     price.onclick = () => prices.openMarket(product.name);
     container.append(price);
+    if (!product.bought) {
+      const observations = entries.get(key(product.name))?.availability ?? [];
+      const missed = observations.some(o => o?.visit === visitId && !o.found);
+      const availability = element('button',missed ? 'Sí que hi és' : 'No l’he trobat','market-availability');
+      availability.onclick = () => noteAvailability(section,product,missed);
+      if (missed) text.append(element('small','No trobat en aquesta visita','quantity'));
+      container.append(availability);
+    }
   } else container.append(heartButton(entries.get(key(product.name)) ?? product));
   container.append(edit);
   return container;
@@ -574,7 +646,7 @@ window.setInterval(refreshDate, 60000);
 function controls() {
   finder.render();
   prices.render();
-  if (!$('#recipes-screen').hidden || !$('#pantry-screen').hidden) kitchen.render();
+  kitchen.render();
   for (const node of all('nav button,#content button,#content input,#undo,dialog:not(.recipe-dialog,#product-browser) :is(button,input,textarea,select)')) {
     node.disabled = busy || writingLocal || node.dataset.unavailable === 'true';
   }
@@ -596,7 +668,7 @@ function render() {
   $('#content').hidden = !hasList;
   $('#market-store-field').hidden = !market;
   if (market) {
-    const stores = new Set((currentOffers() ?? []).map(o => o.store));
+    const stores = new Set([...(currentOffers() ?? []).map(o => o.store), ...[...storeObservations().values()].flat().map(s=>s.store)]);
     $('#market-stores').replaceChildren(...[...stores].sort(collator.compare).map(name => new Option(name,name)));
   }
   const favorites = favoritesForTab(catalog());
@@ -694,16 +766,24 @@ function selectTab(section) {
 function catalog(section = tab) {
   const entries = entriesFor(section, lists[section], memory[section] ?? trip?.catalog?.[section]);
   for (const a of trip?.pending ?? []) {
+    const sighting = a.sighting || a.options?.sighting;
+    if (sighting?.section === section) {
+      const id = key(sighting.product.name), product = entries.get(id);
+      if (product) entries.set(id,{...product,availability:recordVisit(product.availability,sighting.observation)});
+    }
     if (a.section !== section) continue;
     if (a.type === 'check' && a.bought && section === 'menjar') {
       const name = key(lists[section]?.[a.id]?.name ?? a.name);
       const product = entries.get(name);
-      if (product) entries.set(name, {...product, inStock:true});
+      if (product) entries.set(name, {...product, inStock:true, stockQuantity:''});
     }
     if (a.type !== 'catalog') continue;
     const previous = a.original && entries.get(key(a.original.name));
     if (a.original) entries.delete(key(a.original.name));
-    if (a.fields) entries.set(key(a.fields.name), {...previous, ...a.fields, personal:true});
+    if (a.fields) {
+      const stockChanged = 'inStock' in a.fields && a.fields.inStock !== Boolean(previous?.inStock);
+      entries.set(key(a.fields.name), {...previous,...(stockChanged ? {stockQuantity:''} : {}),...a.fields,personal:true});
+    }
   }
   return entries;
 }
@@ -1015,7 +1095,9 @@ function openList(id) {
   offerError = false;
   prices.reset();
   $('#market-store').value = '';
+  visitId = undefined;
   try {
+    if (id) visitId = sessionStorage.getItem('compra-visita-' + uid + '/' + id);
     if (id) $('#market-store').value = sessionStorage.getItem('compra-botiga-' + uid + '/' + id) ?? '';
   } catch {}
   serverLists = {};
@@ -1038,6 +1120,7 @@ function openList(id) {
   $('#catalog-search').value = '';
   editingCatalog = undefined;
   feedback(id ? 'Carregant la llista…' : '');
+  if (id && document.body.classList.contains('market-mode') && (!visitId || !$('#market-store').value)) setMarket(false);
   showSharing();
   render();
   if (!id) return;
@@ -1093,17 +1176,19 @@ function openList(id) {
       saveCatalogSnapshot(uid, id, section, entries).catch(() => {
         if (version === session) feedback('No s’ha pogut desar el catàleg per consultar-lo sense cobertura.', true);
       });
-      if (tab === section) {
+      if (tab === section || document.body.classList.contains('market-mode')) {
         render();
         if (!busy) refreshSuggestions();
       } else {
+        prices.render();
         finder.render();
-        if (!$('#recipes-screen').hidden || !$('#pantry-screen').hidden) kitchen.render();
+        kitchen.render();
       }
     }, () => {
       if (session !== version) return;
       delete memory[section];
       finder.render();
+      kitchen.render();
       recommendationErrors.add(section);
       renderRecommendations();
       hideSuggestions();
@@ -1111,7 +1196,7 @@ function openList(id) {
     }));
     subscriptions.push(watch(uid, id, section, (products, fromCache) => {
       if (session !== version) return;
-      if (fromCache) { confirmed.delete(section); connectionStatus(); finder.render(); return; }
+      if (fromCache) { confirmed.delete(section); connectionStatus(); finder.render(); kitchen.render(); return; }
       confirmed.add(section);
       const loading = !lists[section];
       serverLists[section] = products;
