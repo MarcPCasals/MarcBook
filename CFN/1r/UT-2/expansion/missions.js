@@ -173,7 +173,7 @@
       const spaceFound = get('point-space').getAttribute('aria-pressed') === 'true';
       return spaceFound
         ? {text: 'Touche la zone en pointillés entre les deux crêtes.', link: 'Voir la zone entre les crêtes', target: '#point-wave'}
-        : {text: 'Touche la zone en pointillés entre A et B.', link: 'Voir la zone entre A et B', target: '#point-space'};
+        : {text: 'Clique sur une case entre A et B.', link: 'Voir la zone entre A et B', target: '#point-space'};
     }
     if (state.step === 3 && !state.stopReviewed) return {
       text: 'Réponds aux questions sous les trois mesures.', link: 'Voir les mesures', target: '#stop-prompt'
@@ -236,6 +236,7 @@
     get('mission-task-link').hidden = !gate;
     get('mission-continue').hidden = !passed;
     get('mission-evidence').hidden = Boolean(gate) || passed;
+    get('arrival-questions').hidden = next.step !== 1 || get('mission-evidence').hidden;
     if (gate) {
       get('mission-task').querySelector('span').textContent = gate.text;
       get('mission-task-link').textContent = gate.link;

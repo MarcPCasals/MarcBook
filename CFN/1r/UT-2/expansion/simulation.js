@@ -22,7 +22,8 @@ const steps = [
       'Au départ, compte les cases entre A et B.',
       'Appuie sur « Lire ».',
       'À l’arrivée, compte à nouveau les cases entre A et B.',
-      'Touche une zone en pointillés dans chaque dessin.',
+      'Clique sur une case entre A et B.',
+      'Sur l’onde, clique entre les deux crêtes.',
       'Appuie sur « Aller aux questions ».'
     ]
   },
@@ -132,16 +133,20 @@ function positionTargets(firstX, spacing) {
   waveTarget.style.left = firstX + 'px';
   waveTarget.style.width = spacing + 'px';
   const map = get('space-figure').getBoundingClientRect();
-  const markerA = get('space-marker-a').querySelector('circle').getBoundingClientRect();
-  const markerB = get('space-marker-b').querySelector('circle').getBoundingClientRect();
+  const markerA = get('space-marker-a').getBoundingClientRect();
+  const markerB = get('space-marker-b').getBoundingClientRect();
+  const cells = get('space-cells').getBoundingClientRect();
+  const bracket = get('space-current-gaps').getBoundingClientRect();
   const spaceTarget = get('point-space');
-  spaceTarget.style.left = (markerA.left + markerA.width / 2 - map.left) + 'px';
-  spaceTarget.style.top = (markerA.top - map.top - 4) + 'px';
-  spaceTarget.style.width = (markerB.left - markerA.left) + 'px';
+  // Include the cells pupils count and the bracket below the two markers.
+  spaceTarget.style.left = (markerA.left - map.left - 2) + 'px';
+  spaceTarget.style.width = (markerB.right - markerA.left + 4) + 'px';
+  spaceTarget.style.top = (cells.top - map.top - 2) + 'px';
+  spaceTarget.style.height = (bracket.bottom - cells.top + 5) + 'px';
 }
 
 const targetPairs = [
-  {figure: 'space-figure', target: 'point-space', hint: 'Touche l’espace entre A et B.',
+  {figure: 'space-figure', target: 'point-space', hint: 'Clique sur une case entre A et B.',
    found: 'Oui. A et B sont plus éloignés.'},
   {figure: 'wave-figure', target: 'point-wave', hint: 'Regarde la flèche entre le rond et le losange.',
    found: 'Oui, l’écart entre les crêtes a augmenté.'}
