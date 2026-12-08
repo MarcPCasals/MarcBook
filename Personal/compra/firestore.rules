@@ -41,15 +41,26 @@ service cloud.firestore {
         allow create, update: if section == 'home' && canShop()
           && request.resource.data.keys().hasOnly(['by','kind','at'])
           && request.resource.data.by == request.auth.uid && request.resource.data.at == request.time
-          && request.resource.data.kind in ['list','catalog','price'];
+          && request.resource.data.kind in ['list','catalog','price','recipe','pantry'];
       }
       match /editors/{editor} {
         allow read: if section == 'home' && canShop();
         allow create, update: if section == 'home' && canShop() && editor == request.auth.uid
           && request.resource.data.keys().hasOnly(['token','kind','at'])
           && request.resource.data.token is string && request.resource.data.token.size() <= 64
-          && request.resource.data.at == request.time && request.resource.data.kind in ['list','catalog','price'];
+          && request.resource.data.at == request.time && request.resource.data.kind in ['list','catalog','price','recipe','pantry'];
         allow delete: if section == 'home' && canShop() && editor == request.auth.uid;
+      }
+      match /recipes/{recipe} {
+        allow read, delete: if section == 'home' && canShop();
+        allow create, update: if section == 'home' && canShop()
+          && request.resource.data.keys().hasOnly(['name','servings','ingredients','ingredientKeys','round','version'])
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 200
+          && request.resource.data.servings is int && request.resource.data.servings >= 1 && request.resource.data.servings <= 100
+          && request.resource.data.ingredients is list && request.resource.data.ingredients.size() > 0 && request.resource.data.ingredients.size() <= 100
+          && request.resource.data.ingredientKeys is list && request.resource.data.ingredientKeys.size() == request.resource.data.ingredients.size()
+          && request.resource.data.round is int && request.resource.data.round >= 1
+          && request.resource.data.version is string && request.resource.data.version.size() == 36;
       }
       match /offers/{offer} {
         allow read, delete: if section == 'prices' && canShop();
@@ -64,11 +75,12 @@ service cloud.firestore {
       match /catalog/{productKey} {
         allow read: if canShop() && section in ['menjar', 'llar'];
         allow create, update: if canShop() && section in ['menjar', 'llar']
-          && request.resource.data.keys().hasOnly(['name', 'category', 'quantity', 'snoozedAt', 'favorite', 'removed', 'renamedTo'])
+          && request.resource.data.keys().hasOnly(['name', 'category', 'quantity', 'snoozedAt', 'favorite', 'removed', 'renamedTo', 'inStock'])
           && request.resource.data.get('renamedTo', '') is string
           && request.resource.data.get('renamedTo', '').size() <= 200
           && request.resource.data.get('removed', false) is bool
           && request.resource.data.get('favorite', false) is bool
+          && request.resource.data.get('inStock', false) is bool
           && (!('snoozedAt' in request.resource.data) || request.resource.data.snoozedAt == request.time
             || (resource != null && request.resource.data.snoozedAt == resource.data.get('snoozedAt', null)))
           && request.resource.data.name is string && request.resource.data.name.size() > 0

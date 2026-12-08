@@ -1,11 +1,14 @@
 import { collection, doc, getDocFromServer, getDocsFromServer, query, where, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
-import {recordChange} from './activity.js?v=12';
+import {recordChange} from './activity.js?v=16';
+import {catalogRef, hashId, list, ProductError} from './shopping-refs.js?v=16';
+import {recipesUsing, renameIngredient} from './recipe-store.js?v=16';
+export {watchRecipes, saveRecipe, deleteRecipe, cookRecipe, setInStock, applyRecipe} from './recipe-store.js?v=16';
 import { auth, db } from './firebase.js';
 
 import { calendarDay, isPostponed, purchasePatterns } from './recommendations.js?v=8';
 import { entriesFor, initialCatalog, key } from './catalog.js?v=11';
 
-export class ProductError extends Error {}
+export {ProductError};
 export class Duplicate extends ProductError {}
 
 const shares = collection(db, 'marcbookShoppingShares');
@@ -31,11 +34,6 @@ export async function setGuest(user, previous, email) {
     if (email) tx.set(ref, {ownerEmail:user.email, guestEmail:email});
     else tx.delete(ref);
   });
-}
-
-function list(uid, ownerId, tab) {
-  if (!uid || auth.currentUser?.uid !== uid) throw new ProductError('El compte ha canviat.');
-  return doc(db, 'marcbookShopping', ownerId, 'lists', tab);
 }
 
 export async function migratedTrip(user, previous) {
@@ -65,17 +63,6 @@ export function watchPatterns(uid, ownerId, tab, next, error) {
       })));
     }
   }, error);
-}
-
-async function hashId(value) {
-  const bytes = new TextEncoder().encode(value);
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  const id = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
-  return id;
-}
-
-async function catalogRef(listRef, name) {
-  return doc(listRef, 'catalog', 'p-' + await hashId(key(name)));
 }
 
 function offers(uid, owner) {
@@ -162,10 +149,13 @@ export async function editCatalog(uid, ownerId, tab, original, fields, replay = 
   const target = rename ? await catalogRef(ref, fields.name) : source;
   const nameChanged = original && fields && name !== fields.name;
   const activity = doc(db,'marcbookShopping',ownerId,'lists','home','activity','latest');
-  let revision, priceMoves = [];
+  let revision, priceMoves = [], recipeRefs = [];
   if (nameChanged) {
     revision = (await getDocFromServer(activity)).data()?.at?.valueOf();
-    const allPrices = await getDocsFromServer(offers(uid,ownerId));
+    const [allPrices, using] = await Promise.all([
+      getDocsFromServer(offers(uid,ownerId)), recipesUsing(uid,ownerId,tab,name),
+    ]);
+    recipeRefs = using;
     priceMoves = await Promise.all(allPrices.docs.filter(d => key(d.data().product) === key(name)).map(async d => ({
       source:d.ref, target:await priceRef(uid,ownerId,fields.name,d.data().store)
     })));
@@ -175,13 +165,19 @@ export async function editCatalog(uid, ownerId, tab, original, fields, replay = 
     const memory = [stored.data(), destination?.data()].filter(Boolean);
     const entries = entriesFor(tab, listDoc.data()?.products, memory);
     const current = entries.get(key(name));
-    if (replay && (!fields ? !current : sameFields(entries.get(key(fields.name)), fields) && (!rename || !current))) return;
+    const targetEntry = fields && entries.get(key(fields.name));
+    const stockChanged = fields && Object.hasOwn(fields, 'inStock');
+    if (replay && (!fields ? !current : sameFields(targetEntry, fields) && (!rename || !current)
+      && (!stockChanged || Boolean(targetEntry?.inStock) === fields.inStock))) return;
+    if (stockChanged && original && current && Boolean(current.inStock) !== Boolean(original.inStock)
+      && Boolean(current.inStock) !== fields.inStock) throw new ProductError('El rebost ha canviat. Torna a obrir la fitxa.');
     if ((!original || rename) && entries.has(key(fields.name))) throw new ProductError('Ja hi ha un producte amb aquest nom al catàleg.');
     if (original && !sameFields(current, original)) throw new ProductError('La fitxa ha canviat. Tanca-la i torna-la a obrir.');
-    const movedPrices = [];
+    const movedPrices = [], linkedRecipes = [];
     if (nameChanged) {
       const state = await tx.get(activity);
       if (state.data()?.at?.valueOf() !== revision) throw new ProductError('Hi ha hagut un altre canvi. Torna a desar el nom.');
+      linkedRecipes.push(...await Promise.all(recipeRefs.map(recipe => tx.get(recipe))));
       for (const move of priceMoves) {
         const [oldPrice,newPrice] = await Promise.all([tx.get(move.source), tx.get(move.target)]);
         if (move.source.path !== move.target.path && newPrice.exists()) throw new ProductError('El nom nou ja té preus anotats. Tria un altre nom.');
@@ -189,6 +185,7 @@ export async function editCatalog(uid, ownerId, tab, original, fields, replay = 
       }
     }
     recordChange(tx, uid, ownerId, 'catalog');
+    for (const recipe of linkedRecipes) renameIngredient(tx, recipe, tab, name, fields.name);
     for (const move of movedPrices) {
       if (move.source.path !== move.target.path) tx.delete(move.source);
       tx.set(move.target,{...move.data, product:fields.name, updatedAt:serverTimestamp()});
@@ -210,7 +207,8 @@ export async function editCatalog(uid, ownerId, tab, original, fields, replay = 
     }
     if (fields) {
       const favorite = rename && typeof current.favorite === 'boolean' ? {favorite:current.favorite} : {};
-      tx.set(target, {...fields, ...favorite, removed:false, renamedTo:''}, {merge:true});
+      const stock = rename && typeof current.inStock === 'boolean' ? {inStock:current.inStock} : {};
+      tx.set(target, {...stock, ...fields, ...favorite, removed:false, renamedTo:''}, {merge:true});
     }
   });
 }
@@ -269,7 +267,9 @@ export function change(uid, ownerId, tab, modify, options = {}) {
       if (fieldsChanged && (options.rememberQuantity === false || (old && old.quantity === item.quantity && key(old.name) === nameKey))) {
         entry.quantity = defaults?.quantity ?? '';
       }
-      if (!sameFields(known, entry)) tx.set(entryRef, entry, {merge:true});
+      const purchased = item?.bought && old && !old.bought && !options.undo;
+      if (purchased && tab === 'menjar') entry.inStock = true;
+      if (!sameFields(known, entry) || (entry.inStock && !known?.inStock)) tx.set(entryRef, entry, {merge:true});
     });
     recordChange(tx, uid, ownerId, 'list');
     tx.set(ref, {products});
@@ -300,6 +300,12 @@ export function saveProduct(products, id, fields, original, allowDuplicate) {
     product[field] = value;
   }
   if (!original || key(product.name) !== key(original.name)) checkPending(products, product, id, allowDuplicate);
+  if (original && key(product.name) !== key(original.name)) {
+    delete product.recipeUses;
+    delete product.recipeBaseline;
+  } else if (original && product.recipeUses?.length && fields.quantity !== undefined && fields.quantity !== original.quantity) {
+    product.recipeBaseline = product.quantity;
+  }
   products[id] = product;
 }
 
@@ -309,7 +315,11 @@ export function setBought(products, id, bought, allowDuplicate) {
   checkPending(products, {...product, bought}, id, allowDuplicate);
   products[id] = {...product, bought};
   if (bought) products[id].boughtAt = serverTimestamp();
-  else delete products[id].boughtAt;
+  else {
+    delete products[id].boughtAt;
+    delete products[id].recipeUses;
+    delete products[id].recipeBaseline;
+  }
 }
 
 export function restore(products, removed, allowDuplicate) {

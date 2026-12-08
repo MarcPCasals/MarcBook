@@ -34,8 +34,8 @@ async function record(user, owner, mode, update) {
 export const readTrip = (user, owner) => record(user, owner, 'readonly');
 function snapshotRows(products) {
   // Store plain display data. Firestore timestamps and SDK objects stay in Firestore.
-  return Object.fromEntries(Object.entries(products).map(([id, {name, category, quantity, bought}]) =>
-    [id, {name, category, quantity, bought}]));
+  return Object.fromEntries(Object.entries(products).map(([id, {name, category, quantity, bought, recipeUses, recipeBaseline}]) =>
+    [id, {name, category, quantity, bought, recipeUses, recipeBaseline}]));
 }
 export function saveSnapshot(user, owner, section, products) {
   return record(user, owner, 'readwrite', trip => { trip.sections[section] = snapshotRows(products); });
@@ -43,8 +43,11 @@ export function saveSnapshot(user, owner, section, products) {
 export function saveCatalogSnapshot(user, owner, section, entries) {
   return record(user, owner, 'readwrite', trip => {
     trip.catalog ??= {};
-    trip.catalog[section] = entries.map(({name, category, quantity, favorite, removed, renamedTo}) => ({name, category, quantity, favorite, removed, renamedTo}));
+    trip.catalog[section] = entries.map(({name, category, quantity, favorite, removed, renamedTo, inStock}) => ({name, category, quantity, favorite, removed, renamedTo, inStock}));
   });
+}
+export function saveRecipesSnapshot(user, owner, recipes) {
+  return record(user, owner, 'readwrite', trip => { trip.recipes = recipes; });
 }
 export function saveOffersSnapshot(user, owner, offers) {
   return record(user, owner, 'readwrite', trip => { trip.offers = offers; });
@@ -114,7 +117,15 @@ export function projectChanges(products, actions, section) {
   for (const action of actions) {
     if (action.section !== section) continue;
     if (action.type === 'check') {
-      if (rows[action.id]) rows[action.id] = {...rows[action.id], bought:action.bought};
+      const previous = rows[action.id];
+      if (previous) {
+        const row = {...previous, bought:action.bought};
+        if (!action.bought && previous.bought) {
+          delete row.recipeUses;
+          delete row.recipeBaseline;
+        }
+        rows[action.id] = row;
+      }
     } else if (action.type === 'catalog' && action.original && action.fields) {
       for (const [id, row] of Object.entries(rows)) {
         if (row.name !== action.original.name) continue;

@@ -1,0 +1,160 @@
+import {key} from './catalog.js';
+
+export function ingredientKey(ingredient) {
+  return (ingredient.section ?? 'menjar') + '/' + key(ingredient.name);
+}
+
+export function recipeOrigin(product) {
+  if (!product?.recipeUses?.length) return '';
+  return 'Per a ' + product.recipeUses.map(use => use.name + (use.quantity ? ' (' + use.quantity + ')' : '')).join(' · ');
+}
+
+const measurements = new Map();
+function register(units, kind, factor, label) {
+  for (const unit of units.split('|')) measurements.set(unit, {kind, factor, label});
+}
+register('kg|quilo|quilos|quilogram|quilograms|kilo|kilos', 'mass', 1000, 'kg');
+register('g|gr|gram|grams', 'mass', 1, 'g');
+register('mg|mil·ligram|mil·ligrams', 'mass', 0.001, 'mg');
+register('l|litre|litres|litro|litros', 'volume', 1000, 'l');
+register('dl|decilitre|decilitres', 'volume', 100, 'dl');
+register('cl|centilitre|centilitres', 'volume', 10, 'cl');
+register('ml|mil·lilitre|mil·lilitres', 'volume', 1, 'ml');
+register('|u|ut|uts|unitat|unitats|peca|peces', 'count', 1, '');
+const packages = new Map([
+  ['ou','ous'], ['pot','pots'], ['llauna','llaunes'], ['bric','brics'],
+  ['ampolla','ampolles'], ['cullerada','cullerades'], ['culleradeta','culleradetes'],
+  ['paquet','paquets'], ['bossa','bosses'], ['gra','grans'], ['got','gots'],
+  ['tassa','tasses'], ['llesca','llesques'],
+]);
+const vulgarFractions = {'¼':'1/4', '½':'1/2', '¾':'3/4', '⅓':'1/3', '⅔':'2/3', '⅛':'1/8'};
+
+function parseQuantity(text, productName) {
+  const normalized = text.replace(/[¼½¾⅓⅔⅛]/gu, fraction => ' ' + vulgarFractions[fraction]).trim();
+  // Accept a number, a fraction, or a mixed number followed by a unit.
+  // Other free text stays intact, including ranges such as «2–3 pots».
+  const match = normalized.match(/^(?:(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)|(\d+(?:[.,]\d+)?))\s*([\p{L}][\p{L} .·’'-]*)?$/u);
+  if (!match) return null;
+  const value = match[4] ? Number(match[4].replace(',', '.')) : Number(match[1] ?? 0) + Number(match[2]) / Number(match[3]);
+  if (!Number.isFinite(value) || value < 0) return null;
+  const label = (match[5] ?? '').trim();
+  const unit = key(label).replace(/\.$/, '');
+  const metric = measurements.get(unit);
+  if (metric) return {...metric, value:value * metric.factor};
+  const product = key(productName ?? '');
+  for (const [one, many] of packages) {
+    if (unit === one || unit === many) {
+      const kind = product === one || product === many ? 'count' : many;
+      return {kind, factor:1, value, label, one, many};
+    }
+  }
+  return {kind:unit === product ? 'count' : unit, factor:1, value, label};
+}
+
+function formatAmount(amount) {
+  return Number(amount.toPrecision(8)).toLocaleString('ca', {useGrouping:false, maximumSignificantDigits:8});
+}
+function display(group) {
+  const amount = group.value / group.factor;
+  const label = group.one ? (amount === 1 ? group.one : group.many) : group.label;
+  return [formatAmount(amount), label].filter(Boolean).join(' ');
+}
+export function scaleQuantity(quantity = '', factor = 1) {
+  const text = quantity.trim();
+  if (!text || factor === 1 || !Number.isFinite(factor) || factor <= 0) return text;
+  const parsed = parseQuantity(text);
+  if (parsed) return display({...parsed, value:parsed.value * factor});
+  const range = text.match(/^(\d+(?:[.,]\d+)?)\s*[-–]\s*(\d+(?:[.,]\d+)?)\s*(.*)$/u);
+  if (range) {
+    const limits = range.slice(1,3).map(n => formatAmount(Number(n.replace(',', '.')) * factor));
+    return [limits.join('–'), range[3]].filter(Boolean).join(' ');
+  }
+  return text;
+}
+
+// A manual shopping quantity is a minimum. Recipe needs add together. Text and
+// incompatible measures remain visible individually (a jar has no known weight).
+function shoppingQuantity(baseline, uses, productName) {
+  const groups = new Map();
+  function include(text, minimum) {
+    if (!text) return;
+    const parsed = parseQuantity(text, productName);
+    if (!parsed) {
+      const id = 'text:' + key(text);
+      const group = groups.get(id);
+      if (!group) groups.set(id, {text, count:1});
+      else if (!minimum && !['al gust','a gust','opcional'].includes(key(text))) {
+        group.count++;
+        const scaled = scaleQuantity(text, group.count);
+        group.text = scaled === text ? group.count + ' × (' + text + ')' : scaled;
+      }
+      return;
+    }
+    const group = groups.get(parsed.kind);
+    if (!group) {
+      groups.set(parsed.kind, {...parsed, text});
+      return;
+    }
+    if (minimum) {
+      if (parsed.value > group.value) groups.set(parsed.kind, {...parsed, text});
+      return;
+    }
+    const value = group.value + parsed.value;
+    // Use the finer of the supplied metric units for a mixed measure.
+    const format = parsed.factor < group.factor || !group.label ? parsed : group;
+    groups.set(parsed.kind, {...format, value, text:display({...format, value})});
+  }
+  for (const use of uses) include(use.quantity, false);
+  include(baseline, true);
+  return Array.from(groups.values(), group => group.text).join(' + ');
+}
+
+function manualQuantity(row) {
+  if (!row || row.bought) return '';
+  const uses = row.recipeUses ?? [];
+  // A manual edit to the row since planning becomes the new minimum.
+  if (!uses.length || shoppingQuantity(row.recipeBaseline ?? '', uses, row.name) !== row.quantity) return row.quantity;
+  return row.recipeBaseline ?? '';
+}
+
+export function deriveIngredientRow(recipe, ingredient, servings, row) {
+  const quantity = scaleQuantity(ingredient.quantity, servings / recipe.servings);
+  const uses = row?.bought ? [] : row?.recipeUses ?? [];
+  const round = recipe.round ?? 0;
+  const use = {recipeId:recipe.id, round, name:recipe.name, quantity};
+  const existing = uses.find(entry => entry.recipeId === recipe.id && entry.round === round);
+  const recipeUses = existing ? uses.map(entry => entry === existing ? use : entry) : [...uses, use];
+  const recipeBaseline = manualQuantity(row);
+  return {quantity:shoppingQuantity(recipeBaseline, recipeUses, ingredient.name), recipeUses, recipeBaseline};
+}
+
+export function removeRecipeUse(row, recipe) {
+  const uses = row.recipeUses ?? [];
+  const remaining = uses.filter(use => use.recipeId !== recipe.id || use.round !== (recipe.round ?? 0));
+  if (remaining.length === uses.length) return null;
+  const baseline = manualQuantity(row);
+  const quantity = row.bought || !remaining.length ? row.quantity : shoppingQuantity(baseline, remaining, row.name);
+  return {quantity, recipeUses:remaining, recipeBaseline:remaining.length ? baseline : quantity};
+}
+
+export function reviewRecipe(recipe, servings, findProduct, findPending) {
+  return recipe.ingredients.map(ingredient => {
+    const product = findProduct(ingredient);
+    const inStock = Boolean(product?.inStock && !product.removed);
+    const pending = findPending(ingredient) ?? null;
+    const quantity = scaleQuantity(ingredient.quantity, servings / recipe.servings);
+    const target = deriveIngredientRow(recipe, ingredient, servings, pending).quantity;
+    const assigned = Boolean(pending?.recipeUses?.some(use => use.recipeId === recipe.id
+      && use.round === (recipe.round ?? 0) && use.quantity === quantity));
+    return {ingredient, status:inStock ? 'stock' : pending ? 'pending' : 'missing', inStock, pending, quantity, target, assigned};
+  });
+}
+
+export function discoverRecipes(recipes, findProduct) {
+  return recipes.map(recipe => ({
+    recipe, missing:recipe.ingredients.filter(ingredient => {
+      const entry = findProduct(ingredient);
+      return !entry?.inStock || entry.removed;
+    }),
+  })).sort((a,b) => a.missing.length - b.missing.length || a.recipe.name.localeCompare(b.recipe.name, 'ca'));
+}

@@ -1,5 +1,6 @@
 import {productPicker} from './product-picker.js?v=14';
 import {key} from './catalog.js';
+import {recipeOrigin} from './recipes.js?v=16';
 import {euros, measure, packSize, purchasePlan, compareOffers, readOffer} from './prices.js?v=15';
 
 const $ = selector => document.querySelector(selector);
@@ -42,7 +43,6 @@ function action(label, handler) {
 
 export function priceViews({state, names, save, check, findProduct, addProduct}) {
   let editing, marketProduct, selected = '';
-  const screen = () => ['#on-comprar','#preus'].includes(location.hash) ? location.hash.slice(1) : 'llista';
   const stores = offers => new Map(offers.map(o => [key(o.store), o.store]).sort((a,b) => sort(a[0],b[0])));
 
   function open(original, product = '', market = false) {
@@ -159,14 +159,15 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
     const {choices, best, mixed} = compareOffers(product.name, offers);
     const card = group(product.name);
     card.id = 'product-comparison';
-    const pending = Object.values(lists).some(rows=>Object.values(rows).some(p=>!p.bought && key(p.name)===key(product.name)));
+    const pending = Object.values(lists).flatMap(rows=>Object.values(rows)).find(p=>!p.bought && key(p.name)===key(product.name));
     const toolbar = node('div',null,'comparison-actions');
     const add = action(pending ? '✓ Ja és a la llista' : '+ Afegeix a la llista',()=>addProduct(product.name));
-    add.disabled = pending || locked;
+    add.disabled = Boolean(pending) || locked;
     if (!pending) add.classList.add('primary');
     toolbar.append(add);
     if (product.quantity) toolbar.append(node('small','Quantitat habitual · ' + product.quantity));
     card.append(toolbar);
+    if (recipeOrigin(pending)) card.append(node('p',recipeOrigin(pending),'price-note'));
     if (mixed) card.append(node('p','Hi ha mesures incompatibles. Revisa els preus per poder comparar-los.','price-note'));
     if (!choices.length) card.append(node('p','Encara no heu anotat cap preu d’aquest producte.','price-note'));
     const sorted = [...choices].sort((a,b)=> mixed ? sort(a.store,b.store) : a.cents*b.size-b.cents*a.size || sort(a.store,b.store));
@@ -210,8 +211,10 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
     const missing = group('Falta informació per comparar');
     for (const item of rows) {
       const {product, best, count, mixed} = item;
+      const origin = recipeOrigin(product);
       if (!best.length) {
         const row = line(product.name, mixed ? 'Hi ha mesures incompatibles. Revisa els preus i fes servir la mateixa mesura.' : 'Encara no té cap preu.');
+        if (origin) row.firstChild.append(node('small',origin));
         if (writable) row.append(action(mixed ? 'Revisa' : 'Anota', () => {
           if (mixed) { $('#price-search').value = product.name; location.hash = 'preus'; }
           else open(null, product.name);
@@ -223,7 +226,7 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
         if (selected && shop !== selected) continue;
         if (!groups.has(shop)) groups.set(shop, group(shops.get(shop)));
         const reason = count === 1 ? 'Únic preu anotat' : best.length > 1 ? 'Empat al millor preu' : 'Millor preu';
-        const row = line(product.name, [product.quantity && 'A la llista: ' + product.quantity, pack(offer), unitRate(offer), reason].filter(Boolean).join(' · '));
+        const row = line(product.name, [product.quantity && 'A la llista: ' + product.quantity, pack(offer), unitRate(offer), reason, origin].filter(Boolean).join(' · '));
         const label = node('label', null, 'check');
         const box = node('input');
         box.type = 'checkbox';
@@ -241,16 +244,9 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
   }
 
   function render() {
-    const page = screen();
-    for (const link of document.querySelectorAll('[data-screen]')) {
-      if (link.dataset.screen === page) link.setAttribute('aria-current','page');
-      else link.removeAttribute('aria-current');
-    }
-    $('#list-screen').hidden = page !== 'llista';
-    $('#plan-screen').hidden = page !== 'on-comprar';
-    $('#prices-screen').hidden = page !== 'preus';
+    const page = location.hash.slice(1);
     pickers.forEach(p=>p.refresh());
-    if (page === 'llista') { pickers.forEach(p=>p.close()); return; }
+    if (!['on-comprar','preus'].includes(page)) { pickers.forEach(p=>p.close()); return; }
     const data = state();
     if (page === 'preus') database(data.offers, data.writable, data.notice);
     else plan(data);
@@ -258,7 +254,6 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
   $('#price-search').oninput = render;
   $('#plan-search').oninput = render;
   $('#store-filter').onchange = event => { selected = event.target.value; render(); };
-  window.addEventListener('hashchange', render);
   return {render, openMarket:product => open(null, product, true), reset() {
     marketProduct = null;
     selected = '';
