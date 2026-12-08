@@ -1,6 +1,6 @@
 import {productPicker} from './product-picker.js?v=14';
 import {key} from './catalog.js';
-import {recipeOrigin} from './recipes.js?v=16';
+import {recipeOrigin} from './recipes.js?v=18';
 import {euros, measure, packSize, purchasePlan, compareOffers, readOffer} from './prices.js?v=15';
 
 const $ = selector => document.querySelector(selector);

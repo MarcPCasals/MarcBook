@@ -137,6 +137,34 @@ export function removeRecipeUse(row, recipe) {
   return {quantity, recipeUses:remaining, recipeBaseline:remaining.length ? baseline : quantity};
 }
 
+// A recipe-only row can leave the list. Older rows have no origin marker, so
+// keep them when their last recipe is removed, just like a manual addition.
+export function cancellationChanges(recipe, products) {
+  const changes = [];
+  for (const [section, rows] of Object.entries(products)) {
+    for (const [id, row] of Object.entries(rows)) {
+      const patch = removeRecipeUse(row, recipe);
+      if (!patch) continue;
+      let effect = 'keep';
+      if (!row.bought && !patch.recipeUses.length) {
+        const baseline = manualQuantity(row);
+        if (!baseline && row.recipeSource === 'new') effect = 'remove';
+        else if (!baseline && row.recipeSource === 'bought') {
+          effect = 'restore';
+          patch.bought = true;
+          patch.quantity = row.recipePreviousQuantity ?? '';
+        } else patch.quantity = baseline;
+      }
+      changes.push({id,section,name:row.name,before:row.quantity,after:patch.quantity,bought:row.bought,effect,patch});
+    }
+  }
+  return changes.sort((a,b) => a.section.localeCompare(b.section) || a.id.localeCompare(b.id));
+}
+
+export function cancellationSummary(changes) {
+  return JSON.stringify(changes.map(({id,section,before,after,name,bought,effect}) => [section,id,name,bought,before,after,effect]));
+}
+
 export function reviewRecipe(recipe, servings, findProduct, findPending) {
   return recipe.ingredients.map(ingredient => {
     const product = findProduct(ingredient);

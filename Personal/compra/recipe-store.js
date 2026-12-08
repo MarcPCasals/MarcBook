@@ -2,7 +2,7 @@ import {collection, doc, getDocsFromServer, onSnapshot, query, runTransaction, s
 import {db} from './firebase.js';
 import {recordChange} from './activity.js?v=16';
 import {initialCatalog, key} from './catalog.js?v=11';
-import {deriveIngredientRow, ingredientKey, removeRecipeUse} from './recipes.js?v=16';
+import {deriveIngredientRow, ingredientKey, removeRecipeUse, cancellationChanges, cancellationSummary} from './recipes.js?v=18';
 import {catalogRef, list, ProductError} from './shopping-refs.js?v=16';
 
 const sections = ['menjar', 'llar'];
@@ -121,7 +121,7 @@ export async function saveRecipe(uid, owner, original, fields) {
       return {...i, name:known.name};
     });
     if (current) detachUses(tx, lists, current, data);
-    tx.set(ref, {...data, ingredients, version, round:current?.round ?? 1});
+    tx.set(ref, {...data, ingredients, version, round:current?.round ?? 1, plannedServings:current?.plannedServings ?? 0});
     recordChange(tx, uid, owner, 'recipe');
   });
   return ref.id;
@@ -157,14 +157,21 @@ export async function applyRecipe(uid, owner, original, servings, choices) {
   const ref = doc(recipes(uid, owner), original.id);
   return runTransaction(db, async tx => {
     const recipe = await currentRecipe(tx, ref, original);
-    const ingredients = recipe.ingredients.filter(i => wanted.has(ingredientKey(i)));
-    const [stock, lists] = await Promise.all([readIngredients(tx, uid, owner, ingredients), readLists(tx, uid, owner)]);
+    if (original.plannedServings !== recipe.plannedServings && servings !== recipe.plannedServings) {
+      throw new ProductError('Les racions previstes han canviat. Torna a obrir la recepta.');
+    }
+    const lists = await readLists(tx, uid, owner);
+    const resized = i => recipe.plannedServings && recipe.plannedServings !== servings &&
+      Object.values(lists[i.section].rows).some(row => !row.bought && key(row.name) === key(i.name) &&
+        row.recipeUses?.some(use => use.recipeId === recipe.id && use.round === recipe.round));
+    const ingredients = recipe.ingredients.filter(i => wanted.has(ingredientKey(i)) || resized(i));
+    const stock = await readIngredients(tx, uid, owner, ingredients);
     let changed = 0;
     const skipped = [];
     ingredients.forEach((i,n) => {
       const entry = stock[n].data();
       checkName(entry);
-      if (entry?.inStock && !entry.removed && !wanted.get(ingredientKey(i)).includeStocked) {
+      if (entry?.inStock && !entry.removed && !resized(i) && !wanted.get(ingredientKey(i))?.includeStocked) {
         skipped.push(i.name);
         return;
       }
@@ -178,6 +185,10 @@ export async function applyRecipe(uid, owner, original, servings, choices) {
       if (!row?.bought && assigned?.name === recipe.name && row.quantity === patch.quantity
         && row.recipeBaseline === patch.recipeBaseline && assigned.quantity === patch.recipeUses.find(belongsToRecipe).quantity) return;
       const updated = {...(row ?? known), ...patch, bought:false};
+      if (!row || row.bought || !row.recipeUses?.length) {
+        updated.recipeSource = !row ? 'new' : row.bought ? 'bought' : 'manual';
+        if (row?.bought) updated.recipePreviousQuantity = row.quantity;
+      }
       delete updated.boughtAt;
       area.rows[id] = updated;
       area.changed = true;
@@ -186,7 +197,8 @@ export async function applyRecipe(uid, owner, original, servings, choices) {
       if (!entry || entry.removed) tx.set(stock[n].ref, {...known, removed:false}, {merge:true});
     });
     writeLists(tx, lists);
-    if (changed) recordChange(tx, uid, owner, 'list');
+    if (recipe.plannedServings !== servings) tx.update(ref, {plannedServings:servings});
+    if (changed || recipe.plannedServings !== servings) recordChange(tx, uid, owner, changed ? 'list' : 'recipe');
     return {changed, skipped};
   });
 }
@@ -203,7 +215,38 @@ export function cookRecipe(uid, owner, original, exhausted) {
       if (snap.data()?.inStock) tx.update(snap.ref, {inStock:false});
     }
     detachUses(tx, lists, recipe);
-    tx.update(ref, {round:recipe.round + 1, version:crypto.randomUUID()});
+    tx.update(ref, {round:recipe.round + 1, version:crypto.randomUUID(), plannedServings:0});
+    recordChange(tx, uid, owner, 'recipe');
+  });
+}
+
+export function cancelRecipe(uid, owner, original, preview) {
+  const ref = doc(recipes(uid, owner), original.id);
+  return runTransaction(db, async tx => {
+    const recipe = await currentRecipe(tx, ref, original);
+    const lists = await readLists(tx, uid, owner);
+    const products = Object.fromEntries(Object.entries(lists).map(([section, area]) => [section,area.rows]));
+    const changes = cancellationChanges(recipe, products);
+    if (recipe.plannedServings !== original.plannedServings || cancellationSummary(changes) !== preview) {
+      throw new ProductError('La compra ha canviat. Tanca la revisió i comprova les quantitats noves.');
+    }
+    for (const {section,id,effect,patch} of changes) {
+      const area = lists[section];
+      if (effect === 'remove') delete area.rows[id];
+      else {
+        const row = {...area.rows[id], ...patch};
+        if (!patch.recipeUses.length) {
+          delete row.recipeUses;
+          delete row.recipeBaseline;
+          delete row.recipeSource;
+          delete row.recipePreviousQuantity;
+        }
+        area.rows[id] = row;
+      }
+      area.changed = true;
+    }
+    writeLists(tx, lists);
+    tx.update(ref, {plannedServings:0, round:recipe.round + 1, version:crypto.randomUUID()});
     recordChange(tx, uid, owner, 'recipe');
   });
 }

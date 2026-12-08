@@ -1,8 +1,8 @@
 import { collection, doc, getDocFromServer, getDocsFromServer, query, where, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
 import {recordChange} from './activity.js?v=16';
 import {catalogRef, hashId, list, ProductError} from './shopping-refs.js?v=16';
-import {recipesUsing, renameIngredient} from './recipe-store.js?v=16';
-export {watchRecipes, saveRecipe, deleteRecipe, cookRecipe, setInStock, applyRecipe} from './recipe-store.js?v=16';
+import {recipesUsing, renameIngredient} from './recipe-store.js?v=18';
+export {watchRecipes, saveRecipe, deleteRecipe, cookRecipe, setInStock, cancelRecipe, applyRecipe} from './recipe-store.js?v=18';
 import { auth, db } from './firebase.js';
 
 import { calendarDay, isPostponed, purchasePatterns } from './recommendations.js?v=8';
@@ -305,6 +305,7 @@ export function saveProduct(products, id, fields, original, allowDuplicate) {
     delete product.recipeBaseline;
   } else if (original && product.recipeUses?.length && fields.quantity !== undefined && fields.quantity !== original.quantity) {
     product.recipeBaseline = product.quantity;
+    product.recipeSource = 'manual';
   }
   products[id] = product;
 }

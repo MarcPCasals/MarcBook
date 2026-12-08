@@ -1,13 +1,13 @@
 import {observeActivity} from './activity.js?v=16';
-import {priceViews} from './price-views.js?v=16';
-import {recipeViews} from './recipe-views.js?v=17';
-import {recipeOrigin} from './recipes.js?v=16';
+import {priceViews} from './price-views.js?v=18';
+import {recipeViews} from './recipe-views.js?v=18';
+import {recipeOrigin} from './recipes.js?v=18';
 import { observeAccount, login, logout } from './firebase.js';
 import { categories, entriesFor, suggestions, key } from './catalog.js?v=11';
 import { calendarDay, dueProducts, favoriteProducts } from './recommendations.js?v=8';
-import { watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError, watchRecipes, saveRecipe, deleteRecipe, setInStock, applyRecipe, cookRecipe } from './shopping.js?v=16';
+import { watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError, watchRecipes, saveRecipe, deleteRecipe, setInStock, cancelRecipe, applyRecipe, cookRecipe } from './shopping.js?v=18';
 
-import { saveOffersSnapshot, saveRecipesSnapshot, readTrip, saveCatalogSnapshot, savePatternSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, transferPending, tripOwners, projectChanges } from './trip.js?v=16';
+import { saveOffersSnapshot, saveRecipesSnapshot, readTrip, saveCatalogSnapshot, savePatternSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, transferPending, tripOwners, projectChanges } from './trip.js?v=18';
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -139,13 +139,18 @@ const kitchenAction = operation => async (...args) => {
 };
 const kitchen = recipeViews({
   state:kitchenState, saveRecipe:kitchenAction(saveRecipe), deleteRecipe:kitchenAction(deleteRecipe),
-  setStock:kitchenAction(setInStock), planRecipe:kitchenAction(applyRecipe), finishRecipe:kitchenAction(cookRecipe)
+  setStock:kitchenAction(setInStock), planRecipe:kitchenAction(applyRecipe), finishRecipe:kitchenAction(cookRecipe), cancelPlan:kitchenAction(cancelRecipe)
 });
 
 function navigate() {
   const page = all('.screen-nav a').find(a => a.hash === location.hash)?.dataset.screen ?? 'llista';
   if (document.body.dataset.page === 'cataleg' && page === 'llista') $('#catalog-panel').open = false;
   document.body.dataset.page = page;
+  const area = ['llista','cataleg'].includes(page) ? 'compra' : ['receptes','rebost'].includes(page) ? 'cuina' : 'preus';
+  for (const link of all('.mobile-nav a')) {
+    if (link.dataset.area === area) link.setAttribute('aria-current','true');
+    else link.removeAttribute('aria-current');
+  }
   for (const link of all('.screen-nav a')) {
     if (link.dataset.screen === page) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
@@ -160,6 +165,7 @@ function navigate() {
   prices.render();
   kitchen.render();
 }
+for (const link of all('.mobile-nav a')) link.addEventListener('click', () => window.scrollTo(0,0));
 window.addEventListener('hashchange', navigate);
 navigate();
 

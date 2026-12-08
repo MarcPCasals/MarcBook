@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {deriveIngredientRow, discoverRecipes, ingredientKey, removeRecipeUse, reviewRecipe, scaleQuantity} from '../../Personal/compra/recipes.js';
+import {cancellationChanges, cancellationSummary, deriveIngredientRow, discoverRecipes, ingredientKey, removeRecipeUse, reviewRecipe, scaleQuantity} from '../../Personal/compra/recipes.js';
 
 const eggs = {section:'menjar', name:'Ous', quantity:'4'};
 const tortilla = {id:'t', name:'Truita', servings:2, round:1, ingredients:[eggs]};
@@ -69,4 +69,29 @@ test('Què podem cuinar avança primer el plat complet i després aquell on nom�
   assert.deepEqual(reviewed.map(item => item.status), ['stock','missing']);
   assert.equal(reviewRecipe(tortilla, 2, () => ({removed:true,inStock:true}), absent)[0].status, 'missing');
   assert.equal(ingredientKey({name:' Arròs '}), 'menjar/arros');
+});
+
+test('Canviar els plans conserva la compra manual, els altres plats i els comprats', () => {
+  const recipeRow = {...apply(tortilla), recipeSource:'new'};
+  const manual = {...apply(tortilla,{name:'Ous', bought:false, quantity:'8'}), recipeSource:'manual'};
+  const products = {menjar:{
+    only:recipeRow, manual, shared:apply(cake,recipeRow), bought:{...recipeRow,bought:true},
+    previous:{...recipeRow,recipeSource:'bought',recipePreviousQuantity:'3'},
+    unknown:{...recipeRow,recipeSource:undefined},
+    edited:{...recipeRow,quantity:'12'},
+  }};
+  const changes = cancellationChanges(tortilla,products);
+  const rows = Object.fromEntries(changes.map(c=>[c.id,c]));
+  assert.equal(rows.only.effect,'remove');
+  assert.equal(rows.manual.after,'8');
+  assert.equal(rows.shared.after,'2 ous');
+  assert.equal(rows.bought.after,'4');
+  assert.equal(rows.bought.effect,'keep');
+  assert.equal(rows.previous.effect,'restore');
+  assert.equal(rows.previous.after,'3');
+  assert.equal(rows.unknown.effect,'keep');
+  assert.equal(rows.edited.after,'12');
+  const original = cancellationSummary(changes);
+  products.menjar.shared = {...products.menjar.shared,quantity:'9'};
+  assert.notEqual(cancellationSummary(cancellationChanges(tortilla,products)),original);
 });

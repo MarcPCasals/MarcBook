@@ -1,6 +1,6 @@
 import {key} from './catalog.js';
 import {productPicker} from './product-picker.js?v=14';
-import {discoverRecipes, ingredientKey, reviewRecipe} from './recipes.js?v=16';
+import {discoverRecipes, ingredientKey, reviewRecipe, cancellationChanges, cancellationSummary} from './recipes.js?v=18';
 
 const $ = id => document.getElementById(id);
 function element(tag, text, className) {
@@ -25,12 +25,13 @@ function dialog(id, title, template) {
 }
 const formatServings = n => n === 1 ? '1 ració' : n + ' racions';
 
-export function recipeViews({state, saveRecipe, deleteRecipe, setStock, planRecipe, finishRecipe}) {
+export function recipeViews({state, saveRecipe, deleteRecipe, setStock, planRecipe, finishRecipe, cancelPlan}) {
   const recipesScreen = $('recipes-screen');
   const pantryScreen = $('pantry-screen');
   recipesScreen.innerHTML = `
     <div class="kitchen-heading"><h2 id="recipes-title">Receptes</h2>
       <button type="button" id="new-recipe" class="primary">+ Nova recepta</button></div>
+    <section aria-labelledby="planned-title" class="planned-panel"><h3 id="planned-title">Plats previstos</h3><div id="planned-dishes"></div></section>
     <label class="kitchen-filter">Cerca una recepta<input type="search" id="recipe-search" placeholder="Nom del plat o d’un ingredient"></label>
     <p class="kitchen-notice" id="recipe-notice" role="status"></p>
     <p class="kitchen-result" id="recipe-result" role="status"></p>
@@ -75,7 +76,12 @@ export function recipeViews({state, saveRecipe, deleteRecipe, setStock, planReci
     <div class="actions"><button type="button" id="back-to-recipe">Enrere</button>
       <button type="button" class="primary" id="finish-recipe">Confirma que l’hem feta</button></div>`);
 
-  let editing = null, draft = [], draftIndex = -1, viewing = null;
+  const cancellation = dialog('cancel-plan','cancel-plan-title', `
+    <h2 id="cancel-plan-title">Canvia els plans</h2><p id="cancel-dish"></p><ul id="cancel-changes"></ul>
+    <p class="form-status" id="cancel-message" role="status"></p>
+    <div class="actions"><button type="button" class="kitchen-close">Enrere</button>
+    <button type="button" class="primary" id="confirm-cancel">Treu el plat dels previstos</button></div>`);
+  let editing = null, draft = [], draftIndex = -1, viewing = null, preview = '';
   let onlyStocked = true, saving = false, session = 0;
   const selections = new Map();
   let food = [], currentCatalog = new Map(), pending = new Map(), writable = false;
@@ -89,12 +95,12 @@ export function recipeViews({state, saveRecipe, deleteRecipe, setStock, planReci
   }
   function close() {
     picker.close();
-    for (const d of [finish,review,editor]) if (d.open) d.close();
+    for (const d of [finish,review,editor,cancellation]) if (d.open) d.close();
     viewing = null;
     editing = null;
     selections.clear();
   }
-  for (const d of [editor,review,finish]) {
+  for (const d of [editor,review,finish,cancellation]) {
     for (const control of d.querySelectorAll('.kitchen-close')) control.onclick = close;
     d.addEventListener('cancel', e => { if (saving) e.preventDefault(); });
   }
@@ -168,6 +174,24 @@ export function recipeViews({state, saveRecipe, deleteRecipe, setStock, planReci
   $('recipe-search').oninput = () => render();
 
   function renderCards(snapshot) {
+    const planned = $('planned-dishes');
+    planned.replaceChildren();
+    const legacy = new Set(Object.values(snapshot.products).flatMap(rows => Object.values(rows)).flatMap(row =>
+      (row.recipeUses ?? []).map(use => use.recipeId + '/' + use.round)));
+    for (const recipe of snapshot.recipes) {
+      if (!recipe.plannedServings && !legacy.has(recipe.id + '/' + recipe.round)) continue;
+      const row = element('article','','planned-dish');
+      const title = button(recipe.name, () => openReview(recipe), 'recipe-open');
+      title.setAttribute('aria-label','Revisa el plat previst · ' + recipe.name);
+      const actions = element('div','','planned-actions');
+      const cooked = button('L’hem feta', () => { close(); viewing = recipe; openFinish(); });
+      const cancel = button('Canvia els plans', () => openCancellation(recipe));
+      cooked.disabled = cancel.disabled = saving || !snapshot.writable;
+      actions.append(cooked,cancel);
+      row.append(title,element('small',recipe.plannedServings ? formatServings(recipe.plannedServings) : 'Racions per confirmar'),actions);
+      planned.append(row);
+    }
+    if (snapshot.ready && !planned.childElementCount) planned.append(element('p','Trieu una recepta per preveure què cuinareu.'));
     const cards = $('recipe-cards'); cards.replaceChildren();
     if (!snapshot.ready) return;
     if (!snapshot.recipes.length) {
@@ -197,7 +221,7 @@ export function recipeViews({state, saveRecipe, deleteRecipe, setStock, planReci
         const pending = findPending(ingredient);
         const quick = button(pending ? 'Revisa la quantitat' : '+ Apunta ' + ingredient.name, () => {
           if (pending) { openReview(recipe); return; }
-          write(() => planRecipe(recipe,recipe.servings,[ingredient]), 'recipe-result', result => showPlanResult(recipe,result));
+          write(() => planRecipe(recipe,recipe.plannedServings || recipe.servings,[ingredient]), 'recipe-result', result => showPlanResult(recipe,result));
         }, 'recipe-quick');
         quick.dataset.kitchenFocus = 'quick-' + recipe.id;
         quick.disabled = !pending && (saving || !snapshot.writable);
@@ -279,7 +303,7 @@ export function recipeViews({state, saveRecipe, deleteRecipe, setStock, planReci
   };
   function openReview(recipe) {
     close(); viewing = recipe; lastReview = '';
-    $('review-servings').value = recipe.servings;
+    $('review-servings').value = recipe.plannedServings || recipe.servings;
     status('review-message',''); review.showModal(); render();
   }
   function reviewRows() {
@@ -287,9 +311,14 @@ export function recipeViews({state, saveRecipe, deleteRecipe, setStock, planReci
     return reviewRecipe(viewing, Number($('review-servings').value) || viewing.servings, findCatalog, findPending);
   }
   function selected(row) {
+    if (resizingUse(row)) return true;
     if (row.assigned) return false;
     const choice = selections.get(ingredientKey(row.ingredient));
     return choice?.status === row.status ? choice.checked : row.status === 'missing';
+  }
+  function resizingUse(row) {
+    return viewing.plannedServings && Number($('review-servings').value) !== viewing.plannedServings &&
+      row.pending?.recipeUses?.some(use => use.recipeId === viewing.id && use.round === viewing.round);
   }
   function check(label, checked, onChange, disabled) {
     const wrap = element('label','','kitchen-check');
@@ -300,8 +329,10 @@ export function recipeViews({state, saveRecipe, deleteRecipe, setStock, planReci
   }
   function syncPlanButton(rows, snapshot) {
     const count = rows.filter(selected).length;
-    $('plan-recipe').textContent = count ? 'Afegeix a la llista (' + count + ')' : 'Afegeix a la llista';
-    $('plan-recipe').disabled = !count || !snapshot.writable || saving || !$('review-servings').validity.valid;
+    $('plan-recipe').textContent = count ? 'Preveu el plat i actualitza la llista (' + count + ')' :
+      viewing.plannedServings ? 'Desa les racions previstes' : 'Afegeix a plats previstos';
+    $('plan-recipe').disabled = (!count && viewing.plannedServings === Number($('review-servings').value)) ||
+      !snapshot.writable || saving || !$('review-servings').validity.valid;
   }
   function renderReview(snapshot) {
     const rows = reviewRows();
@@ -320,7 +351,7 @@ export function recipeViews({state, saveRecipe, deleteRecipe, setStock, planReci
         const pick = check(label, selected(row), checked => {
           selections.set(ingredientKey(ingredient),{status:row.status,checked});
           syncPlanButton(rows,snapshot);
-        }, row.assigned || !snapshot.writable || saving);
+        }, row.assigned || resizingUse(row) || !snapshot.writable || saving);
         pick.querySelector('input').setAttribute('aria-label','Apunta ' + ingredient.name);
         pick.querySelector('input').dataset.kitchenFocus = 'buy-' + ingredientKey(ingredient);
         line.append(pick);
@@ -341,15 +372,36 @@ export function recipeViews({state, saveRecipe, deleteRecipe, setStock, planReci
   }
   $('review-servings').oninput = () => render();
   function showPlanResult(recipe, {changed,skipped} = {}) {
-    const message = changed === 0 ? 'La llista ja estava al dia per a ' + recipe.name + '.' : 'Llista actualitzada per a ' + recipe.name + '.';
+    const message = 'Plat previst · ' + recipe.name + (changed ? '. Llista actualitzada.' : '.');
     status('recipe-result', [message, skipped?.length ? 'Ja en teniu a casa · ' + skipped.join(', ') + '.' : ''].filter(Boolean).join(' '));
   }
   $('plan-recipe').onclick = () => {
     const choices = reviewRows().filter(selected).map(r => r.inStock ? {...r.ingredient,includeStocked:true} : r.ingredient);
-    if (!choices.length) return;
     const recipe = viewing, servings = Number($('review-servings').value);
     write(() => planRecipe(recipe,servings,choices), 'review-message', result => {
       close(); showPlanResult(recipe,result);
+    });
+  };
+  function openCancellation(recipe) {
+    close();
+    viewing = recipe;
+    const changes = cancellationChanges(recipe, state().products);
+    preview = cancellationSummary(changes);
+    $('cancel-dish').textContent = 'Si traieu «' + recipe.name + '», la compra quedarà així.';
+    const lines = changes.map(c => {
+      const detail = c.bought ? 'Ja comprat' : c.effect === 'remove' ? 'S’elimina dels pendents' :
+        c.effect === 'restore' ? 'Torna a Comprats' : c.before === c.after ? 'Continua pendent' : 'Quantitat actualitzada';
+      const amount = !c.bought && c.effect === 'keep' && c.before !== c.after ?
+        (c.before || 'sense quantitat') + ' → ' + (c.after || 'sense quantitat') : c.before;
+      return element('li',[c.name,amount,detail].filter(Boolean).join(' · '));
+    });
+    $('cancel-changes').replaceChildren(...(lines.length ? lines : [element('li','La llista de la compra queda igual.')]));
+    status('cancel-message',''); cancellation.showModal(); render();
+  }
+  $('confirm-cancel').onclick = () => {
+    const recipe = viewing;
+    write(() => cancelPlan(recipe,preview),'cancel-message',() => {
+      close(); status('recipe-result','Heu tret «' + recipe.name + '» dels plats previstos.');
     });
   };
   function openFinish() {
@@ -364,7 +416,7 @@ export function recipeViews({state, saveRecipe, deleteRecipe, setStock, planReci
     status('finish-message',''); finish.showModal(); render();
   }
   $('open-finish').onclick = openFinish;
-  $('back-to-recipe').onclick = () => { finish.close(); review.showModal(); render(); };
+  $('back-to-recipe').onclick = () => openReview(viewing);
   $('finish-recipe').onclick = () => {
     const keys = new Set([...$('finished-ingredients').querySelectorAll('input:checked')].map(i => i.value));
     const recipe = viewing;
@@ -375,7 +427,7 @@ export function recipeViews({state, saveRecipe, deleteRecipe, setStock, planReci
   // Keep inputs and keyboard focus stable when a listener refreshes another screen.
   let lastCards = '', lastPantry = '', lastReview = '';
   function render() {
-    if (recipesScreen.hidden && pantryScreen.hidden && !review.open && !editor.open && !finish.open) return;
+    if (recipesScreen.hidden && pantryScreen.hidden && !review.open && !editor.open && !finish.open && !cancellation.open) return;
     const focused = document.activeElement;
     const focusScope = focused?.closest('.recipe-dialog,#recipes-screen,#pantry-screen');
     const focusKey = focused?.dataset.kitchenFocus;
@@ -402,6 +454,7 @@ export function recipeViews({state, saveRecipe, deleteRecipe, setStock, planReci
       if (!snapshot.writable && snapshot.notice && !saving) status('finish-message',snapshot.notice);
     }
     const flags = [snapshot.ready,snapshot.writable,saving];
+    $('confirm-cancel').disabled = saving || !snapshot.writable;
     const stock = snapshot.catalog.map(p => [ingredientKey(p),!!p.inStock]);
     if (!pantryScreen.hidden) {
       const signature = JSON.stringify([flags,onlyStocked,$('pantry-search').value,stock,snapshot.catalog.map(p => [p.name,p.category])]);
@@ -416,15 +469,15 @@ export function recipeViews({state, saveRecipe, deleteRecipe, setStock, planReci
       if (snapshot.ready && !fresh && !saving) {
         close(); status('recipe-result','S’ha eliminat aquesta recepta.',true); return;
       }
-      if (fresh && fresh.version !== viewing.version && !saving) {
-        viewing = fresh; selections.clear(); $('review-servings').value = fresh.servings;
+      if (fresh && (fresh.version !== viewing.version || fresh.plannedServings !== viewing.plannedServings) && !saving) {
+        viewing = fresh; selections.clear(); $('review-servings').value = fresh.plannedServings || fresh.servings;
         status('review-message','La recepta ha canviat. Revisa els ingredients.');
       }
       const signature = JSON.stringify([flags,viewing,$('review-servings').value,stock,snapshot.products]);
       if (signature !== lastReview) { lastReview = signature; renderReview(snapshot); }
       if (!snapshot.writable && snapshot.notice && !saving) status('review-message',snapshot.notice);
     } else lastReview = '';
-    for (const d of [finish,editor,review]) {
+    for (const d of [finish,editor,review,cancellation]) {
       for (const el of d.querySelectorAll('.kitchen-close')) el.disabled = saving;
     }
     if (focusKey && !focused.isConnected && focusScope) {
@@ -436,7 +489,7 @@ export function recipeViews({state, saveRecipe, deleteRecipe, setStock, planReci
     food = []; currentCatalog.clear(); pending.clear(); writable = false;
     $('pantry-search').value = $('recipe-search').value = '';
     for (const id of ['recipe-result','pantry-result','recipe-notice','pantry-notice','review-message','editor-message','finish-message']) status(id,'');
-    for (const id of ['recipe-cards','pantry-rows','review-ingredients','finished-ingredients','draft-ingredients']) $(id).replaceChildren();
+    for (const id of ['planned-dishes','cancel-dish','cancel-changes','recipe-cards','pantry-rows','review-ingredients','finished-ingredients','draft-ingredients']) $(id).replaceChildren();
     $('recipe-title-input').value = ''; $('review-title').textContent = $('finish-copy').textContent = '';
     lastCards = lastPantry = lastReview = '';
   }
