@@ -12,7 +12,8 @@ const steps = [
     instructions: [
       'Appuie sur « Lire ».',
       'En haut, suis la petite onde entre les galaxies.',
-      'En bas, regarde si l’écart entre le rond et le losange change.'
+      'En bas, regarde le nombre en nm près du titre « Les deux crêtes ».',
+      'À l’arrivée, appuie sur « Aller aux questions ».'
     ]
   },
   {
@@ -21,7 +22,7 @@ const steps = [
       'Au départ, compte les cases entre A et B.',
       'Appuie sur « Lire ».',
       'À l’arrivée, compte à nouveau les cases entre A et B.',
-      'Regarde aussi ce qui change entre les deux crêtes.'
+      'Touche les deux zones en pointillés, puis va aux questions.'
     ]
   },
   {
@@ -29,7 +30,7 @@ const steps = [
     instructions: [
       'Appuie sur « Lire ».',
       'Pendant le voyage, appuie sur « Arrêter l’expansion ».',
-      'Compare la mesure à l’arrêt avec la mesure à l’arrivée.'
+      'À l’arrivée, lis « Les trois mesures » et réponds aux deux questions juste en dessous.'
     ]
   }
 ];
@@ -154,7 +155,7 @@ for (const pair of targetPairs) {
     target.setAttribute('aria-pressed', 'true');
     const done = pointsFound();
     get('point-feedback').textContent = done
-      ? 'Oui. Les deux écarts ont grandi du même facteur (× ' + expansionFactor.toLocaleString('fr') + ').'
+      ? '2 zones trouvées. Les deux écarts ont grandi du même facteur (× ' + expansionFactor.toLocaleString('fr') + ').'
       : pair.found + ' Regarde l’autre dessin.';
     updateControls();
   });
@@ -197,13 +198,13 @@ function updateControls() {
   if (step === 1 && finished) {
     get('result').textContent = `À l’arrivée, l’écart entre les crêtes est de ${nm} nm.`;
   } else if (step === 2 && finished) {
-    get('result').textContent = 'Dans chaque dessin, choisis l’écart qui a grandi. Au clavier, utilise Tab puis Entrée.';
+    get('result').textContent = pointsFound() ? 'Les deux zones sont trouvées. Passe aux questions.' : 'Touche la zone en pointillés dans chaque dessin. Au clavier, utilise Tab puis Entrée.';
   } else if (step === 3 && freezeTime !== null) {
     get('result').textContent = finished ? 'Lis les trois mesures.' : 'L’espace a cessé de grandir. Suis la lumière.';
   }
   get('wave').setAttribute('aria-label', 'Deux crêtes voisines. Longueur d’onde mesurée : ' + nm + ' nanomètres.');
   const canPredict = !playing && !finished && (step === 3 ? freezeTime === null : time === 0);
-  window.updateMission({step, initialNm, nm, runId, playing, arrived: finished, frozen: freezeTime !== null,
+  window.updateMission({step, initialNm, nm, runId, playing, waiting, arrived: finished, frozen: freezeTime !== null,
     freezeNm: frozenWavelength(), infrared: nm > 700,
     canPredict, stagePassed: window.echoStagePassed(step), pointsFound: pointsFound(), stopReviewed});
 }
@@ -309,12 +310,6 @@ get('teacher-arrival').addEventListener('click', () => {
 get('initial-color').addEventListener('change', event => {
   initialNm = Number(event.target.value);
   selectStep(step);
-});
-get('guide-action').addEventListener('click', () => {
-  if (get('guide-action').hash === '#mission-prediction') {
-    get('mission-prediction').open = true;
-    get('mission-prediction').querySelector('summary').focus();
-  }
 });
 get('restart').addEventListener('click', window.replayEchoStage);
 get('toggle').addEventListener('click', () => {

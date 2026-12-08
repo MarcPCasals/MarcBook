@@ -6,7 +6,7 @@
   const trials = {
     1: {
       title: 'Tester l’appareil de mesure',
-      scene: 'Au premier essai, l’espace garde la même taille. Ton appareil mesure l’écart entre deux crêtes.',
+      scene: 'Pour ce premier essai, l’espace garde la même taille. Tu peux garder la lumière bleue.',
       forecast: 'À l’arrivée, la longueur d’onde sera…',
       predictions: [['smaller', 'plus petite'], ['same', 'la même'], ['larger', 'plus grande']],
       expected: () => 'same',
@@ -62,12 +62,12 @@
 
   get('prediction').innerHTML = `
     <details id="mission-prediction">
-      <summary>Mon idée avant le voyage <span>(au choix)</span></summary>
+      <summary>Mon idée avant le voyage <span>(si tu veux)</span></summary>
       <fieldset><legend id="mission-question"></legend>
         <div class="mission-choices" id="mission-guesses"></div>
       </fieldset>
     </details>
-    <p id="mission-observe"><strong>J’observe</strong> <span></span> <a href="#mission-title" id="mission-explain-link" hidden>Répondre ↓</a></p>`;
+    <p id="mission-observe"><strong>À toi</strong> <span></span></p>`;
   get('missions').innerHTML = `
     <h2 id="mission-title" tabindex="-1"></h2>
     <p id="mission-task"><span></span> <a id="mission-task-link" href="#toggle"></a></p>
@@ -92,7 +92,8 @@
         </li>
         <li id="mission-reading-step">
           <div id="mission-reading"><label id="mission-nm-label" for="mission-nm"></label>
-            <input type="number" inputmode="numeric" id="mission-nm" min="1" max="1000" step="1" required>
+            <input type="number" inputmode="numeric" id="mission-nm" min="1" max="1000" step="1" required aria-describedby="mission-reading-help">
+            <small id="mission-reading-help">Recopie le nombre affiché près de « Les deux crêtes ».</small>
           </div>
         </li>
         <li>
@@ -126,7 +127,8 @@
     const trial = trials[flight.step];
     prediction = null;
     get('mission-prediction').open = false;
-    get('mission-prediction').querySelector('summary span').textContent = '(au choix)';
+    get('mission-prediction').querySelector('summary').firstChild.nodeValue = flight.step === 3 ? 'Mon idée avant l’arrêt ' : 'Mon idée avant le voyage ';
+    get('mission-prediction').querySelector('summary span').textContent = '(si tu veux)';
     get('mission-scene').textContent = trial.scene;
     get('mission-question').textContent = trial.forecast;
     setOptions('mission-guesses', 'mission-guess', trial.predictions);
@@ -151,16 +153,20 @@
   function nextObservation(state) {
     if (state.stagePassed) return null;
     if (!state.arrived) {
-      if (state.step === 3 && !state.frozen) return {
-        text: 'Arrête l’expansion pendant le voyage.', link: 'Aller au bouton', target: '#freeze'
+      if (state.step === 3 && !state.frozen && (state.playing || state.waiting)) return {
+        text: 'Appuie sur « Arrêter l’expansion ». Puis suis la lumière.', link: 'Aller au bouton « Arrêter l’expansion »', target: '#freeze'
       };
-      const text = state.playing ? 'Attends que la lumière arrive.' : 'Appuie sur « Lire » pour faire avancer la lumière.';
-      return {text, link: 'Voir le voyage', target: '#toggle'};
+      return state.playing
+        ? {text: trials[state.step].observe, link: 'Voir le voyage', target: '#space-figure'}
+        : {text: state.step === 2 && state.canPredict ? 'Compte les cases entre A et B. Puis appuie sur « Lire ».' : 'Appuie sur « Lire » pour faire avancer la lumière.', link: 'Aller au bouton « Lire »', target: '#toggle'};
     }
     if (window.isEchoTeacherMode()) return null;
-    if (state.step === 2 && !state.pointsFound) return {
-      text: 'Montre ce qui a grandi sur chaque dessin.', link: 'Voir les dessins', target: '#space-figure'
-    };
+    if (state.step === 2 && !state.pointsFound) {
+      const spaceFound = get('point-space').getAttribute('aria-pressed') === 'true';
+      return spaceFound
+        ? {text: 'Touche la zone en pointillés entre les deux crêtes.', link: 'Voir la zone entre les crêtes', target: '#point-wave'}
+        : {text: 'Touche la zone en pointillés entre A et B.', link: 'Voir la zone entre A et B', target: '#point-space'};
+    }
     if (state.step === 3 && !state.stopReviewed) return {
       text: 'Réponds aux questions sous les trois mesures.', link: 'Voir les mesures', target: '#stop-prompt'
     };
@@ -170,7 +176,7 @@
   function recordPrediction(input) {
     prediction = input.value;
     get('mission-prediction').querySelector('summary span').textContent = '(choix gardé)';
-    get('mission-recall').textContent = 'Mon idée avant le voyage : ' + input.closest('label').textContent;
+    get('mission-recall').textContent = 'Mon idée de départ · ' + input.closest('label').textContent;
   }
   get('mission-guesses').addEventListener('change', event => {
     if (flight.canPredict) recordPrediction(event.target);
@@ -205,21 +211,16 @@
     const pre = get('mission-prediction');
     pre.hidden = !next.canPredict;
     if (pre.hidden) pre.open = false;
-    get('mission-observe').querySelector('span').textContent = trials[next.step].observe;
     const action = get('guide-action');
     const below = get('mission-explain-link');
-    action.hidden = !next.arrived && !next.canPredict;
-    below.hidden = !next.arrived;
-    if (next.arrived) {
-      const text = gate ? gate.link : passed ? 'Continuer le jeu' : 'Répondre à la question';
-      const target = gate ? gate.target : passed ? '#mission-continue' : '#mission-title';
-      for (const link of [action, below]) {
-        link.textContent = text + ' ↓';
-        link.href = target;
-      }
-    } else {
-      action.textContent = 'Donner mon idée ↓';
-      action.href = '#mission-prediction';
+    const task = gate || (passed
+      ? {text: 'Tu as réussi cette étape.', link: 'Continuer le jeu', target: '#mission-continue'}
+      : {text: 'Le voyage est terminé. Réponds aux questions.', link: 'Aller aux questions', target: '#mission-title'});
+    get('mission-observe').querySelector('span').textContent = task.text;
+    get('flight-next').hidden = !next.arrived;
+    for (const link of [action, below]) {
+      link.textContent = task.link;
+      link.href = task.target;
     }
     get('mission-task').hidden = !gate && !passed;
     get('mission-task-link').hidden = !gate;
@@ -250,7 +251,7 @@
       return;
     }
     if (trial.reading && get('mission-nm').valueAsNumber !== flight.nm) {
-      feedback.textContent = 'Essaie encore. Écris le nombre affiché à l’arrivée.';
+      feedback.textContent = 'Regarde le nombre en nm près de « Les deux crêtes ». Écris seulement le nombre.';
       get('mission-nm').focus();
       return;
     }

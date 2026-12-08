@@ -18,9 +18,9 @@
       <button type="button" data-final-stage="0" aria-controls="echo-shift">1 · Signal</button>
       <button type="button" data-final-stage="1" aria-controls="echo-refs">2 · Catalogue</button>
       <button type="button" data-final-stage="2" aria-controls="echo-estimate">3 · Distance</button>
-      <button type="button" data-final-stage="3" aria-controls="echo-report">Résultat</button>
+      <button type="button" data-final-stage="3" aria-controls="echo-report">Bilan et cahier</button>
     </div>
-    <p id="echo-final-brief">Ta mission est de placer Écho sur la carte.</p>
+    <p id="echo-final-brief">Tu as tes trois preuves. Compare maintenant le signal d’Écho avec celui des galaxies du catalogue.</p>
 
     <form id="echo-shift">
       <h3 id="echo-shift-title" tabindex="-1">1 sur 3 · Le signal d’Écho</h3>
@@ -87,11 +87,9 @@
 
     <p id="echo-feedback" role="status"></p>
     <div id="echo-report" hidden>
-      <h3 id="echo-report-title" tabindex="-1">Tu as trouvé Écho !</h3>
-      <ul class="instruction-points">
-        <li>La mesure d’Écho (${signal.received} nm) se trouve entre celle de ${lower.name} (${lower.received} nm) et celle de ${upper.name} (${upper.received} nm).</li>
-        <li>Dans ce jeu, Écho se trouve <strong>entre ${lower.distance} et ${upper.distance} milliards d’années-lumière</strong> de l’observatoire.</li>
-      </ul>
+      <h3 id="echo-report-title" tabindex="-1">Écho est entre ${lower.distance} et ${upper.distance} milliards d’années-lumière de l’observatoire.</h3>
+      <p>La lumière d’Écho est partie à <strong>${signal.emitted} nm</strong>. Le télescope la reçoit à <strong>${signal.received} nm</strong>.</p>
+      <p>Dans le catalogue du jeu, ${signal.received} nm est entre ${lower.received} nm (${lower.name}) et ${upper.received} nm (${upper.name}). Leurs distances donnent les deux limites sur la carte.</p>
       <figure class="echo-map" aria-label="Carte des distances dans le jeu">
         <figcaption>Distance en milliards d’années-lumière</figcaption>
         <div class="echo-axis">
@@ -100,6 +98,28 @@
           ${references.map(ref => `<span class="echo-tick" style="left:${100 * ref.distance / upper.distance}%">${ref.distance}<small>${ref.name}</small></span>`).join('')}
         </div>
       </figure>
+      <div class="echo-bilan">
+        <section aria-labelledby="echo-lessons"><h3 id="echo-lessons">Ce que tu as observé</h3>
+          <ul class="instruction-points">
+            <li><strong>Sans expansion</strong>, la lumière avance. La distance entre deux crêtes reste la même.</li>
+            <li><strong>Avec l’expansion</strong>, l’espace grandit entre les galaxies. Les crêtes s’écartent aussi. C’est la longueur d’onde qui augmente.</li>
+            <li><strong>Quand l’expansion s’arrête</strong>, la lumière avance encore. Les crêtes gardent le même écart.</li>
+          </ul>
+        </section>
+        <section class="echo-notebook" aria-labelledby="echo-notebook-title"><h3 id="echo-notebook-title">Dans ton cahier</h3>
+          <ol class="instruction-points">
+            <li><strong>Dessine</strong> deux crêtes au départ, puis deux crêtes à l’arrivée avec expansion. Ajoute une flèche pour montrer la longueur d’onde sur chaque dessin.</li>
+            <li><strong>Place une autre galaxie.</strong> Sa lumière part aussi à ${signal.emitted} nm. Elle arrive à <strong>600 nm</strong>. Complète la phrase avec le catalogue.</li>
+          </ol>
+          <p class="echo-sentence">« 600 nm est entre … nm et … nm. Ma galaxie est donc entre … et … milliards d’années-lumière. »</p>
+          <details class="echo-word"><summary>Revoir le catalogue</summary>
+            <table><caption>Distances en milliards d’années-lumière</caption>
+              <thead><tr><th scope="col">Galaxie</th><th scope="col">Signal reçu</th><th scope="col">Distance</th></tr></thead>
+              <tbody>${references.map(ref => `<tr><th scope="row">${ref.name}</th><td>${ref.received} nm</td><td>${ref.distance}</td></tr>`).join('')}</tbody>
+            </table>
+          </details>
+        </section>
+      </div>
     </div>
     <button type="button" id="echo-retry-final">Refaire le défi final</button>
     <dialog id="echo-retry-dialog" aria-labelledby="echo-retry-title">
@@ -122,6 +142,7 @@
 
   function showStage(next) {
     stage = next;
+    get('title').textContent = stage === 3 ? 'Mission accomplie · Le bilan d’Écho' : 'Défi final · Où est Écho ?';
     for (const [index, panel] of panels.entries()) panel.hidden = index !== stage;
     for (const [index, button] of shortcuts.entries()) {
       if (index === stage) button.setAttribute('aria-current', 'step');

@@ -137,7 +137,7 @@
     }
     game.evidence.push(proof);
     save();
-    const next = n < 3 ? 'Étape suivante : ' + names[n] + '.' : 'Tu peux ouvrir la carte d’Écho.';
+    const next = n < 3 ? 'Tu passes à l’étape ' + (n + 1) + '.' : 'La carte d’Écho est ouverte.';
     const revised = outcome?.revised ? ' Ta mesure t’a aidé à changer de réponse.' : '';
     open(n + 1, 'Étape réussie !' + revised + ' ' + next);
   };
@@ -153,7 +153,7 @@
     game.complete = true;
     save();
     refreshRoute();
-    el('echo-transmission').textContent = 'Bravo ! Tu as trouvé où placer Écho.';
+    el('echo-transmission').textContent = 'Tu as trouvé Écho ! Termine la mission dans ton cahier.';
   });
   stations.forEach((button, i) => button.addEventListener('click', () => {
     if (page !== i + 1) open(i + 1);
