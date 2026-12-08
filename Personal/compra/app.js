@@ -1,13 +1,13 @@
 import {observeActivity} from './activity.js?v=16';
-import {priceViews} from './price-views.js?v=18';
-import {recipeViews} from './recipe-views.js?v=18';
-import {recipeOrigin} from './recipes.js?v=18';
+import {priceViews} from './price-views.js?v=19';
+import {recipeViews} from './recipe-views.js?v=19';
+import {recipeOrigin} from './recipes.js?v=19';
 import { observeAccount, login, logout } from './firebase.js';
 import { categories, entriesFor, suggestions, key } from './catalog.js?v=11';
 import { calendarDay, dueProducts, favoriteProducts } from './recommendations.js?v=8';
-import { watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError, watchRecipes, saveRecipe, deleteRecipe, setInStock, cancelRecipe, applyRecipe, cookRecipe } from './shopping.js?v=18';
+import { watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError, watchRecipes, saveRecipe, deleteRecipe, setInStock, cancelRecipe, applyRecipe, cookRecipe } from './shopping.js?v=19';
 
-import { saveOffersSnapshot, saveRecipesSnapshot, readTrip, saveCatalogSnapshot, savePatternSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, transferPending, tripOwners, projectChanges } from './trip.js?v=18';
+import { writeRecipeDraft, saveOffersSnapshot, saveRecipesSnapshot, readTrip, saveCatalogSnapshot, savePatternSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, transferPending, tripOwners, projectChanges } from './trip.js?v=19';
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -95,7 +95,7 @@ const prices = priceViews({
       if (product) return addFromCatalog(product, true, section);
     }
   },
-  save(original, fields, market) {
+  save(original, fields, market, newSection) {
     const section = tabs.find(t => confirmed.has(t)) ?? tabs.find(t => lists[t]);
     const saved = () => {
       if (market) rememberStore(fields.store);
@@ -104,7 +104,7 @@ const prices = priceViews({
     const local = market ? () => storeAction({type:'price', section, original, fields, at:Date.now()}, saved) : undefined;
     if (local && queueFor(section)) return local();
     if (!section || !navigator.onLine) { formStatus('Cal connexió per desar un preu.'); return; }
-    perform(section, () => changeOffer(uid, ownerId, original, fields), saved, local);
+    perform(section, () => changeOffer(uid, ownerId, original, fields, false, newSection), saved, local);
   },
   check:({section,id,product}) => toggleProduct(section, id, product)
 });
@@ -125,7 +125,8 @@ function kitchenState() {
   else if (!navigator.onLine) notice = ready ? 'Sense cobertura. Pots consultar les receptes i el rebost desats. Per fer-hi canvis cal connexió.' : 'Obre la cuina amb connexió una primera vegada.';
   else if (!ready) notice = 'Carregant la cuina compartida…';
   else if (trip?.pending.length) notice = 'Esperant que se sincronitzin els canvis de la compra…';
-  return {recipes:recipes ?? [], catalog:tabs.flatMap(section => [...catalog(section).values()].map(p => ({...p,section}))), products:lists, ready, writable, notice};
+  else if (!writable && !busy && !writingLocal) notice = 'Esperant confirmació de la connexió amb la llar…';
+  return {recipes:recipes ?? [], drafts:trip?.recipeDrafts ?? {}, catalog:tabs.flatMap(section => [...catalog(section).values()].map(p => ({...p,section}))), products:lists, ready, writable, notice};
 }
 
 const kitchenAction = operation => async (...args) => {
@@ -138,6 +139,12 @@ const kitchenAction = operation => async (...args) => {
   }
 };
 const kitchen = recipeViews({
+  async storeDraft(id, draft) {
+    const version = session, user = uid, owner = ownerId;
+    if (!user || !owner) throw new Error('Obre la llar per desar l’esborrany.');
+    const updated = await writeRecipeDraft(user,owner,id,draft);
+    if (session === version) { trip = updated; channel?.postMessage({user,owner}); }
+  },
   state:kitchenState, saveRecipe:kitchenAction(saveRecipe), deleteRecipe:kitchenAction(deleteRecipe),
   setStock:kitchenAction(setInStock), planRecipe:kitchenAction(applyRecipe), finishRecipe:kitchenAction(cookRecipe), cancelPlan:kitchenAction(cancelRecipe)
 });

@@ -1,6 +1,6 @@
 import {productPicker} from './product-picker.js?v=14';
 import {key} from './catalog.js';
-import {recipeOrigin} from './recipes.js?v=18';
+import {recipeOrigin} from './recipes.js?v=19';
 import {euros, measure, packSize, purchasePlan, compareOffers, readOffer} from './prices.js?v=15';
 
 const $ = selector => document.querySelector(selector);
@@ -52,6 +52,8 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
     editing = original;
     $('#price-title').textContent = original ? 'Edita el preu' : 'Anota un preu';
     $('#price-product').value = original?.product ?? product;
+    $('#price-section').value = 'menjar';
+    updateCatalogField();
     $('#price-store').value = original?.store ?? (market ? $('#market-store').value.trim() : '');
     $('#price-product').readOnly = Boolean(original || market);
     $('#price-store').readOnly = Boolean(original && !market);
@@ -64,6 +66,7 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
     $('#price-form .form-status').textContent = '';
     if (product && !original) $('#price-product').onchange();
     if (market) selectMarketOffer();
+    showExistingOffer();
     pickers.forEach(p=>p.refresh());
     $('#price-editor').showModal();
     $(original || (market && $('#price-store').value) ? '#pack-price' : product ? '#price-store' : '#price-product').focus();
@@ -84,9 +87,25 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
     $('#price-title').textContent = known ? 'Actualitza el preu' : 'Anota un preu';
     $('#delete-price').hidden = true;
   }
+  function existingOffer() {
+    if (editing || marketProduct) return;
+    const product = key($('#price-product').value), store = key($('#price-store').value);
+    return state().offers.find(o => key(o.product) === product && key(o.store) === store);
+  }
+  function showExistingOffer() { $('#existing-offer').hidden = !existingOffer(); }
+  $('#existing-offer').onclick = () => { const existing = existingOffer(); if (existing) open(existing); };
   $('#price-store').onchange = selectMarketOffer;
+  $('#price-store').addEventListener('input', showExistingOffer);
+  $('#price-product').addEventListener('input', showExistingOffer);
+  function updateCatalogField() {
+    const name = $('#price-product').value.trim();
+    $('#price-section-field').hidden = !name || Boolean(marketProduct || findProduct(name));
+  }
+  $('#price-product').addEventListener('input',updateCatalogField);
 
   $('#price-product').onchange = () => {
+    showExistingOffer();
+    updateCatalogField();
     if (editing) return;
     const known = state().offers.find(o => key(o.product) === key($('#price-product').value));
     if (known) {
@@ -94,7 +113,7 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
       $('#pack-size').value = String(packSize(known)).replace('.', ',');
     }
   };
-  const productNames = () => [...new Map(names().map(name=>[key(name),name])).values()];
+  const productNames = () => [...new Map([...state().offers.map(o=>o.product),...names()].map(name=>[key(name),name])).values()];
   const pickers = [
     productPicker($('#price-search'),productNames,()=>render()),
     productPicker($('#plan-search'),productNames,()=>render()),
@@ -113,7 +132,11 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
       $('#price-form .form-status').textContent = error.message;
       return;
     }
-    save(editing, offer, Boolean(marketProduct));
+    if (existingOffer()) {
+      $('#price-form .form-status').textContent = 'Aquest producte ja té preu en aquest supermercat. Obre el preu desat per actualitzar-lo.';
+      showExistingOffer(); $('#existing-offer').focus(); return;
+    }
+    save(editing, offer, Boolean(marketProduct), $('#price-section-field').hidden ? null : $('#price-section').value);
   };
   $('#delete-price').onclick = () => {
     if (editing && window.confirm('Vols eliminar el preu de ' + editing.product + ' a ' + editing.store + '?')) save(editing, null);
@@ -161,8 +184,10 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
     card.id = 'product-comparison';
     const pending = Object.values(lists).flatMap(rows=>Object.values(rows)).find(p=>!p.bought && key(p.name)===key(product.name));
     const toolbar = node('div',null,'comparison-actions');
-    const add = action(pending ? '✓ Ja és a la llista' : '+ Afegeix a la llista',()=>addProduct(product.name));
-    add.disabled = Boolean(pending) || locked;
+    const needsCatalog = !findProduct(product.name);
+    const add = action(pending ? '✓ Ja és a la llista' : needsCatalog ? 'Completa la fitxa del catàleg' : '+ Afegeix a la llista',
+      ()=>needsCatalog ? open(choices[0]) : addProduct(product.name));
+    add.disabled = Boolean(pending) || locked || (needsCatalog && !writable);
     if (!pending) add.classList.add('primary');
     toolbar.append(add);
     if (product.quantity) toolbar.append(node('small','Quantitat habitual · ' + product.quantity));
@@ -201,7 +226,8 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
     results.replaceChildren();
     if (!ready || !lists.menjar || !lists.llar) return;
     const term = key($('#plan-search').value);
-    const match = term && findProduct($('#plan-search').value);
+    const priced = term && offers.find(o => key(o.product) === term);
+    const match = term && (findProduct($('#plan-search').value) || (priced && {product:{name:priced.product}}));
     $('#store-filter').hidden = Boolean(match);
     $('label[for="store-filter"]').hidden = Boolean(match);
     if (match) { compareProduct(match.product, data); return; }

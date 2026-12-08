@@ -137,6 +137,17 @@ export function removeRecipeUse(row, recipe) {
   return {quantity, recipeUses:remaining, recipeBaseline:remaining.length ? baseline : quantity};
 }
 
+// Keep purchases historical. A legacy plan without a serving count can carry
+// the new title, but its ingredient quantities cannot be reliably rescaled.
+export function revisedContribution(row, current, edited, ingredient) {
+  if (!row.bought && current.plannedServings) {
+    return deriveIngredientRow({...current,...edited}, ingredient,current.plannedServings,row);
+  }
+  if (current.name === edited.name) return null;
+  return {recipeUses:row.recipeUses.map(use => use.recipeId === current.id && use.round === current.round ?
+    {...use,name:edited.name} : use)};
+}
+
 // A recipe-only row can leave the list. Older rows have no origin marker, so
 // keep them when their last recipe is removed, just like a manual addition.
 export function cancellationChanges(recipe, products) {

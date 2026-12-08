@@ -32,6 +32,13 @@ async function record(user, owner, mode, update) {
 }
 
 export const readTrip = (user, owner) => record(user, owner, 'readonly');
+export function writeRecipeDraft(user, owner, id, draft) {
+  return record(user,owner,'readwrite', trip => {
+    trip.recipeDrafts ??= {};
+    if (draft) trip.recipeDrafts[id] = draft;
+    else delete trip.recipeDrafts[id];
+  });
+}
 function snapshotRows(products) {
   // Store plain display data. Firestore timestamps and SDK objects stay in Firestore.
   return Object.fromEntries(Object.entries(products).map(([id, product]) => {

@@ -1,8 +1,8 @@
 import { collection, doc, getDocFromServer, getDocsFromServer, query, where, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
 import {recordChange} from './activity.js?v=16';
 import {catalogRef, hashId, list, ProductError} from './shopping-refs.js?v=16';
-import {recipesUsing, renameIngredient} from './recipe-store.js?v=18';
-export {watchRecipes, saveRecipe, deleteRecipe, cookRecipe, setInStock, cancelRecipe, applyRecipe} from './recipe-store.js?v=18';
+import {recipesUsing, renameIngredient} from './recipe-store.js?v=19';
+export {watchRecipes, saveRecipe, deleteRecipe, cookRecipe, setInStock, cancelRecipe, applyRecipe} from './recipe-store.js?v=19';
 import { auth, db } from './firebase.js';
 
 import { calendarDay, isPostponed, purchasePatterns } from './recommendations.js?v=8';
@@ -81,7 +81,7 @@ async function priceRef(uid, owner, product, store) {
   return doc(offers(uid, owner), await hashId(JSON.stringify([key(product), key(store)])));
 }
 
-export async function changeOffer(uid, owner, original, fields, replay = false) {
+export async function changeOffer(uid, owner, original, fields, replay = false, newSection = null) {
   const {product, store} = original ?? fields;
   const ref = await priceRef(uid, owner, product, store);
   const catalogRefs = await Promise.all(['menjar','llar'].map(tab => catalogRef(list(uid,owner,tab),product)));
@@ -97,6 +97,11 @@ export async function changeOffer(uid, owner, original, fields, replay = false) 
       throw new ProductError('El preu ha canviat. Tanca la fitxa i torna-la a obrir.');
     }
     recordChange(tx, uid, owner, 'price');
+    if (fields && ['menjar','llar'].includes(newSection) && !catalog.some(s => s.exists() && !s.data().removed)) {
+      const target = catalog[newSection === 'menjar' ? 0 : 1];
+      const defaults = target.data() ?? initialCatalog[newSection].get(key(product)) ?? {name:product, quantity:'', category:'Altres'};
+      tx.set(target.ref,{name:defaults.name, quantity:defaults.quantity, category:defaults.category, removed:false},{merge:true});
+    }
     if (fields) tx.set(ref, {...fields, updatedAt:serverTimestamp()});
     else tx.delete(ref);
   });

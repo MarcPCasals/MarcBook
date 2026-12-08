@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cancellationChanges, cancellationSummary, deriveIngredientRow, discoverRecipes, ingredientKey, removeRecipeUse, reviewRecipe, scaleQuantity} from '../../Personal/compra/recipes.js';
+import {revisedContribution, cancellationChanges, cancellationSummary, deriveIngredientRow, discoverRecipes, ingredientKey, removeRecipeUse, reviewRecipe, scaleQuantity} from '../../Personal/compra/recipes.js';
 
 const eggs = {section:'menjar', name:'Ous', quantity:'4'};
 const tortilla = {id:'t', name:'Truita', servings:2, round:1, ingredients:[eggs]};
@@ -94,4 +94,17 @@ test('Canviar els plans conserva la compra manual, els altres plats i els compra
   const original = cancellationSummary(changes);
   products.menjar.shared = {...products.menjar.shared,quantity:'9'};
   assert.notEqual(cancellationSummary(cancellationChanges(tortilla,products)),original);
+});
+
+test('Editar una recepta prevista recalcula només els pendents vinculats amb les racions escollides', () => {
+  const current = {...tortilla, plannedServings:4};
+  const ingredient = {...eggs,quantity:'3'};
+  const edited = {...tortilla,name:'Truita nova',ingredients:[ingredient]};
+  const row = apply(cake,apply(current,null,4));
+  assert.equal(revisedContribution(row,current,edited,ingredient).quantity,'8 ous');
+  assert.equal(revisedContribution(row,current,{...edited,servings:4},ingredient).quantity,'5 ous');
+  const historical = revisedContribution({...row,bought:true},current,edited,ingredient);
+  assert.equal(historical.quantity,undefined);
+  assert.deepEqual(historical.recipeUses.map(u=>u.name), ['Truita nova','Pastís']);
+  assert.equal(revisedContribution(row,{...current,plannedServings:0},tortilla,ingredient),null);
 });

@@ -2,7 +2,7 @@ import {collection, doc, getDocsFromServer, onSnapshot, query, runTransaction, s
 import {db} from './firebase.js';
 import {recordChange} from './activity.js?v=16';
 import {initialCatalog, key} from './catalog.js?v=11';
-import {deriveIngredientRow, ingredientKey, removeRecipeUse, cancellationChanges, cancellationSummary} from './recipes.js?v=18';
+import {deriveIngredientRow, ingredientKey, removeRecipeUse, revisedContribution, cancellationChanges, cancellationSummary} from './recipes.js?v=19';
 import {catalogRef, list, ProductError} from './shopping-refs.js?v=16';
 
 const sections = ['menjar', 'llar'];
@@ -74,21 +74,45 @@ function writeLists(tx, lists) {
   }
 }
 
-function detachUses(tx, lists, recipe, edited) {
-  for (const [section, area] of Object.entries(lists)) {
+function detachUses(tx, lists, recipe) {
+  for (const area of Object.values(lists)) {
     for (const [id, row] of Object.entries(area.rows)) {
       if (!row.recipeUses?.some(use => use.recipeId === recipe.id && use.round === recipe.round)) continue;
-      if (edited?.ingredientKeys.includes(ingredientKey({section,name:row.name}))) {
-        if (edited.name === recipe.name) continue;
-        const recipeUses = row.recipeUses.map(use => use.recipeId === recipe.id ? {...use, name:edited.name} : use);
-        area.rows[id] = {...row, recipeUses};
-      } else {
-        area.rows[id] = {...row, ...removeRecipeUse(row, recipe)};
-      }
+      area.rows[id] = {...row, ...removeRecipeUse(row, recipe)};
       area.changed = true;
     }
   }
   writeLists(tx, lists);
+}
+
+function removeContribution(area, id, effect, patch) {
+  if (effect === 'remove') delete area.rows[id];
+  else {
+    const row = {...area.rows[id], ...patch};
+    if (!patch.recipeUses.length) {
+      delete row.recipeUses;
+      delete row.recipeBaseline;
+      delete row.recipeSource;
+      delete row.recipePreviousQuantity;
+    }
+    area.rows[id] = row;
+  }
+  area.changed = true;
+}
+
+function updatePlannedIngredients(tx, lists, current, edited) {
+  const ingredients = new Map(edited.ingredients.map(i => [ingredientKey(i),i]));
+  const products = Object.fromEntries(Object.entries(lists).map(([section,area]) => [section,area.rows]));
+  for (const {section,id,effect,patch} of cancellationChanges(current,products)) {
+    const area = lists[section], row = area.rows[id];
+    const ingredient = ingredients.get(ingredientKey({section,name:row.name}));
+    if (!ingredient) { removeContribution(area,id,effect,patch); continue; }
+    const fields = revisedContribution(row,current,edited,ingredient);
+    if (!fields) continue;
+    area.rows[id] = {...row,...fields};
+    area.changed = true;
+  }
+  writeLists(tx,lists);
 }
 
 async function readIngredients(tx, uid, owner, ingredients) {
@@ -120,7 +144,7 @@ export async function saveRecipe(uid, owner, original, fields) {
       if (!saved || saved.removed) tx.set(stock[n].ref, {...known, removed:false}, {merge:true});
       return {...i, name:known.name};
     });
-    if (current) detachUses(tx, lists, current, data);
+    if (current) updatePlannedIngredients(tx, lists, current, {...data,ingredients});
     tx.set(ref, {...data, ingredients, version, round:current?.round ?? 1, plannedServings:current?.plannedServings ?? 0});
     recordChange(tx, uid, owner, 'recipe');
   });
@@ -231,19 +255,7 @@ export function cancelRecipe(uid, owner, original, preview) {
       throw new ProductError('La compra ha canviat. Tanca la revisió i comprova les quantitats noves.');
     }
     for (const {section,id,effect,patch} of changes) {
-      const area = lists[section];
-      if (effect === 'remove') delete area.rows[id];
-      else {
-        const row = {...area.rows[id], ...patch};
-        if (!patch.recipeUses.length) {
-          delete row.recipeUses;
-          delete row.recipeBaseline;
-          delete row.recipeSource;
-          delete row.recipePreviousQuantity;
-        }
-        area.rows[id] = row;
-      }
-      area.changed = true;
+      removeContribution(lists[section],id,effect,patch);
     }
     writeLists(tx, lists);
     tx.update(ref, {plannedServings:0, round:recipe.round + 1, version:crypto.randomUUID()});
