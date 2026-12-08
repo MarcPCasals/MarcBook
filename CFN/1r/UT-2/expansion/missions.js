@@ -119,9 +119,15 @@
       input.name = name;
       input.value = value;
       input.required = name === 'mission-proof';
+      const choice = document.createElement('div');
+      choice.className = 'word-choice';
       const label = document.createElement('label');
-      label.append(input, document.createTextNode(caption));
-      container.append(label);
+      const text = document.createElement('span');
+      text.textContent = caption;
+      input.setAttribute('aria-label', caption);
+      label.append(input);
+      choice.append(label, text);
+      container.append(choice);
     }
   }
 
@@ -178,7 +184,7 @@
   function recordPrediction(input) {
     prediction = input.value;
     get('mission-prediction').querySelector('summary span').textContent = '(choix gardé)';
-    get('mission-recall').textContent = 'Mon idée de départ · ' + input.closest('label').textContent;
+    get('mission-recall').textContent = 'Mon idée de départ · ' + input.getAttribute('aria-label');
   }
   get('mission-guesses').addEventListener('change', event => {
     if (flight.canPredict) recordPrediction(event.target);

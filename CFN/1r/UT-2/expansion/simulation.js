@@ -329,6 +329,14 @@ get('freeze').addEventListener('click', () => {
 for (const event of ['echo-teacher-open', 'echo-reading-open']) {
   document.addEventListener(event, () => { if (playing) pause(); });
 }
+// Keep the flight and its current instructions in place while a definition is open.
+document.addEventListener('echo-word-open', () => {
+  cancelAnimationFrame(frameId);
+  previousFrame = null;
+});
+document.addEventListener('echo-word-close', () => {
+  if (playing && !document.hidden) frameId = requestAnimationFrame(frame);
+});
 document.addEventListener('visibilitychange', () => { if (document.hidden && playing) pause(); });
 new ResizeObserver(resize).observe(get('wave'));
 window.startEchoCampaign();

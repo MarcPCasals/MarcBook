@@ -31,9 +31,9 @@
       <fieldset>
         <legend>À l’arrivée, les crêtes sont plus loin l’une de l’autre. Pourquoi ?</legend>
         <div class="echo-options">
-          <label><input id="echo-shift-same" type="radio" name="echo-shift" value="same" required> Elles avaient déjà cet écart au départ.</label>
-          <label><input id="echo-shift-longer" type="radio" name="echo-shift" value="longer"> L’espace s’est agrandi pendant le voyage.</label>
-          <label><input id="echo-shift-travel" type="radio" name="echo-shift" value="travel"> Les crêtes s’écartent juste parce que le voyage dure longtemps.</label>
+          <div class="word-choice"><label><input id="echo-shift-same" type="radio" name="echo-shift" value="same" aria-labelledby="shift-same-text" required></label><span id="shift-same-text">Elles avaient déjà cet écart au départ.</span></div>
+          <div class="word-choice"><label><input id="echo-shift-longer" type="radio" name="echo-shift" value="longer" aria-labelledby="shift-longer-text"></label><span id="shift-longer-text">L’espace s’est agrandi pendant le voyage.</span></div>
+          <div class="word-choice"><label><input id="echo-shift-travel" type="radio" name="echo-shift" value="travel" aria-labelledby="shift-travel-text"></label><span id="shift-travel-text">Les crêtes s’écartent juste parce que le voyage dure longtemps.</span></div>
         </div>
       </fieldset>
       <button id="echo-check-shift">Vérifier ma réponse</button>
