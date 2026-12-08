@@ -44,7 +44,9 @@ function snapshotRows(products) {
   return Object.fromEntries(Object.entries(products).map(([id, product]) => {
     const {name, category, quantity, bought} = product;
     const row = {name,category,quantity,bought};
-    for (const field of ['recipeUses','recipeBaseline','recipeSource','recipePreviousQuantity']) {
+    const purchaseAt = product.purchaseAt || product.boughtAt?.toMillis?.();
+    if (purchaseAt) row.purchaseAt = purchaseAt;
+    for (const field of ['purchasedQuantity','recipeUses','recipeBaseline','recipeSource','recipePreviousQuantity']) {
       if (product[field] !== undefined) row[field] = product[field];
     }
     return [id,row];
@@ -56,7 +58,7 @@ export function saveSnapshot(user, owner, section, products) {
 export function saveCatalogSnapshot(user, owner, section, entries) {
   return record(user, owner, 'readwrite', trip => {
     trip.catalog ??= {};
-    trip.catalog[section] = entries.map(({name, category, quantity, favorite, removed, renamedTo, inStock, stockQuantity, availability}) => ({name, category, quantity, favorite, removed, renamedTo, inStock, stockQuantity, availability}));
+    trip.catalog[section] = entries.map(({name, category, quantity, favorite, removed, renamedTo, inStock, stockQuantity, availability, cycle, durations}) => ({name, category, quantity, favorite, removed, renamedTo, inStock, stockQuantity, availability, cycle, durations}));
   });
 }
 export function saveRecipesSnapshot(user, owner, recipes) {
@@ -133,6 +135,10 @@ export function projectChanges(products, actions, section) {
       const previous = rows[action.id];
       if (previous) {
         const row = {...previous, bought:action.bought};
+        if (action.bought && action.options?.purchase) {
+          row.purchasedQuantity = action.options.purchase.amount;
+          row.purchaseAt = action.options.purchase.at;
+        }
         if (!action.bought && previous.bought) {
           delete row.recipeUses;
           delete row.recipeBaseline;

@@ -41,7 +41,18 @@ export function isPostponed(snoozedAt, lastAt, today) {
 }
 
 export function dueProducts(patterns, pendingNames, catalog, today) {
-  return patterns.filter(({name, lastAt, dueDay}) => {
+  const candidates = new Map(patterns.map(p => [key(p.name),p]));
+  for (const [id,entry] of catalog) {
+    const cycle = entry.cycle;
+    if (!cycle?.at) continue;
+    if (cycle.outcome) { candidates.delete(id); continue; }
+    const duration = typicalDuration(entry);
+    const pattern = candidates.get(id);
+    const interval = duration?.days ?? pattern?.interval;
+    if (!interval) continue;
+    candidates.set(id,{name:entry.name, interval,lastAt:cycle.at,dueDay:calendarDay(cycle.at)+interval,duration});
+  }
+  return [...candidates.values()].filter(({name, lastAt, dueDay}) => {
     const id = key(name);
     const snoozedAt = catalog.get(id)?.snoozedAt?.toMillis();
     return dueDay <= today && !pendingNames.has(id) && !isPostponed(snoozedAt, lastAt, today);
@@ -63,4 +74,15 @@ export function favoriteProducts(patterns, catalog, today) {
   }
   frequent.sort((a,b) => b.days - a.days || b.lastAt - a.lastAt || a.product.name.localeCompare(b.product.name, 'ca'));
   return [...pinned, ...frequent.slice(0,6)];
+}
+
+export function typicalDuration(entry) {
+  const history = entry?.durations || [];
+  for (const kind of ['empty','low']) {
+    const values = history.filter(s => s?.kind === kind && Number.isFinite(s.days)).map(s=>s.days).sort((a,b)=>a-b);
+    if (values.length) {
+      const mid = Math.floor(values.length/2);
+      return {days:Math.round((values[mid]+values[Math.floor((values.length-1)/2)])/2),kind,count:values.length};
+    }
+  }
 }

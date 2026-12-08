@@ -1,4 +1,5 @@
 import { collection, doc, getDocFromServer, getDocsFromServer, query, where, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
+import {purchaseTotal,purchaseDates,latestCycle,reviewDue} from './stock-review.js?v=22';
 import {recordVisit} from './availability.js?v=21';
 import {purchasedBalance} from './recipes.js?v=21';
 import {recordChange} from './activity.js?v=20';
@@ -7,7 +8,7 @@ import {recipesUsing, renameIngredient} from './recipe-store.js?v=21';
 export {watchRecipes, saveRecipe, deleteRecipe, cookRecipe, setInStock, cancelRecipe, applyRecipe} from './recipe-store.js?v=21';
 import { auth, db } from './firebase.js';
 
-import { calendarDay, isPostponed, purchasePatterns } from './recommendations.js?v=8';
+import { calendarDay, isPostponed, purchasePatterns } from './recommendations.js?v=22';
 import { entriesFor, initialCatalog, key } from './catalog.js?v=11';
 
 export {ProductError};
@@ -232,10 +233,42 @@ export async function editCatalog(uid, ownerId, tab, original, fields, replay = 
     }
     if (fields) {
       const favorite = rename && typeof current.favorite === 'boolean' ? {favorite:current.favorite} : {};
-      const count = rename ? {stockQuantity:current.stockQuantity ?? '',availability:current.availability ?? []} : stockChanged && Boolean(current?.inStock) !== fields.inStock ? {stockQuantity:''} : {};
+      const count = rename ? {stockQuantity:current.stockQuantity ?? '',availability:current.availability ?? [],cycle:current.cycle ?? {},durations:current.durations ?? []} : stockChanged && Boolean(current?.inStock) !== fields.inStock ? {stockQuantity:''} : {};
       const stock = rename && typeof current.inStock === 'boolean' ? {inStock:current.inStock} : {};
-      tx.set(target, {...count,...stock, ...fields, ...favorite, removed:false, renamedTo:''}, {merge:true});
+      const updated = {...count,...stock,...fields,...favorite,removed:false,renamedTo:''};
+      tx.set(target,updated,{mergeFields:Object.keys(updated)});
     }
+  });
+}
+
+export async function answerStockReview(uid,owner,section,name,expectedAt,outcome) {
+  if (!['stop','low','empty','still'].includes(outcome)) throw new ProductError('Tria una resposta.');
+  const ref = list(uid,owner,section), entryRef = await catalogRef(ref,name);
+  const other = list(uid,owner,section === 'menjar' ? 'llar' : 'menjar');
+  return runTransaction(db,async tx => {
+    const [entryDoc,listDoc,otherDoc] = await Promise.all([tx.get(entryRef),tx.get(ref),tx.get(other)]);
+    const products = listDoc.data()?.products ?? {};
+    const entry = entriesFor(section,products,[entryDoc.data()].filter(Boolean)).get(key(name));
+    const cycle = latestCycle(entry,purchaseDates(products).get(key(name)));
+    const now = Date.now(), today = calendarDay(now);
+    if (!entry || cycle.at !== expectedAt || !reviewDue(cycle,today)) throw new ProductError('La llar ja ha actualitzat aquest producte. Revisa la llista.');
+    const patch = {name:entry.name,category:entry.category,quantity:entry.quantity,cycle:{...cycle,outcome,reviewed:now}};
+    if (outcome !== 'still') {
+      patch.inStock = outcome === 'low';
+      patch.stockQuantity = '';
+      const sample = {kind:outcome === 'low' ? 'low' : 'empty',days:today-calendarDay(cycle.at),at:now};
+      patch.durations = [...(entry.durations || []),sample].slice(-24);
+    }
+    const exists = [...Object.values(products), ...Object.values(otherDoc.data()?.products ?? {})].some(p=>!p.bought && key(p.name) === key(name));
+    if (['low','empty'].includes(outcome) && !exists) {
+      const previous = Object.entries(products).find(([,p])=>p.bought && key(p.name) === key(name));
+      const id = previous?.[0] ?? crypto.randomUUID();
+      products[id] = {name:entry.name,category:entry.category,quantity:entry.quantity,bought:false,...(previous?.[1].purchaseToken ? {purchaseToken:previous[1].purchaseToken} : {})};
+      tx.set(ref,{products});
+      tx.set(doc(collection(ref,'additions')),{at:serverTimestamp(),items:[{name:entry.name,productId:id,source:previous?'reobert':'alta'}]});
+    }
+    tx.set(entryRef,patch,{mergeFields:Object.keys(patch)});
+    recordChange(tx,uid,owner,'pantry');
   });
 }
 
@@ -247,6 +280,11 @@ export function change(uid, ownerId, tab, modify, options = {}) {
   return runTransaction(db, async tx => {
     const snapshot = await tx.get(ref);
     const before = snapshot.data()?.products ?? {};
+    if (options.purchase) {
+      const row = before[options.purchase.id];
+      if (row?.purchaseToken === options.purchase.token) return {products:before,skipped:[]};
+      if (!row || row.bought || key(row.name) !== key(options.purchase.name)) return {products:before,skipped:[options.purchase.name]};
+    }
     if (options.favoriteName) {
       const other = await tx.get(list(uid, ownerId, tab === 'menjar' ? 'llar' : 'menjar'));
       const name = key(options.favoriteName);
@@ -306,20 +344,39 @@ export function change(uid, ownerId, tab, modify, options = {}) {
         entry.quantity = defaults?.quantity ?? '';
       }
       const purchased = item?.bought && old && !old.bought && !options.undo;
-      if (purchased && tab === 'menjar') entry.inStock = true;
-      if (purchased && known?.stockQuantity && tab === 'menjar') {
-        entry.stockQuantity = purchasedBalance(known,item.quantity,item.name);
-        item.stockReceipt = {before:known.stockQuantity, stocked:!!known.inStock, after:entry.stockQuantity};
+      if (purchased) {
+        const purchase = options.purchase;
+        if (purchase && key(item.name) !== key(purchase.name)) throw new ProductError('El producte ha canviat. Torna a obrir la compra.');
+        const at = purchase?.at ?? Date.now();
+        const amount = purchase ? purchase.amount : item.quantity;
+        if (purchase?.before && known?.inStock !== true) throw new ProductError('Ha canviat el rebost. Revisa la quantitat.');
+        let total;
+        if (purchase) {
+          try { total = purchaseTotal(known,amount,purchase.before,item.name); }
+          catch (error) { throw new ProductError(error.message); }
+        } else total = known?.stockQuantity ? purchasedBalance(known,amount,item.name) : '';
+        const previous = latestCycle(known,purchaseDates(before).get(nameKey));
+        entry.cycle = at >= (previous.at || 0) ? {at,token:purchase?.token ?? ''} : previous;
+        entry.inStock = true;
+        entry.stockQuantity = total;
+        if (purchase) item.purchaseToken = purchase.token;
+        item.purchaseAt = at;
+        item.purchasedQuantity = amount;
+        item.stockReceipt = {before:known?.stockQuantity ?? '',stocked:!!known?.inStock,after:total,previous};
       }
       if (old?.bought && item && !item.bought && old.stockReceipt) {
         const receipt = old.stockReceipt;
-        if (correction && !options.undo && known?.stockQuantity === receipt.after && known.inStock) {
+        const currentCycle = !old.purchaseAt || (known?.cycle?.at === old.purchaseAt && !known.cycle.outcome);
+        if (correction && !options.undo && currentCycle && known?.stockQuantity === receipt.after && known.inStock) {
           entry.stockQuantity = receipt.before;
           entry.inStock = receipt.stocked;
+          if (receipt.previous) entry.cycle = receipt.previous;
         }
+        delete item.purchasedQuantity;
+        delete item.purchaseAt;
         delete item.stockReceipt;
       }
-      if (!sameFields(known, entry) || 'stockQuantity' in entry || (entry.inStock && !known?.inStock)) tx.set(entryRef, entry, {merge:true});
+      if (!sameFields(known, entry) || 'stockQuantity' in entry || (entry.inStock && !known?.inStock)) tx.set(entryRef, entry, {mergeFields:Object.keys(entry)});
     });
     recordChange(tx, uid, ownerId, 'list');
     tx.set(ref, {products});

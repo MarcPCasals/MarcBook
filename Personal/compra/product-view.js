@@ -1,4 +1,5 @@
 import {availabilityByStore} from './availability.js?v=21';
+import {typicalDuration} from './recommendations.js?v=22';
 import {key} from './catalog.js';
 import {ingredientKey} from './recipes.js?v=21';
 import {compareOffers, pack, unitRate, offerDate} from './prices.js?v=20';
@@ -59,6 +60,7 @@ export function productViews({state, add, stock, updateQuantity, openRecipe, sav
     if (!entry.section) return 'Sense fitxa al catàleg';
     if (!data.stockReady[entry.section]) return 'Estat del rebost pendent de confirmar';
     if (entry.catalog?.stockQuantity) return 'A casa · ' + entry.catalog.stockQuantity;
+    if (entry.catalog?.inStock && entry.catalog?.cycle?.outcome === 'low') return 'En queda poc a casa';
     return entry.catalog?.inStock ? 'En tenim a casa' : 'Sense marcar a casa';
   }
   function closeEdit() {
@@ -167,13 +169,18 @@ export function productViews({state, add, stock, updateQuantity, openRecipe, sav
     get('lookup-title').textContent = entry.name;
     get('lookup-category').textContent = [labels[entry.section],entry.catalog?.category].filter(Boolean).join(' · ');
     get('lookup-stock').textContent = stockText(entry,data);
+    const duration = typicalDuration(entry.catalog);
+    get('lookup-duration').hidden = !duration;
+    get('lookup-duration').textContent = duration ?
+      (duration.kind === 'low' ? 'Fins que heu indicat que en queda poc' : 'Fins que heu confirmat que s’ha acabat') +
+      ' · ' + duration.days + ' dies (' + duration.count + (duration.count === 1 ? ' observació)' : ' observacions)') : '';
     const toggle = get('lookup-toggle');
     toggle.textContent = entry.catalog?.inStock ? 'S’ha acabat' : 'En tenim a casa';
     toggle.hidden = !entry.section || !entry.catalog;
     toggle.disabled = data.locked || !data.stockReady[entry.section];
     toggle.onclick = () => stock(entry.section,entry.catalog);
     const amount = get('stock-edit');
-    amount.hidden = !entry.catalog || entry.section !== 'menjar';
+    amount.hidden = !entry.catalog;
     amount.disabled = data.locked || !data.online[entry.section] || !data.stockReady[entry.section];
     amount.onclick = () => {
       editingStock = entry.catalog;
@@ -238,7 +245,7 @@ export function productViews({state, add, stock, updateQuantity, openRecipe, sav
   function reset() {
     dialog.close(); selection = null; fromSearch = false; rendered = {}; closeEdit();
     search.value = get('stock-amount').value = get('lookup-quantity').value = '';
-    for (const id of ['lookup-results','lookup-title','lookup-stock','lookup-category','lookup-pending','lookup-actions','lookup-offers','lookup-recipe-list','lookup-recipe-message','lookup-message','lookup-count','lookup-recipe-count']) get(id).replaceChildren();
+    for (const id of ['lookup-results','lookup-title','lookup-stock','lookup-category','lookup-duration','lookup-pending','lookup-actions','lookup-offers','lookup-recipe-list','lookup-recipe-message','lookup-message','lookup-count','lookup-recipe-count']) get(id).replaceChildren();
   }
   return {render,open,reset,message};
 }

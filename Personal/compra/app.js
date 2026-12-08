@@ -1,15 +1,16 @@
+import {purchaseTotal,purchaseDates,latestCycle,reviewDue} from './stock-review.js?v=22';
 import {observeActivity} from './activity.js?v=20';
 import {recordVisit, availabilityByStore} from './availability.js?v=21';
 import {priceViews} from './price-views.js?v=21';
-import {productViews} from './product-view.js?v=21';
+import {productViews} from './product-view.js?v=22';
 import {recipeViews} from './recipe-views.js?v=21';
 import {recipeOrigin} from './recipes.js?v=21';
 import { observeAccount, login, logout } from './firebase.js';
 import { categories, entriesFor, suggestions, key } from './catalog.js?v=11';
-import { calendarDay, dueProducts, favoriteProducts } from './recommendations.js?v=8';
-import { saveVisit, watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError, watchRecipes, saveRecipe, deleteRecipe, setInStock, cancelRecipe, applyRecipe, cookRecipe } from './shopping.js?v=21';
+import { calendarDay, dueProducts, favoriteProducts } from './recommendations.js?v=22';
+import { answerStockReview, saveVisit, watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError, watchRecipes, saveRecipe, deleteRecipe, setInStock, cancelRecipe, applyRecipe, cookRecipe } from './shopping.js?v=22';
 
-import { writeRecipeDraft, saveOffersSnapshot, saveRecipesSnapshot, readTrip, saveCatalogSnapshot, savePatternSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, transferPending, tripOwners, projectChanges } from './trip.js?v=21';
+import { writeRecipeDraft, saveOffersSnapshot, saveRecipesSnapshot, readTrip, saveCatalogSnapshot, savePatternSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, transferPending, tripOwners, projectChanges } from './trip.js?v=22';
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -316,7 +317,7 @@ function replay(action, products) {
   const skipped = [];
   if (action.type === 'check') {
     const row = products[action.id];
-    if (!row || (action.options?.favoriteName && key(row.name) !== key(action.name))) skipped.push(action.name);
+    if (!row || ((action.options?.purchase || action.options?.favoriteName) && key(row.name) !== key(action.name))) skipped.push(action.name);
     else setBought(products, action.id, action.bought, action.allowDuplicate);
   } else {
     for (const {id, fields} of action.entries) {
@@ -345,8 +346,8 @@ async function syncAction(user, owner, action) {
       result = {skipped:[]};
     } else result = await change(user, owner, action.section, products => replay(action, products), action.options);
   } catch (error) {
-    if (['price','catalog','visit'].includes(action.type) && error instanceof ProductError) {
-      result = {skipped:[(action.fields?.product ?? action.fields?.name ?? action.original?.name ?? action.sighting?.product.name) + ' — ' + error.message]};
+    if ((['price','catalog','visit'].includes(action.type) || action.options?.purchase) && error instanceof ProductError) {
+      result = {skipped:[(action.fields?.product ?? action.fields?.name ?? action.original?.name ?? action.name ?? action.sighting?.product.name) + ' — ' + error.message]};
     } else if (error instanceof Duplicate) result = {skipped:[action.name]};
     else throw error;
   }
@@ -522,16 +523,52 @@ function toggleProduct(section, id, product, market = false) {
     if (!sighting) { render(); chooseStore(); return; }
     action.options = {sighting:{...sighting,id}};
   }
+  if (market && action.bought) {
+    const dialog = $('#purchase-dialog');
+    const entry = catalog(section).get(key(product.name));
+    $('#purchase-title').textContent = 'Compra de ' + product.name;
+    $('#purchase-home').textContent = entry?.stockQuantity ? 'A casa · ' + entry.stockQuantity : '';
+    $('#purchase-amount').value = product.quantity || '';
+    $('#purchase-before-label').hidden = !entry?.inStock || Boolean(entry.stockQuantity);
+    $('#purchase-before').value = '';
+    const fields = () => ({amount:$('#purchase-amount').value.trim(),before:$('#purchase-before').value.trim()});
+    function preview() {
+      const {amount,before} = fields();
+      try {
+        const total = purchaseTotal(entry,amount,before,product.name);
+        $('#purchase-preview').textContent = total ? 'Després de comprar · ' + total : 'Es desarà com a comprat sense un total exacte al rebost.';
+        return true;
+      } catch (error) { $('#purchase-preview').textContent = error.message; return false; }
+    }
+    $('#purchase-form').oninput = preview;
+    $('#purchase-form').onsubmit = event => {
+      event.preventDefault();
+      if (!preview()) return;
+      action.options.purchase = {...fields(),id,name:product.name,token:crypto.randomUUID(),at:Date.now()};
+      commitCheck(action,result => {
+        dialog.close();
+        if (result?.skipped?.length) feedback('La llista ja havia canviat. El rebost conserva la compra registrada.');
+      });
+    };
+    render();
+    dialog.showModal(); formStatus(''); preview(); $('#purchase-amount').select();
+    return;
+  }
+  commitCheck(action);
+}
+
+function commitCheck(action,success) {
+  const {section,id} = action;
   const local = () => {
     if (!action.bought && Object.entries(lists[section]).some(([other,p]) =>
-      other !== id && !p.bought && key(p.name) === key(product.name))) {
+      other !== id && !p.bought && key(p.name) === key(action.name))) {
       if (!window.confirm('«' + product.name + '» ja està pendent. Vols afegir-lo igualment?')) { render(); return; }
       action.allowDuplicate = true;
     }
-    return storeAction(action);
+    return storeAction(action,success);
   };
   if (queueFor(section)) local();
-  else write(section, (products, allow) => setBought(products, id, action.bought, allow), undefined, action.options, local);
+  else write(section, (products, allow) => setBought(products, id, action.bought, allow), success, action.options, local);
 }
 
 function productLink(section,name) {
@@ -556,7 +593,7 @@ function row([id, product], entries, section, market) {
   label.append(check);
   const text = element('div', undefined, 'task-text');
   text.append(productLink(section,product.name));
-  const detail = [product.quantity, product.bought && product.category].filter(Boolean).join(' · ');
+  const detail = [product.bought ? product.purchasedQuantity ?? product.quantity : product.quantity, product.bought && product.category].filter(Boolean).join(' · ');
   if (detail) text.append(element('span', detail, 'quantity'));
   const origin = recipeOrigin(product);
   if (origin) text.append(element('span', origin, 'quantity recipe-origin'));
@@ -587,6 +624,41 @@ function row([id, product], entries, section, market) {
   return container;
 }
 
+function renderStockReviews() {
+  const panel = $('#stock-reviews'), body = $('#stock-review-body');
+  const due = [];
+  if (uid && ownerId) for (const section of tabs) {
+    if (!lists[section] || !(memory[section] ?? trip?.catalog?.[section])) continue;
+    const dates = purchaseDates(lists[section]);
+    for (const entry of catalog(section).values()) {
+      const cycle = latestCycle(entry,dates.get(key(entry.name)));
+      if (reviewDue(cycle,today)) due.push({section,entry,cycle});
+    }
+  }
+  panel.hidden = !due.length;
+  if (!due.length) { body.replaceChildren(); return; }
+  due.sort((a,b) => a.cycle.at-b.cycle.at || collator.compare(a.entry.name,b.entry.name));
+  const {section,entry,cycle} = due[0];
+  const prompt = element('strong',entry.name + ' · Ja s’ha acabat?');
+  const days = today-calendarDay(cycle.at);
+  const detail = element('p','Fa ' + days + ' dies que el vau comprar.' + (due.length>1 ? ' Queden ' + due.length + ' productes per revisar.' : ''));
+  const actions = element('div',undefined,'actions');
+  const alreadyPending = tabs.some(t=>Object.values(lists[t] ?? {}).some(p=>!p.bought && key(p.name) === key(entry.name)));
+  const shoppingAction = alreadyPending ? 'ja és a la llista' : 'afegeix-lo';
+  if (alreadyPending) detail.textContent += ' Ja el teniu apuntat.';
+  const choices = [['stop',alreadyPending ? 'S’ha acabat · mantén la llista com està' : 'S’ha acabat i no en vull comprar més'],['low','En queda poc · ' + shoppingAction],['empty','No en queda · ' + shoppingAction],['still','Encara en tenim · recorda-m’ho en 7 dies']];
+  for (const [outcome,label] of choices) {
+    const button = element('button',label);
+    button.disabled = busy || writingLocal || queueFor(section) || !memory[section];
+    button.dataset.unavailable = String(queueFor(section) || !memory[section]);
+    button.onclick = () => perform(section,()=>answerStockReview(uid,ownerId,section,entry.name,cycle.at,outcome),
+      ()=>feedback('Resposta compartida desada · ' + entry.name));
+    actions.append(button);
+  }
+  body.replaceChildren(prompt,detail,actions);
+  if (queueFor(section)) body.append(element('p','Cal connexió per confirmar la resposta.'));
+}
+
 function renderRecommendations() {
   const container = $('#recommended-products');
   const message = text => container.replaceChildren(element('p', text));
@@ -611,7 +683,7 @@ function renderRecommendations() {
     const fields = entries.get(key(name)) ?? {name, category:'Altres', quantity:''};
     const row = element('div', undefined, 'recommendation');
     const text = element('div', undefined, 'task-text');
-    const rhythm = interval === 1 ? 'Cada dia' : 'Cada ' + interval + ' dies, aproximadament';
+    const rhythm = proposal.duration ? (proposal.duration.kind === 'low' ? 'En sol quedar poc al cap de ' : 'Se sol acabar al cap de ') + interval + ' dies' : interval === 1 ? 'Cada dia' : 'Cada ' + interval + ' dies, aproximadament';
     text.append(element('strong', fields.name), element('span', [rhythm, fields.quantity].filter(Boolean).join(' · '), 'quantity'));
     const actions = element('div', undefined, 'actions');
     const add = element('button', '+ Afegeix', 'primary');
@@ -698,6 +770,7 @@ function render() {
   const last = deletions.at(-1);
   $('#undo-bar').hidden = !last;
   $('#deleted').textContent = last ? 'Has eliminat «' + last.product.name + '».' : '';
+  renderStockReviews();
   renderRecommendations();
   renderFavorites(favorites);
   renderCatalog();
@@ -772,10 +845,18 @@ function catalog(section = tab) {
       if (product) entries.set(id,{...product,availability:recordVisit(product.availability,sighting.observation)});
     }
     if (a.section !== section) continue;
-    if (a.type === 'check' && a.bought && section === 'menjar') {
+    if (a.type === 'check' && a.bought) {
       const name = key(lists[section]?.[a.id]?.name ?? a.name);
       const product = entries.get(name);
-      if (product) entries.set(name, {...product, inStock:true, stockQuantity:''});
+      const purchase = a.options?.purchase;
+      if (product && (!purchase || product.cycle?.token !== purchase.token)) {
+        let quantity = '';
+        if (purchase) {
+          try { quantity = purchaseTotal(product,purchase.amount,purchase.before,product.name); }
+          catch { continue; }
+        }
+        entries.set(name,{...product,inStock:true,stockQuantity:quantity,...(purchase ? {cycle:{at:purchase.at,token:purchase.token}} : {})});
+      }
     }
     if (a.type !== 'catalog') continue;
     const previous = a.original && entries.get(key(a.original.name));
@@ -1180,6 +1261,7 @@ function openList(id) {
         render();
         if (!busy) refreshSuggestions();
       } else {
+        renderStockReviews();
         prices.render();
         finder.render();
         kitchen.render();
