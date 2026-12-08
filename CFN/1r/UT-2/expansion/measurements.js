@@ -77,10 +77,10 @@
       hint: 'En haut, suis la petite onde après l’arrêt de l’expansion.'
     },
     {
-      prompt: 'De l’arrêt à l’arrivée, quelle mesure reste la même ?',
-      options: ['La distance qui reste à parcourir', 'La longueur d’onde'],
+      prompt: 'Après l’arrêt de l’expansion, quelle mesure reste la même ?',
+      options: ['La distance entre la lumière et la galaxie d’arrivée', 'La longueur d’onde'],
       correct: 1,
-      hint: 'Compare les deux dernières mesures.'
+      hint: 'Lis le nombre en nm à l’arrêt. Compare-le au nombre en nm à l’arrivée.'
     }
   ];
 

@@ -20,7 +20,7 @@
       <button type="button" data-final-stage="2" aria-controls="echo-estimate">3 · Distance</button>
       <button type="button" data-final-stage="3" aria-controls="echo-report">Bilan et cahier</button>
     </div>
-    <p id="echo-final-brief">Tu as tes trois preuves. Compare maintenant le signal d’Écho avec celui des galaxies du catalogue.</p>
+    <p id="echo-final-brief">Tu as tes trois preuves. Maintenant, utilise la lumière d’Écho pour trouver sa place sur la carte.</p>
 
     <form id="echo-shift">
       <h3 id="echo-shift-title" tabindex="-1">1 sur 3 · Le signal d’Écho</h3>
@@ -29,31 +29,29 @@
         <li>Compare avec la mesure à <strong>l’arrivée</strong>. <span>${signal.received} nm · rouge</span></li>
       </ol>
       <fieldset>
-        <legend>Pourquoi les crêtes sont-elles plus espacées à l’arrivée ?</legend>
+        <legend>À l’arrivée, les crêtes sont plus loin l’une de l’autre. Pourquoi ?</legend>
         <div class="echo-options">
           <label><input id="echo-shift-same" type="radio" name="echo-shift" value="same" required> Elles avaient déjà cet écart au départ.</label>
           <label><input id="echo-shift-longer" type="radio" name="echo-shift" value="longer"> L’espace s’est agrandi pendant le voyage.</label>
-          <label><input id="echo-shift-travel" type="radio" name="echo-shift" value="travel"> Voyager plus longtemps suffit à écarter les crêtes.</label>
+          <label><input id="echo-shift-travel" type="radio" name="echo-shift" value="travel"> Les crêtes s’écartent juste parce que le voyage dure longtemps.</label>
         </div>
       </fieldset>
       <button id="echo-check-shift">Vérifier ma réponse</button>
     </form>
 
     <form id="echo-refs" hidden>
-      <h3 id="echo-catalogue-title" tabindex="-1">2 sur 3 · Les galaxies voisines</h3>
+      <h3 id="echo-catalogue-title" tabindex="-1">2 sur 3 · Compare les galaxies</h3>
       <div id="echo-catalogue">
-        <p>Dans ce jeu, chaque galaxie envoie la même raie à ${signal.emitted} nm.</p>
-        <details class="echo-word"><summary>Que veut dire « raie » ?</summary>
-          <p>Une raie est un trait du spectre qui indique une longueur d’onde précise.</p>
-        </details>
+        <p>Tu compares la même raie pour toutes les galaxies. Au départ, elle est toujours à ${signal.emitted} nm.</p>
+        <details class="echo-word word-help" data-words="raie spectre"><summary>Raie, spectre · <span lang="ca">Ajuda en català</span></summary></details>
         <fieldset>
           <legend>La mesure d’Écho est de <strong>${signal.received} nm</strong>.</legend>
           <ol class="instruction-points" id="echo-ref-help">
-            <li>Coche la mesure juste en dessous de ${signal.received} nm.</li>
-            <li>Coche la mesure juste au-dessus de ${signal.received} nm.</li>
+            <li>Cherche le nombre juste en dessous de ${signal.received} nm. Coche sa ligne.</li>
+            <li>Cherche le nombre juste au-dessus de ${signal.received} nm. Coche aussi cette ligne.</li>
           </ol>
           <table aria-describedby="echo-ref-help">
-            <caption>Catalogue fictif du jeu</caption>
+            <caption>Catalogue des galaxies du jeu</caption>
             <thead><tr><th scope="col">Galaxie</th><th scope="col">Mesure à l’arrivée</th></tr></thead>
             <tbody>${references.map(ref => `<tr><th scope="row"><label for="echo-ref-${ref.id}"><input id="echo-ref-${ref.id}" type="checkbox" value="${ref.id}" aria-describedby="echo-nm-${ref.id}"> ${ref.name}</label></th><td id="echo-nm-${ref.id}">${ref.received} nm</td></tr>`).join('')}</tbody>
           </table>
@@ -64,18 +62,19 @@
 
     <form id="echo-estimate" hidden>
       <h3 id="echo-estimate-title" tabindex="-1">3 sur 3 · La distance d’Écho</h3>
-      <p>Dans ce modèle, plus la galaxie est loin, plus la mesure reçue est grande.</p>
+      <p>Dans ce jeu, plus la galaxie est loin, plus la longueur d’onde est grande à l’arrivée.</p>
       <table>
         <caption>Distances connues des deux galaxies</caption>
         <thead><tr><th scope="col">Galaxie</th><th scope="col">Mesure reçue</th><th scope="col">Distance <small>(milliards d’années-lumière)</small></th></tr></thead>
         <tbody>${[lower, upper].map(ref => `<tr><th scope="row">${ref.name}</th><td>${ref.received} nm</td><td>${ref.distance}</td></tr>`).join('')}</tbody>
       </table>
-      <details class="echo-word"><summary>Qu’est-ce qu’une année-lumière ?</summary><p>C’est la distance que la lumière parcourt en un an.</p></details>
+      <details class="echo-word word-help" data-words="annee milliard"><summary>Année-lumière, milliard · <span lang="ca">Ajuda en català</span></summary></details>
       <fieldset>
         <legend>Entre quelles distances se trouve Écho ?</legend>
         <ol class="instruction-points" id="echo-distance-unit">
           <li>Lis la colonne « Distance » du tableau.</li>
-          <li>Écris les deux distances en milliards d’années-lumière.</li>
+          <li>Écris le plus petit nombre dans la première case.</li>
+          <li>Écris le plus grand nombre dans la deuxième case.</li>
         </ol>
         <div class="echo-bounds">
           <label>Petite valeur <input id="echo-min" type="number" min="0" step="any" required inputmode="decimal" aria-describedby="echo-distance-unit"></label>
@@ -88,8 +87,8 @@
     <p id="echo-feedback" role="status"></p>
     <div id="echo-report" hidden>
       <h3 id="echo-report-title" tabindex="-1">Écho est entre ${lower.distance} et ${upper.distance} milliards d’années-lumière de l’observatoire.</h3>
-      <p>La lumière d’Écho est partie à <strong>${signal.emitted} nm</strong>. Le télescope la reçoit à <strong>${signal.received} nm</strong>.</p>
-      <p>Dans le catalogue du jeu, ${signal.received} nm est entre ${lower.received} nm (${lower.name}) et ${upper.received} nm (${upper.name}). Leurs distances donnent les deux limites sur la carte.</p>
+      <p>Pour Écho, la longueur d’onde passe de <strong>${signal.emitted} nm</strong> au départ à <strong>${signal.received} nm</strong> à l’arrivée.</p>
+      <p>${signal.received} nm est entre ${lower.received} nm (${lower.name}) et ${upper.received} nm (${upper.name}). Sur la carte du jeu, Écho est donc plus loin que ${lower.name} et plus proche que ${upper.name}.</p>
       <figure class="echo-map" aria-label="Carte des distances dans le jeu">
         <figcaption>Distance en milliards d’années-lumière</figcaption>
         <div class="echo-axis">
@@ -102,14 +101,18 @@
         <section aria-labelledby="echo-lessons"><h3 id="echo-lessons">Ce que tu as observé</h3>
           <ul class="instruction-points">
             <li><strong>Sans expansion</strong>, la lumière avance. La distance entre deux crêtes reste la même.</li>
-            <li><strong>Avec l’expansion</strong>, l’espace grandit entre les galaxies. Les crêtes s’écartent aussi. C’est la longueur d’onde qui augmente.</li>
+            <li><strong>Avec l’expansion</strong>, l’espace grandit entre les galaxies. Les crêtes s’écartent. La longueur d’onde augmente. C’est le décalage vers le rouge.</li>
             <li><strong>Quand l’expansion s’arrête</strong>, la lumière avance encore. Les crêtes gardent le même écart.</li>
           </ul>
+          <details class="echo-word word-help" data-words="decalage longueur"><summary>Décalage vers le rouge · <span lang="ca">Ajuda en català</span></summary></details>
         </section>
         <section class="echo-notebook" aria-labelledby="echo-notebook-title"><h3 id="echo-notebook-title">Dans ton cahier</h3>
           <ol class="instruction-points">
-            <li><strong>Dessine</strong> deux crêtes au départ, puis deux crêtes à l’arrivée avec expansion. Ajoute une flèche pour montrer la longueur d’onde sur chaque dessin.</li>
-            <li><strong>Place une autre galaxie.</strong> Sa lumière part aussi à ${signal.emitted} nm. Elle arrive à <strong>600 nm</strong>. Complète la phrase avec le catalogue.</li>
+            <li><strong>Au départ.</strong> Dessine une onde avec deux crêtes.</li>
+            <li><strong>À l’arrivée.</strong> Dessine la même onde après l’expansion.</li>
+            <li>Sur chaque dessin, trace une flèche d’une crête à l’autre. Écris « longueur d’onde » sous la flèche.</li>
+            <li><strong>Une nouvelle galaxie.</strong> Sa raie passe de ${signal.emitted} nm à <strong>600 nm</strong>. Ouvre « Revoir le catalogue ».</li>
+            <li>Dans ton cahier, complète la phrase avec les nombres du tableau.</li>
           </ol>
           <p class="echo-sentence">« 600 nm est entre … nm et … nm. Ma galaxie est donc entre … et … milliards d’années-lumière. »</p>
           <details class="echo-word"><summary>Revoir le catalogue</summary>
@@ -167,8 +170,8 @@
     if (stage !== 0 || game.hidden) return;
     if (!get('shift-longer').checked) {
       feedback.textContent = get('shift-travel').checked
-        ? 'Après l’arrêt de l’expansion, la lumière avançait en gardant la même longueur d’onde.'
-        : `Compare l’écart au départ (${signal.emitted} nm) avec l’écart à l’arrivée (${signal.received} nm).`;
+        ? 'Repense à l’étape 3. Après l’arrêt, la lumière avance encore. Que devient sa longueur d’onde ?'
+        : `Au départ, tu lis ${signal.emitted} nm. À l’arrivée, tu lis ${signal.received} nm. Compare ces nombres.`;
       return;
     }
     advance();

@@ -42,10 +42,10 @@
       if (page === n) button.setAttribute('aria-current', 'step');
       else button.removeAttribute('aria-current');
       let status = teacher ? 'Accès libre' : 'À faire';
-      if (button.disabled) status = n === 4 ? 'Fermée' : 'Fermé';
+      if (button.disabled) status = 'Fermée';
       if (!teacher && !game.started && n === 1) status = 'Départ';
       if (page === n) status = 'En cours';
-      if (passed) status = n === 4 ? 'Écho trouvée' : 'Réussi';
+      if (passed) status = n === 4 ? 'Écho trouvée' : 'Réussie';
       button.querySelector('small').textContent = status;
     }
     el('echo-count').textContent = 'Dossier · ' + count + '/3 preuves';
@@ -167,7 +167,7 @@
     if (page > 0 && page < 4 && playing) pause();
     const teacher = window.isEchoTeacherMode();
     el('echo-reset-title').textContent = teacher ? 'Recommencer la démonstration ?' : 'Commencer une nouvelle partie ?';
-    el('echo-reset-note').textContent = teacher ? 'Vous repartirez à l’étape 1, avec toutes les étapes ouvertes.' : 'Tu perdras les preuves de cette partie. Tu repartiras à l’étape 1.';
+    el('echo-reset-note').textContent = teacher ? 'Vous repartirez à l’étape 1, avec toutes les étapes ouvertes.' : 'Tu effaces tes preuves. Tu retournes à l’étape 1.';
     el('echo-cancel-reset').textContent = teacher ? 'Continuer la démonstration' : 'Continuer ma partie';
     el('echo-confirm-reset').textContent = teacher ? 'Recommencer la démonstration' : 'Recommencer le jeu';
     dialog.returnValue = '';

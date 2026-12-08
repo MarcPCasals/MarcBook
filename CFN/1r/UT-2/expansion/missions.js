@@ -5,13 +5,13 @@
 
   const trials = {
     1: {
-      title: 'Tester l’appareil de mesure',
-      scene: 'Pour ce premier essai, l’espace garde la même taille. Tu peux garder la lumière bleue.',
+      title: 'Mesurer la longueur d’onde',
+      scene: 'Dans ce premier essai, l’espace garde la même taille. Tu peux commencer avec la lumière bleue.',
       forecast: 'À l’arrivée, la longueur d’onde sera…',
       predictions: [['smaller', 'plus petite'], ['same', 'la même'], ['larger', 'plus grande']],
       expected: () => 'same',
       observe: 'En haut, suis la petite onde. En bas, regarde l’écart entre les crêtes.',
-      reading: 'Écris la mesure à l’arrivée (en nm).',
+      reading: 'À l’arrivée, quel nombre lis-tu en nm ?',
       question: 'Que vois-tu dans les deux dessins ?',
       options: [
         ['motionless', 'La lumière reste au départ. L’écart entre les crêtes reste le même.'],
@@ -19,43 +19,42 @@
         ['stretch', 'La lumière avance. L’écart entre les crêtes grandit.']
       ],
       answer: () => 'stationary-gap',
-      hint: 'En haut, où arrive la petite onde ? En bas, compare les mesures du départ et de l’arrivée.',
+      hint: 'En haut, regarde où est la petite onde. En bas, compare le nombre au départ et le nombre à l’arrivée.',
       next: 'Vérifier ma réponse'
     },
     2: {
       title: 'Observer les cases et choisir le bon appareil',
       scene: 'L’espace grandit entre les galaxies. Tu peux refaire le même voyage avec une autre couleur de départ.',
-      forecast: 'Quel appareil captera la lumière à l’arrivée ?',
+      forecast: 'À ton avis, quel appareil peut détecter la lumière à l’arrivée ?',
       predictions: [['visible', 'La caméra pour la lumière visible'], ['infrared', 'Le capteur infrarouge']],
       expected: state => state.infrared ? 'infrared' : 'visible',
       observe: 'Compte les cases entre A et B au départ. Compte-les à nouveau à l’arrivée.',
-      reading: 'Écris la mesure à l’arrivée (en nm).',
-      question: 'Quel appareil peut capter ce signal ?',
+      reading: 'À l’arrivée, quel nombre lis-tu en nm ?',
+      question: 'Quel appareil peut détecter la lumière à l’arrivée ?',
       options: [
-        ['emission', 'Un appareil qui capte seulement la couleur de départ.'],
+        ['emission', 'Un appareil qui détecte seulement la couleur de départ.'],
         ['visible', 'La caméra. La lumière est encore visible.'],
         ['infrared', 'Le capteur infrarouge. La mesure dépasse 700 nm.']
       ],
       answer: state => state.infrared ? 'infrared' : 'visible',
-      hint: 'Regarde le curseur sur la bande. Dans quelle zone se trouve-t-il ?',
+      hint: 'Regarde le repère blanc sur la bande de couleurs. Est-il dans la zone visible ou dans la zone infrarouge ?',
       next: 'Vérifier ma réponse'
     },
     3: {
       title: 'Chercher la distance d’Écho',
       scene: 'Imagine que l’espace arrête de grandir pendant le voyage de la lumière.',
-      forecast: 'Après l’arrêt, quelle sera la longueur d’onde à l’arrivée ?',
+      forecast: 'À ton avis, quelle valeur en nm vas-tu lire à l’arrivée ?',
       predictions: [['initial', 'La valeur de départ'], ['frozen', 'La valeur au moment de l’arrêt'], ['larger', 'Une valeur plus grande qu’à l’arrêt']],
       expected: () => 'frozen',
       observe: 'Après l’arrêt de l’expansion, suis la petite onde entre les galaxies.',
-      vocabulary: 'Une raie est un trait dans le spectre de la lumière. Ce trait indique une longueur d’onde.',
       question: 'Comment estimer la distance d’Écho ?',
       options: [
         ['clock', 'Mesurer le temps du voyage à l’écran.'],
-        ['number', 'Utiliser la mesure en nm comme distance.'],
-        ['calibration', 'Comparer la raie d’Écho à la même raie dans le catalogue.']
+        ['number', 'Prendre le nombre en nm comme distance de la galaxie.'],
+        ['calibration', 'Comparer la raie d’Écho avec la même raie des autres galaxies.']
       ],
       answer: () => 'calibration',
-      hint: 'Le catalogue donne la distance des autres galaxies. Comment les utiliser comme repères ?',
+      hint: 'Dans le catalogue, chaque galaxie a deux nombres. L’un indique la longueur d’onde. L’autre indique la distance.',
       next: 'Vérifier ma réponse'
     }
   };
@@ -75,7 +74,7 @@
       <p id="mission-recall"></p>
       <ol class="instruction-points">
         <li class="cell-question" hidden>
-          <fieldset disabled><legend>Au départ, il y avait 2 cases entre A et B. Combien en vois-tu à l’arrivée ?</legend>
+          <fieldset disabled><legend>Au départ, tu vois 2 cases entre A et B. Combien de cases vois-tu à l’arrivée ?</legend>
             <div class="mission-choices">
               <label><input type="radio" required name="mission-cell-count" value="same"> 2 cases.</label>
               <label><input type="radio" required name="mission-cell-count" value="more"> 3 cases.</label>
@@ -83,7 +82,7 @@
           </fieldset>
         </li>
         <li class="cell-question" hidden>
-          <fieldset disabled><legend>Que devient la largeur d’une case ?</legend>
+          <fieldset disabled><legend>Pendant le voyage, la largeur d’une case change-t-elle ?</legend>
             <div class="mission-choices">
               <label><input type="radio" required name="mission-cell-width" value="same"> La case garde la même largeur.</label>
               <label><input type="radio" required name="mission-cell-width" value="wider"> La case devient plus large.</label>
@@ -93,11 +92,14 @@
         <li id="mission-reading-step">
           <div id="mission-reading"><label id="mission-nm-label" for="mission-nm"></label>
             <input type="number" inputmode="numeric" id="mission-nm" min="1" max="1000" step="1" required aria-describedby="mission-reading-help">
-            <small id="mission-reading-help">Recopie le nombre affiché près de « Les deux crêtes ».</small>
+            <small id="mission-reading-help">Recopie le nombre à côté du titre « Les deux crêtes ».</small>
           </div>
         </li>
         <li>
-          <p id="mission-vocabulary" hidden></p>
+          <div id="mission-vocabulary" hidden>
+            <p>Une raie est un trait dans le spectre de la lumière. Chaque trait indique une longueur d’onde.</p>
+            <details class="word-help" data-words="spectre raie"><summary>Spectre, raie · <span lang="ca">Ajuda en català</span></summary></details>
+          </div>
           <fieldset><legend id="evidence-question"></legend>
             <div class="mission-choices" id="evidence-choices"></div>
           </fieldset>
@@ -141,8 +143,8 @@
     get('mission-nm').disabled = !trial.reading;
     get('mission-reading-step').hidden = !trial.reading;
     get('mission-nm-label').textContent = trial.reading || '';
-    get('mission-vocabulary').hidden = !trial.vocabulary;
-    get('mission-vocabulary').textContent = trial.vocabulary || '';
+    get('mission-vocabulary').hidden = flight.step !== 3;
+    get('mission-vocabulary').querySelector('details').open = false;
     get('evidence-question').textContent = trial.question;
     setOptions('evidence-choices', 'mission-proof', trial.options);
     get('mission-check').textContent = trial.next;
@@ -185,6 +187,7 @@
   window.captureEchoMission = () => {
     const guess = prediction;
     const expanded = get('mission-prediction').open;
+    const vocabularyOpen = get('mission-vocabulary').querySelector('details').open;
     const reading = get('mission-nm').value;
     const answers = Array.from(get('mission-evidence').querySelectorAll('input[type="radio"]:checked'),
       input => [input.name, input.value]);
@@ -196,6 +199,7 @@
         recordPrediction(input);
       }
       get('mission-prediction').open = expanded;
+      get('mission-vocabulary').querySelector('details').open = vocabularyOpen;
       get('mission-nm').value = reading;
       for (const [name, value] of answers) get('mission-evidence').elements.namedItem(name).value = value;
       get('mission-feedback').textContent = feedback;
@@ -247,7 +251,7 @@
       return;
     }
     if (flight.step === 2 && answers.get('mission-cell-width') !== 'same') {
-      feedback.textContent = 'Chaque case sert à mesurer, comme sur une règle. Observe la place que prend une seule case.';
+      feedback.textContent = 'Regarde une seule case. Compare sa largeur au départ et à l’arrivée.';
       return;
     }
     if (trial.reading && get('mission-nm').valueAsNumber !== flight.nm) {

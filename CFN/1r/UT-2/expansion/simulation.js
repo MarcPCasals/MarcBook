@@ -12,7 +12,7 @@ const steps = [
     instructions: [
       'Appuie sur « Lire ».',
       'En haut, suis la petite onde entre les galaxies.',
-      'En bas, regarde le nombre en nm près du titre « Les deux crêtes ».',
+      'En bas, lis le nombre en nm à côté de « Les deux crêtes ».',
       'À l’arrivée, appuie sur « Aller aux questions ».'
     ]
   },
@@ -22,7 +22,8 @@ const steps = [
       'Au départ, compte les cases entre A et B.',
       'Appuie sur « Lire ».',
       'À l’arrivée, compte à nouveau les cases entre A et B.',
-      'Touche les deux zones en pointillés, puis va aux questions.'
+      'Touche une zone en pointillés dans chaque dessin.',
+      'Appuie sur « Aller aux questions ».'
     ]
   },
   {
@@ -30,7 +31,8 @@ const steps = [
     instructions: [
       'Appuie sur « Lire ».',
       'Pendant le voyage, appuie sur « Arrêter l’expansion ».',
-      'À l’arrivée, lis « Les trois mesures » et réponds aux deux questions juste en dessous.'
+      'À l’arrivée, lis « Les trois mesures ».',
+      'Réponds aux deux questions sous les mesures.'
     ]
   }
 ];
@@ -155,7 +157,7 @@ for (const pair of targetPairs) {
     target.setAttribute('aria-pressed', 'true');
     const done = pointsFound();
     get('point-feedback').textContent = done
-      ? '2 zones trouvées. Les deux écarts ont grandi du même facteur (× ' + expansionFactor.toLocaleString('fr') + ').'
+      ? 'Tu as trouvé les deux zones. Chaque distance vaut maintenant ' + expansionFactor.toLocaleString('fr') + ' fois sa valeur de départ.'
       : pair.found + ' Regarde l’autre dessin.';
     updateControls();
   });
@@ -200,7 +202,7 @@ function updateControls() {
   } else if (step === 2 && finished) {
     get('result').textContent = pointsFound() ? 'Les deux zones sont trouvées. Passe aux questions.' : 'Touche la zone en pointillés dans chaque dessin. Au clavier, utilise Tab puis Entrée.';
   } else if (step === 3 && freezeTime !== null) {
-    get('result').textContent = finished ? 'Lis les trois mesures.' : 'L’espace a cessé de grandir. Suis la lumière.';
+    get('result').textContent = finished ? 'Lis les trois mesures.' : 'L’expansion est arrêtée. Suis la lumière.';
   }
   get('wave').setAttribute('aria-label', 'Deux crêtes voisines. Longueur d’onde mesurée : ' + nm + ' nanomètres.');
   const canPredict = !playing && !finished && (step === 3 ? freezeTime === null : time === 0);
@@ -256,6 +258,7 @@ function selectStep(next) {
     get('scenario').textContent = `La lumière est déjà en route. Au départ : ${initialNm} nm. Ici : ${now} nm.`;
   }
   const guide = steps[step - 1];
+  window.showEchoStageWords(step);
   get('step-title').textContent = guide.title;
   get('prompt').replaceChildren(...guide.instructions.map(instruction => {
     const item = document.createElement('li');
@@ -275,8 +278,8 @@ window.captureEchoFlight = () => {
   const saved = {step, time, initialNm, freezeTime, stopReviewed};
   const pressed = targetPairs.map(item => get(item.target).getAttribute('aria-pressed'));
   const pointFeedback = get('point-feedback').textContent;
-  const guideDetails = document.querySelector('.guide details');
-  const guideExpanded = guideDetails.open;
+  const guideExpanded = get('drawing-help').open;
+  const wordsExpanded = get('stage-words').open;
   const extensionOpen = get('space-extension').open;
   const restoreMission = window.captureEchoMission();
   const restoreReview = window.captureEchoReview();
@@ -289,7 +292,8 @@ window.captureEchoFlight = () => {
     stopReviewed = saved.stopReviewed;
     targetPairs.forEach((item, i) => get(item.target).setAttribute('aria-pressed', pressed[i]));
     get('point-feedback').textContent = pointFeedback;
-    guideDetails.open = guideExpanded;
+    get('drawing-help').open = guideExpanded;
+    get('stage-words').open = wordsExpanded;
     draw();
     updateControls();
     get('space-extension').open = extensionOpen;
