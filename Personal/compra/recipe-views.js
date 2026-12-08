@@ -190,7 +190,7 @@ export function recipeViews({state, saveRecipe, deleteRecipe, setStock, planReci
       const open = button(recipe.name, () => openReview(recipe), 'recipe-open');
       open.dataset.kitchenFocus = 'open-' + recipe.id;
       const detail = !missing.length ? formatServings(recipe.servings) : formatServings(recipe.servings) + ' · ' +
-        (missing.length === 1 ? 'Us falta ' + missing[0].name : 'Us falten ' + missing.length + ' ingredients');
+        (missing.length === 1 ? 'Per comprar · ' + missing[0].name : 'Us falten ' + missing.length + ' ingredients');
       row.append(open, element('small',detail));
       if (missing.length === 1) {
         const ingredient = missing[0];
@@ -257,7 +257,7 @@ export function recipeViews({state, saveRecipe, deleteRecipe, setStock, planReci
     $('recipe-servings').value = recipe?.servings ?? 2;
     $('delete-recipe').hidden = !recipe;
     status('editor-message',''); resetComposer(); renderDraft();
-    editor.showModal(); $('recipe-title-input').focus();
+    editor.showModal(); render(); $('recipe-title-input').focus();
   }
   $('new-recipe').onclick = () => openEditor(null);
   $('edit-recipe').onclick = () => openEditor(viewing);
@@ -361,7 +361,7 @@ export function recipeViews({state, saveRecipe, deleteRecipe, setStock, planReci
       const row = check(ingredient.name, false, () => {}, false);
       row.querySelector('input').value = ingredientKey(ingredient); rows.append(row);
     }
-    status('finish-message',''); finish.showModal();
+    status('finish-message',''); finish.showModal(); render();
   }
   $('open-finish').onclick = openFinish;
   $('back-to-recipe').onclick = () => { finish.close(); review.showModal(); render(); };

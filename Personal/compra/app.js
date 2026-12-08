@@ -1,6 +1,6 @@
 import {observeActivity} from './activity.js?v=16';
 import {priceViews} from './price-views.js?v=16';
-import {recipeViews} from './recipe-views.js?v=16';
+import {recipeViews} from './recipe-views.js?v=17';
 import {recipeOrigin} from './recipes.js?v=16';
 import { observeAccount, login, logout } from './firebase.js';
 import { categories, entriesFor, suggestions, key } from './catalog.js?v=11';
