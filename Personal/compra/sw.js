@@ -1,10 +1,10 @@
 // Only public, versioned application files go in Cache Storage. List data and
 // requests to Firebase Auth and Firestore never pass through this cache.
-const cacheName = 'marcbook-compra-shell-v15';
+const cacheName = 'marcbook-compra-shell-v16';
 const scope = self.registration.scope;
-const files = ['./', 'compra.css?v=19', 'app.js?v=19', 'firebase.js', 'activity.js?v=16', 'shopping.js?v=19',
-  'trip.js?v=19', 'catalog.js', 'catalog.js?v=11', 'price-views.js?v=19', 'prices.js?v=15', 'product-picker.js?v=14', 'recommendations.js?v=8', 'manifest.webmanifest',
-  'recipe-views.js?v=19', 'recipes.css?v=19', 'recipes.js?v=19', 'recipe-store.js?v=19', 'shopping-refs.js?v=16',
+const files = ['./', 'compra.css?v=20', 'app.js?v=20', 'firebase.js', 'activity.js?v=20', 'shopping.js?v=20',
+  'product-view.js?v=20', 'trip.js?v=19', 'catalog.js', 'catalog.js?v=11', 'price-views.js?v=20', 'prices.js?v=20', 'product-picker.js?v=14', 'recommendations.js?v=8', 'manifest.webmanifest',
+  'recipe-views.js?v=19', 'recipes.css?v=19', 'recipes.js?v=19', 'recipe-store.js?v=20', 'shopping-refs.js?v=16',
   'cistell.webp', 'cistell-192.png', 'cistell-512.png', '../../assets/logo-mb.webp'];
 const sdk = 'https://www.gstatic.com/firebasejs/12.13.0/';
 const assets = new Set([...files.map(file => new URL(file, scope).href),

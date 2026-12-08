@@ -1,11 +1,12 @@
-import {observeActivity} from './activity.js?v=16';
-import {priceViews} from './price-views.js?v=19';
+import {observeActivity} from './activity.js?v=20';
+import {priceViews} from './price-views.js?v=20';
+import {productViews} from './product-view.js?v=20';
 import {recipeViews} from './recipe-views.js?v=19';
 import {recipeOrigin} from './recipes.js?v=19';
 import { observeAccount, login, logout } from './firebase.js';
 import { categories, entriesFor, suggestions, key } from './catalog.js?v=11';
 import { calendarDay, dueProducts, favoriteProducts } from './recommendations.js?v=8';
-import { watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError, watchRecipes, saveRecipe, deleteRecipe, setInStock, cancelRecipe, applyRecipe, cookRecipe } from './shopping.js?v=19';
+import { watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError, watchRecipes, saveRecipe, deleteRecipe, setInStock, cancelRecipe, applyRecipe, cookRecipe } from './shopping.js?v=20';
 
 import { writeRecipeDraft, saveOffersSnapshot, saveRecipesSnapshot, readTrip, saveCatalogSnapshot, savePatternSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, transferPending, tripOwners, projectChanges } from './trip.js?v=19';
 
@@ -147,6 +148,41 @@ const kitchen = recipeViews({
   },
   state:kitchenState, saveRecipe:kitchenAction(saveRecipe), deleteRecipe:kitchenAction(deleteRecipe),
   setStock:kitchenAction(setInStock), planRecipe:kitchenAction(applyRecipe), finishRecipe:kitchenAction(cookRecipe), cancelPlan:kitchenAction(cancelRecipe)
+});
+
+const finder = productViews({
+  state() {
+    const {catalog, recipes} = kitchenState();
+    const offers = currentOffers();
+    return {
+      catalog, products:lists, offers:offerError ? undefined : offers,
+      recipes:recipeLoadError ? undefined : recipes,
+      offersNotice:offerError ? 'No s’han pogut carregar els preus.' : !offers ? 'Preus pendents de carregar.' : '',
+      recipesNotice:recipeLoadError ? 'No s’han pogut carregar les receptes.' : !(liveRecipes ?? trip?.recipes) ? 'Receptes pendents de carregar.' : '',
+      listReady:tabs.every(section => lists[section]), locked:busy || writingLocal || !ownerId,
+      stockReady:Object.fromEntries(tabs.map(section => [section,Boolean(memory[section] ?? trip?.catalog?.[section])])),
+      online:Object.fromEntries(tabs.map(section => [section,!queueFor(section)])),
+      alias(section, name) {
+        return (memory[section] ?? trip?.catalog?.[section] ?? []).find(p => key(p.name) === key(name))?.renamedTo;
+      }
+    };
+  },
+  add:(product,section) => addFromCatalog(product,true,section,finder.message),
+  stock(section,product) {
+    const {name,quantity,category} = product;
+    const original = {name,quantity,category,inStock:Boolean(product.inStock)};
+    const fields = {name,quantity,category,inStock:!original.inStock};
+    const local = () => storeAction({type:'catalog',section,original,fields}, () => finder.message('Canvi desat al dispositiu. Pendent de sincronitzar.'));
+    if (queueFor(section)) return local();
+    return perform(section, () => setInStock(uid,ownerId,section,product,fields.inStock), () => finder.message('Rebost actualitzat.'), local);
+  },
+  updateQuantity({section,id,product},quantity,success) {
+    return write(section, products => {
+      const row = current(products,id);
+      if (row.bought || key(row.name) !== key(product.name)) throw new ProductError('La llista ha canviat. Torna a obrir el producte.');
+      saveProduct(products,id,{quantity},product,false);
+    }, success, {rememberQuantity:false});
+  }
 });
 
 function navigate() {
@@ -434,6 +470,17 @@ function toggleProduct(section, id, product) {
   else write(section, (products, allow) => setBought(products, id, action.bought, allow), undefined, undefined, local);
 }
 
+function productLink(section,name) {
+  const link = element('button', name, 'task-name product-link');
+  link.type = 'button';
+  link.setAttribute('aria-label','Obre la fitxa de ' + name);
+  link.onclick = event => {
+    event.stopPropagation();
+    finder.open({section,name});
+  };
+  return link;
+}
+
 function row([id, product], entries, section, market) {
   const container = element('div', undefined, product.bought ? 'row done' : 'row');
   const label = element('label', undefined, 'check');
@@ -444,7 +491,7 @@ function row([id, product], entries, section, market) {
   check.onchange = () => toggleProduct(section, id, product);
   label.append(check);
   const text = element('div', undefined, 'task-text');
-  text.append(element('span', product.name, 'task-name'));
+  text.append(productLink(section,product.name));
   const detail = [product.quantity, product.bought && product.category].filter(Boolean).join(' · ');
   if (detail) text.append(element('span', detail, 'quantity'));
   const origin = recipeOrigin(product);
@@ -525,9 +572,10 @@ document.addEventListener('visibilitychange', refreshDate);
 window.setInterval(refreshDate, 60000);
 
 function controls() {
+  finder.render();
   prices.render();
   if (!$('#recipes-screen').hidden || !$('#pantry-screen').hidden) kitchen.render();
-  for (const node of all('nav button,#content button,#content input,#undo,dialog:not(.recipe-dialog) :is(button,input,textarea,select)')) {
+  for (const node of all('nav button,#content button,#content input,#undo,dialog:not(.recipe-dialog,#product-browser) :is(button,input,textarea,select)')) {
     node.disabled = busy || writingLocal || node.dataset.unavailable === 'true';
   }
   $('#reload').disabled = writingLocal;
@@ -686,9 +734,10 @@ function renderCatalog() {
     group.append(element('h3', category));
     for (const product of members) {
       const row = element('div', undefined, 'catalog-row');
-      const text = element('div', product.name, 'task-text');
+      const text = element('div', undefined, 'task-text');
+      text.append(productLink(tab,product.name));
       if (product.quantity) text.append(element('span', product.quantity, 'quantity'));
-      if (tab === 'menjar' && product.inStock) text.append(element('span', 'En tenim a casa', 'quantity'));
+      if (product.inStock) text.append(element('span', 'En tenim a casa', 'quantity'));
       const edit = element('button', 'Edita');
       edit.setAttribute('aria-label', 'Edita la fitxa de ' + product.name);
       edit.disabled = busy || writingLocal;
@@ -712,7 +761,7 @@ function renderCatalog() {
   $('#catalog-rows').replaceChildren(...(groups.length ? groups : [element('p', 'Cap producte amb aquesta cerca.')]));
 }
 
-function addFromCatalog({name, category, quantity}, favorite = false, section = tab) {
+function addFromCatalog({name, category, quantity}, favorite = false, section = tab, notify) {
   const purchased = favorite && Object.entries(lists[section]).find(([,p]) => p.bought && key(p.name) === key(name));
   const id = purchased ? purchased[0] : crypto.randomUUID();
   const fields = {name, category, quantity};
@@ -720,7 +769,7 @@ function addFromCatalog({name, category, quantity}, favorite = false, section = 
   if (favorite) options.favoriteName = name;
   const local = () => storeAction(purchased
     ? {type:'check', section, id, name, bought:false, options}
-    : {type:'add', section, entries:[{id, fields}], options});
+    : {type:'add', section, entries:[{id, fields}], options}, () => notify?.('Canvi desat al dispositiu. Pendent de sincronitzar.'));
   if (queueFor(section)) return local();
   write(section, products => {
     if (Object.values(products).some(p => !p.bought && key(p.name) === key(name))) {
@@ -730,7 +779,11 @@ function addFromCatalog({name, category, quantity}, favorite = false, section = 
       if (key(current(products, id).name) !== key(name)) throw new ProductError('El producte ha canviat. Torna a tocar el favorit.');
       setBought(products, id, false, false);
     } else saveProduct(products, id, fields, null, false);
-  }, result => feedback(result?.skipped?.length ? 'Aquest producte ja està pendent.' : '«' + name + '» afegit a pendents.'), options, local);
+  }, result => {
+    const message = result?.skipped?.length ? 'Aquest producte ja està pendent.' : '«' + name + '» afegit a pendents.';
+    feedback(message);
+    notify?.(message);
+  }, options, local);
 }
 
 function openCatalogEditor(product) {
@@ -739,7 +792,7 @@ function openCatalogEditor(product) {
   $('#catalog-quantity').value = product?.quantity ?? '';
   $('#catalog-category').replaceChildren(...categories[tab].map(c => new Option(c,c)));
   $('#catalog-category').value = product?.category ?? 'Altres';
-  $('#catalog-stock-label').hidden = tab !== 'menjar';
+  $('#catalog-stock-label').hidden = false;
   $('#catalog-stock').checked = Boolean(product?.inStock);
   $('#catalog-rename-note').hidden = true;
   $('#catalog-remove').hidden = !product;
@@ -778,7 +831,7 @@ $('#catalog-remove').onclick = () => {
 $('#catalog-form').onsubmit = event => {
   event.preventDefault();
   const fields = {name:$('#catalog-name').value.trim(), quantity:$('#catalog-quantity').value.trim(), category:$('#catalog-category').value};
-  if (tab === 'menjar' && $('#catalog-stock').checked !== Boolean(editingCatalog?.inStock)) fields.inStock = $('#catalog-stock').checked;
+  if ($('#catalog-stock').checked !== Boolean(editingCatalog?.inStock)) fields.inStock = $('#catalog-stock').checked;
   if (!fields.name) { formStatus('Escriu el nom del producte.'); return; }
   saveCatalogChange(fields);
 };
@@ -921,7 +974,7 @@ $('#paste-form').onsubmit = event => {
 };
 
 for (const button of all('[data-close]')) button.onclick = () => button.closest('dialog').close();
-for (const dialog of all('dialog:not(.recipe-dialog)')) dialog.oncancel = event => { if (busy) event.preventDefault(); };
+for (const dialog of all('dialog:not(.recipe-dialog,#product-browser)')) dialog.oncancel = event => { if (busy) event.preventDefault(); };
 $('#price-editor').addEventListener('close', () => {
   const status = $('#price-form .form-status').textContent;
   if (status && $('#feedback').classList.contains('error') && $('#feedback').textContent === status) feedback('');
@@ -957,6 +1010,8 @@ function openList(id) {
   liveRecipes = undefined;
   recipeLoadError = false;
   kitchen.reset();
+  finder.reset();
+  $('#find-product').hidden = !id;
   offerError = false;
   prices.reset();
   $('#market-store').value = '';
@@ -977,7 +1032,7 @@ function openList(id) {
   deletions = [];
   busy = false;
   editing = null;
-  for (const dialog of all('dialog:not(.recipe-dialog)')) { dialog.close(); dialog.querySelector('form').reset(); }
+  for (const dialog of all('dialog:not(.recipe-dialog,#product-browser)')) { dialog.close(); dialog.querySelector('form').reset(); }
   $('#catalog-panel').open = Boolean(id) && location.hash === '#cataleg';
   $('#purchased').open = $('#sharing').open = false;
   $('#catalog-search').value = '';
@@ -993,6 +1048,7 @@ function openList(id) {
     liveRecipes = recipes;
     recipeLoadError = false;
     kitchen.render();
+    finder.render();
     saveRecipesSnapshot(uid, id, recipes).catch(() => {
       if (version === session) feedback('No s’han pogut desar les receptes per consultar-les sense cobertura.', true);
     });
@@ -1001,6 +1057,7 @@ function openList(id) {
     recipeLoadError = true;
     liveRecipes = undefined;
     kitchen.render();
+    finder.render();
   }));
   subscriptions.push(watchOffers(uid, id, offers => {
     if (version !== session) return;
@@ -1015,6 +1072,7 @@ function openList(id) {
     offerError = true;
     liveOffers = undefined;
     prices.render();
+    finder.render();
   }));
   for (const section of tabs) {
     subscriptions.push(watchPatterns(uid, id, section, loaded => {
@@ -1038,10 +1096,14 @@ function openList(id) {
       if (tab === section) {
         render();
         if (!busy) refreshSuggestions();
-      } else if (!$('#recipes-screen').hidden || !$('#pantry-screen').hidden) kitchen.render();
+      } else {
+        finder.render();
+        if (!$('#recipes-screen').hidden || !$('#pantry-screen').hidden) kitchen.render();
+      }
     }, () => {
       if (session !== version) return;
       delete memory[section];
+      finder.render();
       recommendationErrors.add(section);
       renderRecommendations();
       hideSuggestions();
@@ -1049,7 +1111,7 @@ function openList(id) {
     }));
     subscriptions.push(watch(uid, id, section, (products, fromCache) => {
       if (session !== version) return;
-      if (fromCache) { confirmed.delete(section); connectionStatus(); return; }
+      if (fromCache) { confirmed.delete(section); connectionStatus(); finder.render(); return; }
       confirmed.add(section);
       const loading = !lists[section];
       serverLists[section] = products;

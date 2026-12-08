@@ -25,7 +25,7 @@ export function observeActivity(uid, owner, node) {
   }
   async function publish(force = false) {
     if (!navigator.onLine || closed) return;
-    const dialog = document.querySelector('dialog[open]');
+    const dialog = document.querySelector('dialog[open]:not(#product-browser)');
     const kind = !dialog || document.hidden ? '' : dialog.classList.contains('recipe-dialog') ? 'recipe' : dialog.id === 'catalog-editor' ? 'catalog' : dialog.id === 'price-editor' ? 'price' : 'list';
     if (kind === announced && !(kind && force)) return;
     announced = kind;

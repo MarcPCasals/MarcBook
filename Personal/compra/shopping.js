@@ -1,8 +1,8 @@
 import { collection, doc, getDocFromServer, getDocsFromServer, query, where, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
-import {recordChange} from './activity.js?v=16';
+import {recordChange} from './activity.js?v=20';
 import {catalogRef, hashId, list, ProductError} from './shopping-refs.js?v=16';
-import {recipesUsing, renameIngredient} from './recipe-store.js?v=19';
-export {watchRecipes, saveRecipe, deleteRecipe, cookRecipe, setInStock, cancelRecipe, applyRecipe} from './recipe-store.js?v=19';
+import {recipesUsing, renameIngredient} from './recipe-store.js?v=20';
+export {watchRecipes, saveRecipe, deleteRecipe, cookRecipe, setInStock, cancelRecipe, applyRecipe} from './recipe-store.js?v=20';
 import { auth, db } from './firebase.js';
 
 import { calendarDay, isPostponed, purchasePatterns } from './recommendations.js?v=8';

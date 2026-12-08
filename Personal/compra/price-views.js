@@ -1,12 +1,11 @@
 import {productPicker} from './product-picker.js?v=14';
 import {key} from './catalog.js';
 import {recipeOrigin} from './recipes.js?v=19';
-import {euros, measure, packSize, purchasePlan, compareOffers, readOffer} from './prices.js?v=15';
+import {packSize, pack, unitRate, offerDate, purchasePlan, compareOffers, readOffer} from './prices.js?v=20';
 
 const $ = selector => document.querySelector(selector);
 const sort = (a,b) => a.localeCompare(b, 'ca', {sensitivity:'base'});
-const date = new Intl.DateTimeFormat('ca', {day:'numeric', month:'short', year:'numeric', timeZone:'Europe/Andorra'});
-const rate = new Intl.NumberFormat('ca', {minimumFractionDigits:2, maximumFractionDigits:4});
+
 
 function node(tag, text, style) {
   const result = document.createElement(tag);
@@ -21,12 +20,6 @@ function group(title) {
   return section;
 }
 
-function pack(offer) {
-  return euros(offer.cents) + ' per ' + measure(packSize(offer)) + ' ' + offer.unit;
-}
-function unitRate(offer) {
-  return rate.format(offer.cents / 100 / packSize(offer)) + ' €/' + offer.unit;
-}
 function line(name, detail) {
   const row = node('div', null, 'price-line');
   const copy = node('div');
@@ -159,7 +152,7 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
         section.querySelector('h3').append(add);
         groups.set(id, section);
       }
-      const row = line(offer.store, pack(offer) + ' · ' + unitRate(offer) + ' · ' + date.format(offer.updatedAt));
+      const row = line(offer.store, pack(offer) + ' · ' + unitRate(offer) + ' · ' + offerDate.format(offer.updatedAt));
       const edit = action('Edita', () => open(offer));
       edit.setAttribute('aria-label', 'Edita el preu de ' + offer.product + ' a ' + offer.store);
       edit.disabled = !writable;
@@ -199,7 +192,7 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
     for (const offer of sorted) {
       const isBest = best.includes(offer);
       const reason = choices.length === 1 ? 'Únic preu anotat' : isBest ? best.length > 1 ? 'Empat al millor preu' : 'Millor preu' : '';
-      const row = line(offer.store,[pack(offer),unitRate(offer),date.format(offer.updatedAt),reason].filter(Boolean).join(' · '));
+      const row = line(offer.store,[pack(offer),unitRate(offer),offerDate.format(offer.updatedAt),reason].filter(Boolean).join(' · '));
       row.classList.toggle('best-price',isBest);
       const edit = action('Edita',()=>open(offer));
       edit.setAttribute('aria-label','Edita el preu de ' + product.name + ' a ' + offer.store);

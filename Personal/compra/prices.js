@@ -46,3 +46,12 @@ export function purchasePlan(lists, offers) {
   }
   return result.sort((a,b) => a.product.name.localeCompare(b.product.name, 'ca'));
 }
+
+export const offerDate = new Intl.DateTimeFormat('ca', {day:'numeric', month:'short', year:'numeric', timeZone:'Europe/Andorra'});
+const rate = new Intl.NumberFormat('ca', {minimumFractionDigits:2, maximumFractionDigits:4});
+export function pack(offer) {
+  return euros(offer.cents) + ' per ' + measure(packSize(offer)) + ' ' + offer.unit;
+}
+export function unitRate(offer) {
+  return rate.format(offer.cents / 100 / packSize(offer)) + ' €/' + offer.unit;
+}

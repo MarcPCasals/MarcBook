@@ -1,6 +1,6 @@
 import {collection, doc, getDocsFromServer, onSnapshot, query, runTransaction, serverTimestamp, where} from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
 import {db} from './firebase.js';
-import {recordChange} from './activity.js?v=16';
+import {recordChange} from './activity.js?v=20';
 import {initialCatalog, key} from './catalog.js?v=11';
 import {deriveIngredientRow, ingredientKey, removeRecipeUse, revisedContribution, cancellationChanges, cancellationSummary} from './recipes.js?v=19';
 import {catalogRef, list, ProductError} from './shopping-refs.js?v=16';
