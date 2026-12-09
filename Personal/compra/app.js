@@ -1,14 +1,14 @@
-import {purchaseTotal,purchaseDates,latestCycle,reviewDue} from './stock-review.js?v=22';
+import {purchaseTotal,purchaseDates,latestCycle,stockReviewDay} from './stock-review.js?v=23';
 import {observeActivity} from './activity.js?v=20';
 import {recordVisit, availabilityByStore} from './availability.js?v=21';
 import {priceViews} from './price-views.js?v=21';
-import {productViews} from './product-view.js?v=22';
+import {productViews} from './product-view.js?v=23';
 import {recipeViews} from './recipe-views.js?v=21';
 import {recipeOrigin} from './recipes.js?v=21';
 import { observeAccount, login, logout } from './firebase.js';
 import { categories, entriesFor, suggestions, key } from './catalog.js?v=11';
-import { calendarDay, dueProducts, favoriteProducts } from './recommendations.js?v=22';
-import { answerStockReview, saveVisit, watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError, watchRecipes, saveRecipe, deleteRecipe, setInStock, cancelRecipe, applyRecipe, cookRecipe } from './shopping.js?v=22';
+import { calendarDay, dueProducts, favoriteProducts } from './recommendations.js?v=23';
+import { answerStockReview, saveVisit, watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError, watchRecipes, saveRecipe, deleteRecipe, setInStock, cancelRecipe, applyRecipe, cookRecipe } from './shopping.js?v=23';
 
 import { writeRecipeDraft, saveOffersSnapshot, saveRecipesSnapshot, readTrip, saveCatalogSnapshot, savePatternSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, transferPending, tripOwners, projectChanges } from './trip.js?v=22';
 
@@ -200,7 +200,7 @@ const finder = productViews({
     const {name,quantity,category} = product;
     const original = {name,quantity,category,inStock:Boolean(product.inStock)};
     const fields = {name,quantity,category,inStock:!original.inStock};
-    const local = () => storeAction({type:'catalog',section,original,fields}, () => finder.message('Canvi desat al dispositiu. Pendent de sincronitzar.'));
+    const local = () => storeAction({type:'catalog',section,original,fields,observedAt:Date.now()}, () => finder.message('Canvi desat al dispositiu. Pendent de sincronitzar.'));
     if (queueFor(section)) return local();
     return perform(section, () => setInStock(uid,ownerId,section,product,fields.inStock), () => finder.message('Rebost actualitzat.'), local);
   },
@@ -336,7 +336,7 @@ async function syncAction(user, owner, action) {
   let result;
   try {
     if (action.type === 'catalog') {
-      await editCatalog(user, owner, action.section, action.original, action.fields, true);
+      await editCatalog(user, owner, action.section, action.original, action.fields, true, action.observedAt);
       result = {skipped:[]};
     } else if (action.type === 'visit') {
       await saveVisit(user,owner,action.section,action.sighting.product,action.sighting.observation);
@@ -632,16 +632,21 @@ function renderStockReviews() {
     const dates = purchaseDates(lists[section]);
     for (const entry of catalog(section).values()) {
       const cycle = latestCycle(entry,dates.get(key(entry.name)));
-      if (reviewDue(cycle,today)) due.push({section,entry,cycle});
+      const dueDay = stockReviewDay(cycle,entry);
+      if (today >= dueDay) due.push({section,entry,cycle,dueDay});
     }
   }
   panel.hidden = !due.length;
   if (!due.length) { body.replaceChildren(); return; }
-  due.sort((a,b) => a.cycle.at-b.cycle.at || collator.compare(a.entry.name,b.entry.name));
-  const {section,entry,cycle} = due[0];
-  const prompt = element('strong',entry.name + ' · Ja s’ha acabat?');
+  due.sort((a,b) => a.dueDay-b.dueDay || a.cycle.at-b.cycle.at || collator.compare(a.entry.name,b.entry.name));
+  const {section,entry,cycle,dueDay} = due[0];
+  const prompt = element('strong',entry.name + ' · En queda poc?');
   const days = today-calendarDay(cycle.at);
   const detail = element('p','Fa ' + days + ' dies que el vau comprar.' + (due.length>1 ? ' Queden ' + due.length + ' productes per revisar.' : ''));
+  if (!cycle.outcome && dueDay < stockReviewDay(cycle)) {
+    const interval = dueDay-calendarDay(cycle.at);
+    detail.textContent += ' Segons les vostres anotacions, al cap de ' + (interval === 1 ? '1 dia' : interval + ' dies') + ' ja en podria quedar poc.';
+  }
   const actions = element('div',undefined,'actions');
   const alreadyPending = tabs.some(t=>Object.values(lists[t] ?? {}).some(p=>!p.bought && key(p.name) === key(entry.name)));
   const shoppingAction = alreadyPending ? 'ja és a la llista' : 'afegeix-lo';
@@ -978,7 +983,7 @@ function saveCatalogChange(fields) {
       formStatus('Ja hi ha un producte amb aquest nom al catàleg.');
       return;
     }
-    return storeAction({type:'catalog', section, original, fields}, close);
+    return storeAction({type:'catalog', section, original, fields, observedAt:Date.now()}, close);
   };
   if (queueFor(section)) return local();
   perform(section, () => editCatalog(uid, ownerId, section, original, fields), close, local);

@@ -1,5 +1,5 @@
 import {key} from './catalog.js';
-import {calendarDay} from './recommendations.js?v=22';
+import {calendarDay,typicalDuration} from './recommendations.js?v=23';
 import {validStockQuantity,positiveStock,purchasedBalance} from './recipes.js?v=21';
 
 export function purchaseTotal(entry, amount, before, name) {
@@ -32,14 +32,36 @@ export function latestCycle(entry,legacyAt = 0) {
   return (entry?.cycle?.at || 0) >= legacyAt ? entry?.cycle ?? {at:0} : {at:legacyAt};
 }
 
-// Clamp to the end of the next calendar month (31 January → 28/29 February).
-export function reviewDue(cycle, today) {
-  if (!cycle?.at) return false;
-  if (cycle.outcome) return cycle.outcome === 'still' && today >= calendarDay(cycle.reviewed) + 7;
-  const date = new Date(calendarDay(cycle.at)*86400000);
+// Marking stock as exhausted can teach a short cycle before the first monthly review.
+export function depletionHistory(entry, at) {
+  const start = entry?.cycle?.at;
+  if (!start || start > at || !entry.inStock) return {};
+  const history = entry.durations ?? [];
+  if (history.some(s => s?.start === start && s.kind === 'empty')) return {};
+  const days = calendarDay(at) - calendarDay(start);
+  return {durations:[...history,{kind:'empty',days,start,at}].slice(-24)};
+}
+
+export function stockReviewDay(cycle, entry) {
+  if (!cycle?.at) return;
+  if (entry?.inStock === false && entry.durations?.some(s => s?.kind === 'empty' && s.start === cycle.at)) return;
+  if (cycle.outcome) return cycle.outcome === 'still' ? calendarDay(cycle.reviewed) + 7 : undefined;
+  const purchased = calendarDay(cycle.at);
+  // Preserve the monthly check, clamping to month end, e.g. 31 January → 28/29 February.
+  const date = new Date(purchased*86400000);
   const day = date.getUTCDate();
   date.setUTCDate(1);
   date.setUTCMonth(date.getUTCMonth()+2,0);
   date.setUTCDate(Math.min(day,date.getUTCDate()));
-  return today > date.getTime()/86400000;
+  const monthly = date.getTime()/86400000 + 1;
+  let due = monthly;
+  for (const kind of ['low','empty']) {
+    const duration = typicalDuration(entry,[kind]);
+    if (duration) due = Math.min(due,purchased+Math.max(1,duration.days));
+  }
+  return due;
+}
+
+export function reviewDue(cycle,today,entry) {
+  return today >= stockReviewDay(cycle,entry);
 }

@@ -1,14 +1,14 @@
 import { collection, doc, getDocFromServer, getDocsFromServer, query, where, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
-import {purchaseTotal,purchaseDates,latestCycle,reviewDue} from './stock-review.js?v=22';
+import {purchaseTotal,purchaseDates,latestCycle,depletionHistory,reviewDue} from './stock-review.js?v=23';
 import {recordVisit} from './availability.js?v=21';
 import {purchasedBalance} from './recipes.js?v=21';
 import {recordChange} from './activity.js?v=20';
 import {catalogRef, hashId, list, ProductError} from './shopping-refs.js?v=16';
-import {recipesUsing, renameIngredient} from './recipe-store.js?v=21';
-export {watchRecipes, saveRecipe, deleteRecipe, cookRecipe, setInStock, cancelRecipe, applyRecipe} from './recipe-store.js?v=21';
+import {recipesUsing, renameIngredient} from './recipe-store.js?v=23';
+export {watchRecipes, saveRecipe, deleteRecipe, cookRecipe, setInStock, cancelRecipe, applyRecipe} from './recipe-store.js?v=23';
 import { auth, db } from './firebase.js';
 
-import { calendarDay, isPostponed, purchasePatterns } from './recommendations.js?v=22';
+import { calendarDay, isPostponed, purchasePatterns } from './recommendations.js?v=23';
 import { entriesFor, initialCatalog, key } from './catalog.js?v=11';
 
 export {ProductError};
@@ -167,7 +167,7 @@ function sameFields(a, b) {
 }
 
 // Product names identify the shared defaults used by autocomplete and restocking.
-export async function editCatalog(uid, ownerId, tab, original, fields, replay = false) {
+export async function editCatalog(uid, ownerId, tab, original, fields, replay = false, observedAt = Date.now()) {
   const ref = list(uid, ownerId, tab);
   const name = original?.name ?? fields.name;
   const source = await catalogRef(ref, name);
@@ -235,7 +235,10 @@ export async function editCatalog(uid, ownerId, tab, original, fields, replay = 
       const favorite = rename && typeof current.favorite === 'boolean' ? {favorite:current.favorite} : {};
       const count = rename ? {stockQuantity:current.stockQuantity ?? '',availability:current.availability ?? [],cycle:current.cycle ?? {},durations:current.durations ?? []} : stockChanged && Boolean(current?.inStock) !== fields.inStock ? {stockQuantity:''} : {};
       const stock = rename && typeof current.inStock === 'boolean' ? {inStock:current.inStock} : {};
-      const updated = {...count,...stock,...fields,...favorite,removed:false,renamedTo:''};
+      const exhausted = stockChanged && !fields.inStock && current?.inStock;
+      if (exhausted && current.cycle?.at > observedAt) throw new ProductError('Hi ha una compra posterior. Revisa el rebost abans de marcar que s’ha acabat.');
+      const history = exhausted ? depletionHistory(current,observedAt) : {};
+      const updated = {...count,...history,...stock,...fields,...favorite,removed:false,renamedTo:''};
       tx.set(target,updated,{mergeFields:Object.keys(updated)});
     }
   });
@@ -251,12 +254,12 @@ export async function answerStockReview(uid,owner,section,name,expectedAt,outcom
     const entry = entriesFor(section,products,[entryDoc.data()].filter(Boolean)).get(key(name));
     const cycle = latestCycle(entry,purchaseDates(products).get(key(name)));
     const now = Date.now(), today = calendarDay(now);
-    if (!entry || cycle.at !== expectedAt || !reviewDue(cycle,today)) throw new ProductError('La llar ja ha actualitzat aquest producte. Revisa la llista.');
+    if (!entry || cycle.at !== expectedAt || !reviewDue(cycle,today,entry)) throw new ProductError('La llar ja ha actualitzat aquest producte. Revisa la llista.');
     const patch = {name:entry.name,category:entry.category,quantity:entry.quantity,cycle:{...cycle,outcome,reviewed:now}};
     if (outcome !== 'still') {
       patch.inStock = outcome === 'low';
       patch.stockQuantity = '';
-      const sample = {kind:outcome === 'low' ? 'low' : 'empty',days:today-calendarDay(cycle.at),at:now};
+      const sample = {kind:outcome === 'low' ? 'low' : 'empty',days:today-calendarDay(cycle.at),start:cycle.at,at:now};
       patch.durations = [...(entry.durations || []),sample].slice(-24);
     }
     const exists = [...Object.values(products), ...Object.values(otherDoc.data()?.products ?? {})].some(p=>!p.bought && key(p.name) === key(name));

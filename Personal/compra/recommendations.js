@@ -76,10 +76,10 @@ export function favoriteProducts(patterns, catalog, today) {
   return [...pinned, ...frequent.slice(0,6)];
 }
 
-export function typicalDuration(entry) {
+export function typicalDuration(entry, kinds = ['empty','low']) {
   const history = entry?.durations || [];
-  for (const kind of ['empty','low']) {
-    const values = history.filter(s => s?.kind === kind && Number.isFinite(s.days)).map(s=>s.days).sort((a,b)=>a-b);
+  for (const kind of kinds) {
+    const values = history.filter(s => s?.kind === kind && Number.isSafeInteger(s.days) && s.days >= 0).map(s=>s.days).sort((a,b)=>a-b);
     if (values.length) {
       const mid = Math.floor(values.length/2);
       return {days:Math.round((values[mid]+values[Math.floor((values.length-1)/2)])/2),kind,count:values.length};

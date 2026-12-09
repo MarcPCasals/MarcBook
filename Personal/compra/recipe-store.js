@@ -1,5 +1,6 @@
 import {collection, doc, getDocsFromServer, onSnapshot, query, runTransaction, serverTimestamp, where} from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
 import {db} from './firebase.js';
+import {depletionHistory} from './stock-review.js?v=23';
 import {recordChange} from './activity.js?v=20';
 import {initialCatalog, key} from './catalog.js?v=11';
 import {positiveStock, validStockQuantity, stockBalance, scaleQuantity, deriveIngredientRow, ingredientKey, removeRecipeUse, revisedContribution, cancellationChanges, cancellationSummary} from './recipes.js?v=21';
@@ -181,7 +182,7 @@ export async function setInStock(uid, owner, section, entry, inStock, stockQuant
     }
     if (Boolean(known?.inStock) === inStock && (stockQuantity === undefined || stockQuantity === (known?.stockQuantity ?? ''))) return;
     const defaults = known ? {} : {name:entry.name, category:entry.category ?? 'Altres', quantity:entry.quantity ?? ''};
-    tx.set(ref, {...defaults, inStock, stockQuantity:stockQuantity ?? ''}, {merge:true});
+    tx.set(ref, {...defaults,...(!inStock ? depletionHistory(known,Date.now()) : {}), inStock, stockQuantity:stockQuantity ?? ''}, {merge:true});
     recordChange(tx, uid, owner, 'pantry');
   });
 }
@@ -280,8 +281,10 @@ export function cookRecipe(uid, owner, original, exhausted, servings = original.
         throw new ProductError('El rebost ha canviat. Torna a obrir la confirmació per revisar què queda.');
       }
       const balance = stockBalance(entry,scaleQuantity(i.quantity,servings/recipe.servings),i.name);
-      if (balance) tx.update(snap.ref,{stockQuantity:balance.after,inStock:!balance.empty});
-      else if (entry?.inStock && usedUp.has(id)) tx.update(snap.ref,{inStock:false,stockQuantity:''});
+      const exhausted = balance ? balance.empty : usedUp.has(id);
+      const history = exhausted ? depletionHistory(entry,Date.now()) : {};
+      if (balance) tx.update(snap.ref,{...history,stockQuantity:balance.after,inStock:!balance.empty});
+      else if (entry?.inStock && exhausted) tx.update(snap.ref,{...history,inStock:false,stockQuantity:''});
       if (refill.has(id) && (balance?.low || usedUp.has(id))) addRefill(lists,i,entry);
     });
     detachUses(tx, lists, recipe);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {purchaseTotal,purchaseDates,reviewDue} from '../../Personal/compra/stock-review.js';
+import {purchaseTotal,purchaseDates,depletionHistory,reviewDue} from '../../Personal/compra/stock-review.js';
 import {calendarDay,dueProducts,typicalDuration} from '../../Personal/compra/recommendations.js';
 
 const date = day => Date.parse(day+'T12:00:00Z');
@@ -31,4 +31,31 @@ test('review durations inform the next purchase cycle and a declined repurchase 
   assert.equal(dueProducts([],new Set(['ous']),catalog,day+39).length,0);
   entry.cycle.outcome='stop';
   assert.equal(dueProducts([{name:'Ous',dueDay:0,interval:7,lastAt:at}],new Set(),catalog,day+40).length,0);
+});
+
+test('ask on the learned day, honor earlier low-stock signals, snoozes and the monthly fallback', () => {
+  const at=date('2026-03-25'), start=calendarDay(at);
+  const cycle={at};
+  const entry={cycle,inStock:true,durations:[{kind:'empty',days:7}]};
+  assert.equal(reviewDue(cycle,start+6,entry),false);
+  assert.equal(reviewDue(cycle,start+7,entry),true);
+  entry.durations.push({kind:'low',days:5});
+  assert.equal(reviewDue(cycle,start+5,entry),true);
+  const still={at,outcome:'still',reviewed:date('2026-03-30')};
+  assert.equal(reviewDue(still,start+11,entry),false);
+  assert.equal(reviewDue(still,start+12,entry),true);
+  assert.equal(reviewDue({...cycle,outcome:'low'},start+15,entry),false);
+  assert.equal(reviewDue(cycle,start+7,{durations:[{kind:'empty',days:-2}]}),false);
+  assert.equal(reviewDue(cycle,calendarDay(date('2026-04-26')),{durations:[{kind:'empty',days:90}]}),true);
+});
+
+test('a confirmed depletion teaches the next cycle even before the first monthly check', () => {
+  const start=date('2026-03-25'), at=date('2026-04-01');
+  const entry={inStock:true,cycle:{at:start}};
+  const patch=depletionHistory(entry,at);
+  assert.deepEqual(patch.durations,[{kind:'empty',days:7,start,at}]);
+  assert.deepEqual(depletionHistory({...entry,...patch},at),{});
+  assert.deepEqual(depletionHistory({inStock:true},at),{});
+  assert.equal(reviewDue(entry.cycle,calendarDay(at),{...entry,...patch,inStock:false}),false);
+  assert.equal(reviewDue({at},calendarDay(at)+7,{...entry,...patch}),true);
 });
