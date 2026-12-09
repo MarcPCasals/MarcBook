@@ -217,7 +217,7 @@ function navigate() {
   const page = all('.screen-nav a').find(a => a.hash === location.hash)?.dataset.screen ?? 'llista';
   if (document.body.dataset.page === 'cataleg' && page === 'llista') $('#catalog-panel').open = false;
   document.body.dataset.page = page;
-  const area = ['llista','cataleg'].includes(page) ? 'compra' : ['receptes','rebost'].includes(page) ? 'cuina' : 'preus';
+  const area = ['llista','cataleg'].includes(page) ? 'compra' : page === 'rebost' ? 'rebost' : page === 'receptes' ? 'cuina' : 'preus';
   for (const link of all('.mobile-nav a')) {
     if (link.dataset.area === area) link.setAttribute('aria-current','true');
     else link.removeAttribute('aria-current');

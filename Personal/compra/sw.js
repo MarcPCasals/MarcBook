@@ -1,11 +1,11 @@
 // Only public, versioned application files go in Cache Storage. List data and
 // requests to Firebase Auth and Firestore never pass through this cache.
-const cacheName = 'marcbook-compra-shell-v20';
+const cacheName = 'marcbook-compra-shell-v21';
 const scope = self.registration.scope;
-const files = ['./', 'compra.css?v=22', 'app.js?v=24', 'firebase.js', 'activity.js?v=20', 'shopping.js?v=24',
+const files = ['./', 'compra.css?v=25', 'app.js?v=25', 'firebase.js', 'activity.js?v=20', 'shopping.js?v=24',
   'stock-review.js?v=24', 'availability.js?v=21', 'product-view.js?v=24', 'trip.js?v=22', 'catalog.js', 'catalog.js?v=11', 'price-views.js?v=24', 'prices.js?v=20', 'product-picker.js?v=14', 'recommendations.js?v=23', 'manifest.webmanifest',
   'recipe-views.js?v=24', 'recipes.css?v=24', 'recipes.js?v=24', 'recipe-store.js?v=24', 'shopping-refs.js?v=16',
-  'cistell.webp', 'cistell-192.png', 'cistell-512.png', '../../assets/logo-mb.webp'];
+  'cistell.webp', 'cistell-192.png', 'cistell-512.png'];
 const sdk = 'https://www.gstatic.com/firebasejs/12.13.0/';
 const assets = new Set([...files.map(file => new URL(file, scope).href),
   ...['app', 'auth', 'firestore'].map(name => sdk + 'firebase-' + name + '.js')]);
