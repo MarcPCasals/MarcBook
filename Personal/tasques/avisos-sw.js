@@ -5,7 +5,11 @@ import { config, appName } from './firebase-config.js';
 const appUrl = new URL('./', self.location.href).href;
 const auth = initializeAuth(initializeApp(config, appName), {persistence:indexedDBLocalPersistence});
 
-async function pendingCounts(signal) {
+const andorraDate = new Intl.DateTimeFormat('sv-SE', {
+  timeZone:'Europe/Andorra', year:'numeric', month:'2-digit', day:'2-digit',
+});
+
+async function pendingSummary(today, signal) {
   await auth.authStateReady();
   const user = auth.currentUser;
   if (!user) return null;
@@ -14,40 +18,61 @@ async function pendingCounts(signal) {
   const response = await fetch(root + '/marcbookTasks/' + encodeURIComponent(user.uid) + ':runQuery', {
     method:'POST', headers:{Authorization:'Bearer ' + token, 'Content-Type':'application/json'}, signal,
     body:JSON.stringify({structuredQuery:{
-      from:[{collectionId:'tasks'}], select:{fields:[{fieldPath:'menu'}]},
+      from:[{collectionId:'tasks'}], select:{fields:['menu', 'due', 'title'].map(fieldPath => ({fieldPath}))},
       where:{fieldFilter:{field:{fieldPath:'done'}, op:'EQUAL', value:{booleanValue:false}}},
     }}),
   });
   if (!response.ok) throw new Error('No s’ha pogut llegir el recompte.');
   const counts = {personal:0, feina:0};
+  const dueToday = [];
   for (const row of await response.json()) {
-    const menu = row.document?.fields?.menu?.stringValue;
-    if (Object.hasOwn(counts, menu)) counts[menu]++;
+    const fields = row.document?.fields;
+    const menu = fields?.menu?.stringValue;
+    if (!Object.hasOwn(counts, menu)) continue;
+    counts[menu]++;
+    if (fields.due?.stringValue === today) {
+      const title = fields.title?.stringValue?.trim();
+      if (title) dueToday.push(title);
+    }
   }
-  return counts;
+  if (auth.currentUser?.uid !== user.uid) return null;
+  dueToday.sort((a, b) => a.localeCompare(b, 'ca', {numeric:true}));
+  return {counts, dueToday};
 }
 
 async function showDailySummary() {
+  const today = andorraDate.format(new Date());
   const controller = new AbortController();
   let timer;
-  let counts;
+  let summary;
   try {
-    counts = await Promise.race([
-      pendingCounts(controller.signal),
+    summary = await Promise.race([
+      pendingSummary(today, controller.signal),
       new Promise(resolve => { timer = setTimeout(() => { controller.abort(); resolve(null); }, 5000); }),
     ]);
-  } catch { /* An unavailable session must not expose an earlier account's counts. */ }
+  } catch { /* Use the generic notification when the private list is unavailable. */ }
   finally { clearTimeout(timer); }
+  let heading = 'Resum de les 9 · Les meves tasques';
   let body = 'Obre la llista per consultar les tasques pendents.';
-  if (counts) body = counts.personal + counts.feina
-    ? 'Vida personal: ' + counts.personal + ' · Feina: ' + counts.feina
-    : 'Avui no tens cap tasca pendent.';
-  await self.registration.showNotification('Resum de les 9 · Les meves tasques', {
+  if (summary) {
+    const {counts, dueToday} = summary;
+    if (dueToday.length) {
+      heading = dueToday.length === 1 ? 'Avui venç una tasca' : 'Avui vencen ' + dueToday.length + ' tasques';
+      body = dueToday.slice(0, 3).join(' · ');
+      if (dueToday.length > 3) body += ' · +' + (dueToday.length - 3) + ' més';
+    } else {
+      body = counts.personal + counts.feina
+        ? 'Vida personal: ' + counts.personal + ' · Feina: ' + counts.feina
+        : 'Avui no tens cap tasca pendent.';
+    }
+  }
+  await self.registration.showNotification(heading, {
     body, icon:new URL('./tasques-192.png', appUrl).href,
-    tag:'resum-' + new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Andorra'}).format(new Date()),
+    tag:'resum-' + today,
   });
-  if (counts && navigator.setAppBadge) await navigator.setAppBadge(counts.personal + counts.feina);
+  if (summary && navigator.setAppBadge) await navigator.setAppBadge(summary.counts.personal + summary.counts.feina);
 }
+self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 self.addEventListener('push', event => event.waitUntil(showDailySummary()));
 self.addEventListener('notificationclick', event => {
   event.notification.close();
