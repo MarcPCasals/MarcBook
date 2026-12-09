@@ -68,3 +68,10 @@ El catàleg inicial es carrega sense afegir pendents. Cada pestanya desa els nom
 «Potser us falta» agrupa les anotacions de cada producte per dia d’Andorra. A partir de tres dies diferents, calcula la mediana dels cinc intervals més recents disponibles. La proposta apareix quan ha passat aquest nombre de dies des de l’última anotació i el producte no està pendent en cap pestanya. L’ajornament compartit (`snoozedAt` al catàleg de casa) el torna a mostrar al cap de set dies si encara toca. Una anotació posterior comença un cicle nou.
 
 Per actualitzar les regles, executa `firebase deploy --only firestore:rules --project llista-compra-5fa49 --config Personal/compra/firebase.json` des de l’arrel del repositori. GitHub Pages serveix la carpeta `Personal/compra/` de la branca principal. Comprova l’enllaç directe i l’accés amb Google al Mac i al mòbil. A l’iPhone, obre l’enllaç a Safari i tria **Compartir → Afegir a la pantalla d’inici**.
+
+
+### Categories editables
+
+A cada menú, **Edita les categories** permet afegir, reanomenar i eliminar categories. Els noms es desen al document privat `marcbookTasks/{uid}/categories/{menu}` i s’actualitzen als dispositius connectats. Les tasques conserven un identificador de categoria estable. En eliminar-la, apareixen a **Per classificar**, també les ja fetes. **Per classificar** és una destinació permanent. Les categories inicials s’utilitzen fins al primer canvi de cada menú.
+
+Abans de publicar el codi, publica les regles actualitzades de `Personal/tasques/firestore.rules` al projecte `checklist-7cdaf`.

@@ -1,7 +1,8 @@
 import { initDailyPush } from './daily-push.js';
 import { initAgenda } from './agenda.js?v=2';
-import { menus, fallback } from './model.js';
-import { observeAccount, login, logout, watchTasks, addTask, editTask, removeTask } from './firebase.js';
+import { defaultLabels, categoryLabel, categoryEntries } from './categories.js';
+import { fallback } from './model.js';
+import { observeAccount, login, logout, watchTasks, addTask, editTask, removeTask, changeCategory } from './firebase.js';
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -9,6 +10,8 @@ let menu = 'personal';
 try { if (localStorage.getItem('marcbook-tasques-menu') === 'feina') menu = 'feina'; } catch {}
 let done = false;
 let uid, unsubscribe, editing, original, tasks = [], ready = false, busy = false;
+let labels = {personal:defaultLabels('personal'), feina:defaultLabels('feina')};
+let categoryId;
 let actionId = 0;
 const element = (tag, text, className) => {
   const node = document.createElement(tag);
@@ -55,7 +58,7 @@ function syncControls() {
   $('#reload').disabled = busy;
   for (const b of all('[data-menu]')) b.setAttribute('aria-pressed', String(b.dataset.menu === menu));
   for (const b of all('[data-done]')) b.setAttribute('aria-pressed', String(b.dataset.done === String(done)));
-  for (const b of all('#add,.check input,.edit')) b.disabled = !ready || busy;
+  for (const b of all('#add,#categories-open,.check input,.edit')) b.disabled = !ready || busy;
 }
 
 function render() {
@@ -65,8 +68,8 @@ function render() {
   const inMenu = tasks.filter(t => t.menu === menu && t.done === done);
   agenda.markDates(inMenu);
   const visible = agenda.selected ? inMenu.filter(t => t.due === agenda.selected) : inMenu;
-  for (const cat of menus[menu]) {
-    const group = visible.filter(t => t.category === cat);
+  for (const [, cat] of categoryEntries(labels[menu])) {
+    const group = visible.filter(t => categoryLabel(labels[menu], t.category) === cat);
     if (!group.length) continue;
     const section = element('section', undefined, 'group');
     section.append(element('h3', cat));
@@ -119,8 +122,8 @@ function openEditor(task) {
   $('#editor-title').textContent = editing ? 'Edita la tasca' : 'Nova tasca';
   $('#title').value = task?.title || '';
   $('#due').value = task?.due ?? agenda.selected;
-  $('#category').replaceChildren(...menus[menu].map(name => new Option(name, name)));
-  $('#category').value = task?.category || fallback;
+  $('#category').replaceChildren(...categoryEntries(labels[menu]).map(([id, name]) => new Option(name, id)));
+  $('#category').value = Object.hasOwn(labels[menu], task?.category) ? task.category : fallback;
   $('#remove').hidden = !editing;
   $('#editor .form-status').textContent = '';
   $('#editor').showModal();
@@ -156,11 +159,12 @@ async function act(write, success) {
   try {
     await write();
     if (id !== actionId) return;
-    dialog?.close();
+    if (dialog?.id === 'categories') { formStatus(success); renderCategories(); $('#category-name').value = ''; categoryId = null; }
+    else dialog?.close();
     feedback(success);
   } catch (error) {
     if (id !== actionId) return;
-    const msg = 'No s’ha pogut desar. ' + message(error);
+    const msg = 'No s’ha pogut desar. ' + (error.code ? message(error) : error.message);
     feedback(msg, true); formStatus(msg);
   } finally {
     clearTimeout(timer);
@@ -187,6 +191,42 @@ $('#remove').onclick = () => {
 for (const b of all('[data-close]')) b.onclick = () => b.closest('dialog').close();
 for (const d of all('dialog')) d.oncancel = e => { if (busy) e.preventDefault(); };
 
+function renderCategories() {
+  $('#categories-title').textContent = 'Categories · ' + (menu === 'personal' ? 'Vida personal' : 'Feina');
+  $('#category-list').replaceChildren(...Object.entries(labels[menu]).map(([id, name]) => {
+    const row = element('div', undefined, 'category-row');
+    const rename = element('button', name, 'category-rename');
+    rename.type = 'button';
+    rename.setAttribute('aria-label', 'Reanomena ' + name);
+    rename.onclick = () => { categoryId = id; $('#category-name').value = name; $('#category-name').focus(); };
+    const remove = element('button', 'Elimina', 'text-button danger');
+    remove.type = 'button';
+    remove.setAttribute('aria-label', 'Elimina la categoria ' + name);
+    remove.onclick = () => {
+      if (confirm('Vols eliminar «' + name + '»? Les seves tasques passaran a Per classificar.'))
+        act(() => changeCategory(uid, menu, id, null), 'Categoria eliminada. Les tasques són a Per classificar.');
+    };
+    row.append(rename, remove);
+    return row;
+  }));
+}
+$('#categories-open').onclick = () => {
+  categoryId = null;
+  $('#category-name').value = '';
+  $('#categories .form-status').textContent = '';
+  renderCategories();
+  $('#categories').showModal();
+};
+$('#new-category').onclick = () => { categoryId = null; $('#category-name').value = ''; $('#category-name').focus(); };
+$('#categories-form').onsubmit = event => {
+  event.preventDefault();
+  const name = $('#category-name').value.trim().normalize('NFC');
+  if (!name) { formStatus('Escriu el nom de la categoria.'); return; }
+  const creating = !categoryId;
+  const id = categoryId || 'cat-' + crypto.randomUUID();
+  act(() => changeCategory(uid, menu, id, name, creating), categoryId ? 'Categoria reanomenada.' : 'Categoria afegida.');
+};
+
 $('#login').onclick = async () => {
   $('#login').disabled = true;
   try { await login(); }
@@ -202,6 +242,7 @@ observeAccount(user => {
   dailyPush.reset();
   agenda.reset();
   const current = uid = user?.uid;
+  labels = {personal:defaultLabels('personal'), feina:defaultLabels('feina')};
   actionId++; busy = false; ready = false; done = false; tasks = []; original = null; editing = null;
   for (const d of all('dialog')) { d.close(); d.querySelector('form').reset(); }
   for (const field of all('dialog input,dialog select,dialog textarea,dialog button')) field.disabled = false;
@@ -213,13 +254,15 @@ observeAccount(user => {
   refreshBadge();
   render();
   if (!user) return;
-  unsubscribe = watchTasks(uid, (rows, metadata) => {
+  unsubscribe = watchTasks(uid, (rows, metadata, savedLabels) => {
     if (uid !== current) return;
     if (!ready && metadata.fromCache) {
       feedback('Esperant la connexió amb el servidor…');
       return;
     }
     if (!ready) { feedback(''); dailyPush.prepare(uid); }
+    labels = savedLabels;
+    if ($('#categories').open) renderCategories();
     ready = true; tasks = rows; render(); refreshBadge();
   }, error => {
     if (uid !== current) return;

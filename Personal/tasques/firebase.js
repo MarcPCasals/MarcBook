@@ -1,6 +1,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js';
 import { getFirestore, getDocsFromServer, collection, doc, onSnapshot, setDoc, updateDoc, deleteDoc, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
+import { defaultLabels } from './categories.js';
 import { keyFor } from './model.js';
 
 import { config, appName } from './firebase-config.js';
@@ -17,8 +18,41 @@ function records(uid, name = 'tasks') {
 }
 
 export function watchTasks(uid, next, error) {
-  return onSnapshot(records(uid), {includeMetadataChanges:true}, snapshot =>
-    next(snapshot.docs.map(record => ({...record.data(), id:record.id})), snapshot.metadata), error);
+  let tasks, labels = {}, loaded = new Set();
+  const emit = () => {
+    if (tasks && loaded.size === 2) next(tasks.rows, tasks.metadata, labels);
+  };
+  const stops = ['personal', 'feina'].map(menu => onSnapshot(
+    doc(records(uid, 'categories'), menu), {includeMetadataChanges:true}, snapshot => {
+      if (snapshot.metadata.fromCache && !loaded.has(menu)) return;
+      labels = {...labels, [menu]:snapshot.exists() ? snapshot.data().labels : defaultLabels(menu)};
+      loaded.add(menu);
+      emit();
+    }, error));
+  stops.push(onSnapshot(records(uid), {includeMetadataChanges:true}, snapshot => {
+    tasks = {rows:snapshot.docs.map(record => ({...record.data(), id:record.id})), metadata:snapshot.metadata};
+    emit();
+  }, error));
+  return () => stops.forEach(stop => stop());
+}
+
+export function changeCategory(uid, menu, id, label, creating = false) {
+  const ref = doc(records(uid, 'categories'), menu);
+  return runTransaction(db, async tx => {
+    const saved = await tx.get(ref);
+    const labels = {...(saved.exists() ? saved.data().labels : defaultLabels(menu))};
+    if (label === null) delete labels[id];
+    else {
+      if (Object.entries(labels).some(([key, value]) => key !== id && value.localeCompare(label, 'ca', {sensitivity:'base'}) === 0))
+        throw new Error('Ja hi ha una categoria amb aquest nom.');
+      if (label.localeCompare('Per classificar', 'ca', {sensitivity:'base'}) === 0)
+        throw new Error('Per classificar ja existeix.');
+      if (!(id in labels) && Object.keys(labels).length >= 60) throw new Error('Pots tenir fins a 60 categories per menú.');
+      if (!creating && !(id in labels)) throw new Error('La categoria ja s’ha eliminat.');
+      labels[id] = label;
+    }
+    tx.set(ref, {labels});
+  });
 }
 export function addTask(uid, task) {
   return setDoc(doc(records(uid)), {...task, done:false, createdAt:serverTimestamp()});

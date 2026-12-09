@@ -24,24 +24,52 @@ service cloud.firestore {
         && (request.resource.data.endpoint == '' ||
           (verifiedOwner() && request.resource.data.endpoint.matches('https://([a-z0-9-]+[.])*push[.]apple[.]com/[^?#]+')));
     }
+    match /marcbookConfig/sharedList {
+      function verifiedGoogle() {
+        return request.auth != null && request.auth.token.email_verified == true
+          && request.auth.token.firebase.sign_in_provider == 'google.com';
+      }
+      allow get: if verifiedOwner() || (verifiedGoogle() && request.auth.token.email.lower() == resource.data.email);
+      allow create, update: if verifiedOwner()
+        && request.resource.data.keys().hasOnly(['ownerUid', 'email', 'includeWork'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.email is string && request.resource.data.email.size() <= 254
+        && request.resource.data.email.matches('.+@.+') && request.resource.data.includeWork is bool;
+      allow delete: if verifiedOwner();
+    }
     match /marcbookTasks/{uid} {
+      function guest(menu) {
+        let share = get(/databases/$(database)/documents/marcbookConfig/sharedList).data;
+        return request.auth != null && request.auth.token.email_verified == true
+          && request.auth.token.firebase.sign_in_provider == 'google.com'
+          && share.ownerUid == uid && request.auth.token.email.lower() == share.email
+          && (share.includeWork == true || menu == 'personal');
+      }
       function owner() {
         return verifiedOwner() && request.auth.uid == uid;
       }
       match /tasks/{taskId} {
-        allow read, delete: if owner();
-        allow create, update: if owner()
-          && request.resource.data.keys().hasOnly(['menu', 'category', 'title', 'done', 'due', 'createdAt', 'position'])
+        allow read, delete: if owner() || guest(resource.data.menu);
+        allow create: if (owner() || guest(request.resource.data.menu)) && validTask();
+        allow update: if (owner() || (guest(resource.data.menu) && guest(request.resource.data.menu))) && validTask();
+        function validTask() {
+          return request.resource.data.keys().hasOnly(['menu', 'category', 'title', 'done', 'due', 'createdAt', 'position'])
           && request.resource.data.title is string
           && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 500
           && request.resource.data.done is bool
           && request.resource.data.due is string
           && (request.resource.data.due == '' || request.resource.data.due.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'))
           && request.resource.data.createdAt is timestamp
-          && (request.resource.data.menu == 'personal'
-            && request.resource.data.category in ['Mudança', 'Compra de neteja', 'Rebost', 'Casa i gestions', 'Plans i encàrrecs', 'Per classificar']
-            || request.resource.data.menu == 'feina'
-            && request.resource.data.category in ['Aquesta setmana', 'CFN', 'Projecte Integrador', 'Tutoria', 'Eines docents i TICE', 'Per classificar']);
+          && request.resource.data.menu in ['personal', 'feina']
+          && request.resource.data.category is string
+          && request.resource.data.category.size() > 0 && request.resource.data.category.size() <= 100;
+        }
+      }
+      match /categories/{menu} {
+        allow read: if owner() && menu in ['personal', 'feina'];
+        allow create, update: if owner() && menu in ['personal', 'feina']
+          && request.resource.data.keys().hasOnly(['labels'])
+          && request.resource.data.labels is map && request.resource.data.labels.size() <= 60;
       }
       match /imports/{key} {
         allow read: if owner();
