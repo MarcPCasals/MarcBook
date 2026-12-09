@@ -1,6 +1,6 @@
 import {key} from './catalog.js';
 import {productPicker} from './product-picker.js?v=14';
-import {scaleQuantity, stockBalance, discoverRecipes, ingredientKey, reviewRecipe, cancellationChanges, cancellationSummary} from './recipes.js?v=21';
+import {scaleQuantity, stockBalance, discoverRecipes, ingredientKey, reviewRecipe, cancellationChanges, cancellationSummary} from './recipes.js?v=24';
 
 const $ = id => document.getElementById(id);
 function element(tag, text, className) {
@@ -33,6 +33,11 @@ export function recipeViews({state, onResult, openProduct, saveRecipe, deleteRec
       <button type="button" id="new-recipe" class="primary">+ Nova recepta</button></div>
     <div id="local-drafts" hidden></div>
     <section aria-labelledby="planned-title" class="planned-panel"><h3 id="planned-title">Plats previstos</h3><div id="planned-dishes"></div></section>
+    <h3 class="kitchen-subheading">Què podem cuinar avui?</h3>
+    <div class="pantry-filters" role="group" aria-label="Propostes de receptes">
+      <button type="button" id="recipes-stock" aria-pressed="true">Amb el rebost</button>
+      <button type="button" id="recipes-all" aria-pressed="false">Totes les receptes</button>
+    </div>
     <label class="kitchen-filter">Cerca una recepta<input type="search" id="recipe-search" placeholder="Nom del plat o d’un ingredient"></label>
     <p class="kitchen-notice" id="recipe-notice" role="status"></p>
     <p class="kitchen-result" id="recipe-result" role="status"></p>
@@ -87,7 +92,7 @@ export function recipeViews({state, onResult, openProduct, saveRecipe, deleteRec
     <div class="actions"><button type="button" class="kitchen-close">Enrere</button>
     <button type="button" class="primary" id="confirm-cancel">Treu el plat dels previstos</button></div>`);
   let editing = null, draft = [], draftIndex = -1, viewing = null, preview = '';
-  let onlyStocked = true, saving = false, session = 0, draftId, dirty = false, savedRecipeId;
+  let recipeStockOnly = true, onlyStocked = true, saving = false, session = 0, draftId, dirty = false, savedRecipeId;
   const selections = new Map(), refillSelections = new Set();
   let finishServings, finishPreview = {};
   let food = [], currentCatalog = new Map(), pending = new Map(), writable = false;
@@ -189,6 +194,8 @@ export function recipeViews({state, onResult, openProduct, saveRecipe, deleteRec
   $('pantry-all').onclick = () => setPantryFilter(false);
   $('pantry-search').oninput = () => render();
   $('recipe-search').oninput = () => render();
+  $('recipes-stock').onclick = () => { recipeStockOnly = true; render(); };
+  $('recipes-all').onclick = () => { recipeStockOnly = false; render(); };
 
   function renderCards(snapshot) {
     const drafts = $('local-drafts');
@@ -229,16 +236,24 @@ export function recipeViews({state, onResult, openProduct, saveRecipe, deleteRec
     }
     if (snapshot.ready && !planned.childElementCount) planned.append(element('p','Trieu una recepta per preveure què cuinareu.'));
     const cards = $('recipe-cards'); cards.replaceChildren();
+    $('recipes-stock').setAttribute('aria-pressed',String(recipeStockOnly));
+    $('recipes-all').setAttribute('aria-pressed',String(!recipeStockOnly));
+    $('recipes-stock').textContent = 'Amb el rebost · 0';
+    $('recipes-all').textContent = 'Totes les receptes · ' + snapshot.recipes.length;
     if (!snapshot.ready) return;
     if (!snapshot.recipes.length) {
       cards.append(element('p','Deseu la primera recepta amb els ingredients i les racions. Aquí veureu quins plats podeu cuinar amb el que teniu a casa.', 'empty-message'));
       return;
     }
-    cards.append(element('h3','Què podem cuinar avui?', 'kitchen-subheading'));
+
     const query = key($('recipe-search').value);
     const matches = snapshot.recipes.filter(r => [r.name,...r.ingredients.map(i => i.name)].some(name => key(name).includes(query)));
     const groups = new Map();
-    for (const {recipe,missing} of discoverRecipes(matches,findCatalog)) {
+    const suggestions = discoverRecipes(matches,findCatalog);
+    const withStock = suggestions.filter(item => item.available.length);
+    $('recipes-stock').textContent = 'Amb el rebost · ' + withStock.length;
+    $('recipes-all').textContent = 'Totes les receptes · ' + matches.length;
+    for (const {recipe,missing,available,servings,rows} of recipeStockOnly ? withStock : suggestions) {
       const title = !missing.length ? 'Ho teniu tot' : missing.length === 1 ? 'Només falta un ingredient' : 'Falten més ingredients';
       if (!groups.has(title)) {
         const group = element('section','','kitchen-group');
@@ -249,9 +264,19 @@ export function recipeViews({state, onResult, openProduct, saveRecipe, deleteRec
       const row = element('article','','recipe-card');
       const open = button(recipe.name, () => openReview(recipe), 'recipe-open');
       open.dataset.kitchenFocus = 'open-' + recipe.id;
-      const detail = !missing.length ? formatServings(recipe.servings) : formatServings(recipe.servings) + ' · ' +
-        (missing.length === 1 ? 'Per comprar · ' + missing[0].name : 'Us falten ' + missing.length + ' ingredients');
-      row.append(open, element('small',detail),editButton(recipe));
+      const detail = [formatServings(servings),recipe.plannedServings && 'Plat previst'].filter(Boolean).join(' · ');
+      row.append(open,element('small',detail),editButton(recipe));
+      if (available.length) row.append(element('small','Aprofiteu · ' + available.map(i=>i.name).join(', '),'recipe-available'));
+      if (missing.length) {
+        const needed = rows.filter(r=>r.status !== 'stock').map(r=>[r.ingredient.name,r.balance?.missing].filter(Boolean).join(' · '));
+        row.append(element('small','Falta · ' + needed.join(', '),'recipe-missing'));
+      } else {
+        row.append(element('small','Ingredients marcats a casa. Reviseu les quantitats abans de cuinar.'));
+        const prepare = button('Prepara aquest àpat',()=>openReview(recipe),'recipe-quick');
+        prepare.setAttribute('aria-label','Prepara aquest àpat · ' + recipe.name);
+        prepare.dataset.kitchenFocus = 'prepare-' + recipe.id;
+        row.append(prepare);
+      }
       if (missing.length === 1) {
         const ingredient = missing[0];
         const pending = findPending(ingredient);
@@ -265,7 +290,14 @@ export function recipeViews({state, onResult, openProduct, saveRecipe, deleteRec
       }
       groups.get(title).append(row);
     }
-    if (!groups.size) cards.append(element('p','Cap recepta coincideix amb la cerca.','empty-message'));
+    if (!groups.size) {
+      cards.append(element('p',!matches.length ? 'Cap recepta coincideix amb la cerca.' :
+        'Encara no hi ha ingredients marcats a casa per a aquestes receptes.','empty-message'));
+      if (recipeStockOnly && matches.length) {
+        cards.append(button('Veure totes les receptes',()=>{recipeStockOnly=false;render();}));
+        cards.append(button('Marca què teniu a casa',()=>{location.hash='rebost';}));
+      }
+    }
   }
   function resetComposer() {
     draftIndex = -1; $('ingredient-name').value = ''; $('ingredient-quantity').value = '';
@@ -340,6 +372,7 @@ export function recipeViews({state, onResult, openProduct, saveRecipe, deleteRec
     if (local) { keepDraft(fields); return; }
     const slot = draftId, wasLocal = Boolean(state().drafts[slot]), planned = !copy && editing?.plannedServings;
     write(() => saveRecipe(copy ? null : editing,fields), 'editor-message', id => {
+      recipeStockOnly = false; $('recipe-search').value = '';
       close(); status('recipe-result','Recepta desada · ' + name);
       savedRecipeId = id; $('review-saved').hidden = !planned;
       if (wasLocal) storeDraft(slot,null).then(render).catch(() => status('recipe-result','Recepta compartida desada. L’esborrany segueix en aquest dispositiu.'));
@@ -577,7 +610,7 @@ export function recipeViews({state, onResult, openProduct, saveRecipe, deleteRec
       if (signature !== lastPantry) { lastPantry = signature; renderPantry(snapshot); }
     }
     if (!recipesScreen.hidden) {
-      const signature = JSON.stringify([flags,$('recipe-search').value,snapshot.recipes,stock,snapshot.products,snapshot.drafts]);
+      const signature = JSON.stringify([flags,recipeStockOnly,$('recipe-search').value,snapshot.recipes,stock,snapshot.products,snapshot.drafts]);
       if (signature !== lastCards) { lastCards = signature; renderCards(snapshot); }
     }
     if (review.open && viewing) {
@@ -601,7 +634,7 @@ export function recipeViews({state, onResult, openProduct, saveRecipe, deleteRec
     }
   }
   function reset() {
-    session++; saving = false; close(); draft = []; resetComposer(); onlyStocked = true;
+    session++; saving = false; close(); draft = []; resetComposer(); recipeStockOnly = onlyStocked = true;
     $('local-drafts').replaceChildren(); $('local-drafts').hidden = $('review-saved').hidden = true; savedRecipeId = undefined;
     food = []; currentCatalog.clear(); pending.clear(); writable = false;
     $('pantry-search').value = $('recipe-search').value = '';

@@ -215,10 +215,13 @@ export function reviewRecipe(recipe, servings, findProduct, findPending) {
 }
 
 export function discoverRecipes(recipes, findProduct) {
-  return recipes.map(recipe => ({
-    recipe, missing:recipe.ingredients.filter(ingredient => {
-      const entry = findProduct(ingredient);
-      return !entry?.inStock || entry.removed || Boolean(stockBalance(entry,ingredient.quantity,ingredient.name)?.missing);
-    }),
-  })).sort((a,b) => a.missing.length - b.missing.length || a.recipe.name.localeCompare(b.recipe.name, 'ca'));
+  return recipes.map(recipe => {
+    const servings = recipe.plannedServings || recipe.servings;
+    const rows = reviewRecipe(recipe,servings,findProduct,() => null);
+    const available = rows.filter(row => row.inStock).map(row => row.ingredient);
+    const missing = rows.filter(row => row.status !== 'stock').map(row => row.ingredient);
+    return {recipe,servings,available,missing,rows};
+  }).sort((a,b) => a.missing.length - b.missing.length ||
+    b.available.length / b.recipe.ingredients.length - a.available.length / a.recipe.ingredients.length ||
+    a.recipe.name.localeCompare(b.recipe.name,'ca'));
 }

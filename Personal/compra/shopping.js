@@ -1,11 +1,11 @@
 import { collection, doc, getDocFromServer, getDocsFromServer, query, where, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
-import {purchaseTotal,purchaseDates,latestCycle,depletionHistory,reviewDue} from './stock-review.js?v=23';
+import {purchaseTotal,purchaseDates,latestCycle,depletionHistory,reviewDue} from './stock-review.js?v=24';
 import {recordVisit} from './availability.js?v=21';
-import {purchasedBalance} from './recipes.js?v=21';
+import {purchasedBalance} from './recipes.js?v=24';
 import {recordChange} from './activity.js?v=20';
 import {catalogRef, hashId, list, ProductError} from './shopping-refs.js?v=16';
-import {recipesUsing, renameIngredient} from './recipe-store.js?v=23';
-export {watchRecipes, saveRecipe, deleteRecipe, cookRecipe, setInStock, cancelRecipe, applyRecipe} from './recipe-store.js?v=23';
+import {recipesUsing, renameIngredient} from './recipe-store.js?v=24';
+export {watchRecipes, saveRecipe, deleteRecipe, cookRecipe, setInStock, cancelRecipe, applyRecipe} from './recipe-store.js?v=24';
 import { auth, db } from './firebase.js';
 
 import { calendarDay, isPostponed, purchasePatterns } from './recommendations.js?v=23';

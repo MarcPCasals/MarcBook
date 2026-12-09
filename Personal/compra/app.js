@@ -1,14 +1,14 @@
-import {purchaseTotal,purchaseDates,latestCycle,stockReviewDay} from './stock-review.js?v=23';
+import {purchaseTotal,purchaseDates,latestCycle,stockReviewDay} from './stock-review.js?v=24';
 import {observeActivity} from './activity.js?v=20';
 import {recordVisit, availabilityByStore} from './availability.js?v=21';
-import {priceViews} from './price-views.js?v=21';
-import {productViews} from './product-view.js?v=23';
-import {recipeViews} from './recipe-views.js?v=21';
-import {recipeOrigin} from './recipes.js?v=21';
+import {priceViews} from './price-views.js?v=24';
+import {productViews} from './product-view.js?v=24';
+import {recipeViews} from './recipe-views.js?v=24';
+import {recipeOrigin} from './recipes.js?v=24';
 import { observeAccount, login, logout } from './firebase.js';
 import { categories, entriesFor, suggestions, key } from './catalog.js?v=11';
 import { calendarDay, dueProducts, favoriteProducts } from './recommendations.js?v=23';
-import { answerStockReview, saveVisit, watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError, watchRecipes, saveRecipe, deleteRecipe, setInStock, cancelRecipe, applyRecipe, cookRecipe } from './shopping.js?v=23';
+import { answerStockReview, saveVisit, watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError, watchRecipes, saveRecipe, deleteRecipe, setInStock, cancelRecipe, applyRecipe, cookRecipe } from './shopping.js?v=24';
 
 import { writeRecipeDraft, saveOffersSnapshot, saveRecipesSnapshot, readTrip, saveCatalogSnapshot, savePatternSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, transferPending, tripOwners, projectChanges } from './trip.js?v=22';
 

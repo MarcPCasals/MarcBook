@@ -108,3 +108,17 @@ test('Editar una recepta prevista recalcula només els pendents vinculats amb le
   assert.deepEqual(historical.recipeUses.map(u=>u.name), ['Truita nova','Pastís']);
   assert.equal(revisedContribution(row,{...current,plannedServings:0},tortilla,ingredient),null);
 });
+
+test('meal suggestions compare stock quantities for the planned portions and keep shopping distinct', () => {
+  const small={id:'small',name:'Truita petita',servings:2,ingredients:[{name:'Ous',quantity:'2 ous'}]};
+  const large={...small,id:'large',name:'Truita gran',plannedServings:6};
+  const absent={id:'none',name:'Arròs',servings:2,ingredients:[{name:'Arròs',quantity:'200 g'}]};
+  const stock=i=>i.name==='Ous'?{inStock:true,stockQuantity:'4 ous'}:null;
+  const [ready,partial,unavailable]=discoverRecipes([large,absent,small],stock);
+  assert.equal(ready.recipe.id,'small');assert.equal(ready.missing.length,0);
+  assert.equal(partial.recipe.id,'large');assert.equal(partial.servings,6);
+  assert.equal(partial.available.length,1);assert.equal(partial.rows[0].balance.missing,'2 ous');
+  assert.equal(unavailable.available.length,0);
+  const removed=discoverRecipes([small],()=>({inStock:true,removed:true}))[0];
+  assert.equal(removed.available.length,0);
+});

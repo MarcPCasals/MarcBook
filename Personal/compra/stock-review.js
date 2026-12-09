@@ -1,6 +1,6 @@
 import {key} from './catalog.js';
 import {calendarDay,typicalDuration} from './recommendations.js?v=23';
-import {validStockQuantity,positiveStock,purchasedBalance} from './recipes.js?v=21';
+import {validStockQuantity,positiveStock,purchasedBalance} from './recipes.js?v=24';
 
 export function purchaseTotal(entry, amount, before, name) {
   if (!amount) {

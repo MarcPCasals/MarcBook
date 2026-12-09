@@ -1,7 +1,7 @@
 import {availabilityByStore} from './availability.js?v=21';
 import {typicalDuration} from './recommendations.js?v=23';
 import {key} from './catalog.js';
-import {ingredientKey} from './recipes.js?v=21';
+import {ingredientKey} from './recipes.js?v=24';
 import {compareOffers, pack, unitRate, offerDate} from './prices.js?v=20';
 
 const labels = {menjar:'Menjar', llar:'Neteja i llar'};
