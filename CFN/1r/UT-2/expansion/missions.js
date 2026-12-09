@@ -24,7 +24,7 @@
     },
     2: {
       title: 'Observer les cases et choisir le bon appareil',
-      scene: 'L’espace grandit entre les galaxies. Tu peux refaire le même voyage avec une autre couleur de départ.',
+      scene: 'L’espace grandit entre les galaxies. Choisis la distance au départ. Tu peux refaire un essai avec la même couleur.',
       forecast: 'À ton avis, quel appareil peut détecter la lumière à l’arrivée ?',
       predictions: [['visible', 'La caméra pour la lumière visible'], ['infrared', 'Le capteur infrarouge']],
       expected: state => state.infrared ? 'infrared' : 'visible',
@@ -74,10 +74,10 @@
       <p id="mission-recall"></p>
       <ol class="instruction-points">
         <li class="cell-question" hidden>
-          <fieldset disabled><legend>Au départ, tu vois 2 cases entre A et B. Combien de cases vois-tu à l’arrivée ?</legend>
+          <fieldset disabled><legend id="cell-count-question"></legend>
             <div class="mission-choices">
-              <label><input type="radio" required name="mission-cell-count" value="same"> 2 cases.</label>
-              <label><input type="radio" required name="mission-cell-count" value="more"> 3 cases.</label>
+              <label><input type="radio" required name="mission-cell-count" value="same"> <span id="cell-before"></span></label>
+              <label><input type="radio" required name="mission-cell-count" value="more"> <span id="cell-after"></span></label>
             </div>
           </fieldset>
         </li>
@@ -88,6 +88,15 @@
               <label><input type="radio" required name="mission-cell-width" value="wider"> La case devient plus large.</label>
             </div>
           </fieldset>
+        </li>
+        <li id="distance-relation" hidden>
+          <p>Deux galaxies envoient la même lumière. L’Univers est en expansion.</p>
+          <details id="relation-help"><summary>Comparer deux mesures</summary><ul id="relation-values"></ul></details>
+          <fieldset disabled><legend>Pour quelle galaxie la longueur d’onde est-elle la plus grande à l’arrivée ?</legend>
+          <div class="mission-choices">
+            <label><input type="radio" required name="relation" value="near"> La galaxie la plus proche au départ.</label>
+            <label><input type="radio" required name="relation" value="far"> La galaxie la plus loin au départ.</label>
+          </div></fieldset>
         </li>
         <li id="mission-reading-step">
           <div id="mission-reading"><label id="mission-nm-label" for="mission-nm"></label>
@@ -146,13 +155,39 @@
       item.hidden = flight.step !== 2;
       item.querySelector('fieldset').disabled = item.hidden;
     }
+    if (flight.step === 2) {
+      const initialCells = 2 * flight.initialDistance / referenceDistance;
+      const finalCells = initialCells * expansionFactor ** (flight.initialDistance / referenceDistance);
+      const before = describeSpaceCells(initialCells);
+      get('cell-count-question').textContent = 'Au départ, tu vois ' + before + ' entre A et B. Que vois-tu à l’arrivée ?';
+      get('cell-before').textContent = before + '.';
+      get('cell-after').textContent = describeSpaceCells(finalCells) + '.';
+    }
+    get('distance-relation').hidden = flight.step !== 3;
+    get('distance-relation').querySelector('fieldset').disabled = flight.step !== 3;
+    if (flight.step === 3) {
+      const rows = window.echoSavedFlights();
+      const pair = rows.find(row => rows.some(other => other.start === row.start && other.distance !== row.distance));
+      const examples = pair ? rows.filter(row => row.start === pair.start).sort((a, b) => a.distance - b.distance)
+        : [2, 4].map(distance => ({distance, start: 450, end: Math.round(450 * expansionFactor ** (distance / referenceDistance))}));
+      get('relation-help').querySelector('summary').textContent = pair ? 'Revoir mes mesures' : 'Voir deux essais du modèle';
+      get('relation-values').replaceChildren(...examples.map(row => {
+        const li = document.createElement('li');
+        li.textContent = row.distance + ' milliards d’années-lumière au départ · ' + row.start + ' nm au départ → ' + row.end + ' nm à l’arrivée.';
+        return li;
+      }));
+      get('relation-help').open = window.echoLevel() === 'guided';
+    }
     get('mission-nm').disabled = !trial.reading;
     get('mission-reading-step').hidden = !trial.reading;
     get('mission-nm-label').textContent = trial.reading || '';
     get('mission-vocabulary').hidden = flight.step !== 3;
     get('mission-vocabulary').querySelector('details').open = false;
     get('evidence-question').textContent = trial.question;
-    setOptions('evidence-choices', 'mission-proof', trial.options);
+    const options = window.echoLevel() === 'guided'
+      ? trial.options.filter(([value]) => !['motionless', 'emission', 'clock'].includes(value))
+      : trial.options;
+    setOptions('evidence-choices', 'mission-proof', options);
     get('mission-check').textContent = trial.next;
     get('mission-feedback').textContent = '';
     get('mission-recall').textContent = '';
@@ -169,6 +204,10 @@
         : {text: state.step === 2 && state.canPredict ? 'Compte les cases entre A et B. Puis appuie sur « Lire ».' : 'Appuie sur « Lire » pour faire avancer la lumière.', link: 'Aller au bouton « Lire »', target: '#toggle'};
     }
     if (window.isEchoTeacherMode()) return null;
+    if (state.step === 2 && window.echoLevel() === 'challenge' && !window.echoHasComparison(state.initialNm)) return {
+      text: 'Mesure gardée. Garde cette couleur. Choisis une autre distance, puis appuie sur « Lire ».',
+      link: 'Choisir une autre distance', target: '#initial-distance'
+    };
     if (state.step === 2 && !state.pointsFound) {
       const spaceFound = get('point-space').getAttribute('aria-pressed') === 'true';
       return spaceFound
@@ -264,6 +303,10 @@
     if (trial.reading && get('mission-nm').valueAsNumber !== flight.nm) {
       feedback.textContent = 'Regarde le nombre en nm près de « Les deux crêtes ». Écris seulement le nombre.';
       get('mission-nm').focus();
+      return;
+    }
+    if (flight.step === 3 && answers.get('relation') !== 'far') {
+      feedback.textContent = 'Pense au voyage le plus long. L’espace a eu plus de temps pour grandir pendant ce voyage.';
       return;
     }
     if (answers.get('mission-proof') !== trial.answer(flight)) {

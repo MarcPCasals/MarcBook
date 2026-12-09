@@ -1,3 +1,8 @@
+function describeSpaceCells(cases) {
+  const units = Math.round(cases * 1e8) / 1e8;
+  const whole = Math.floor(units);
+  return whole + (whole === 1 ? ' case' : ' cases') + (units > whole ? ' + une partie' : '');
+}
 // A fixed-length unit and the observer define the frame. All four comoving
 // positions keep the same identity: only the proper length of each gap grows.
 (() => {
@@ -139,15 +144,17 @@
     if (!width) return;
     const {scale, chi, nm, maxScale = 1.5} = state;
     const observerX = width - (width < 435 ? 45 : 64);
-    const initialDistance = (observerX - (width < 435 ? 36 : 54)) / maxScale;
+    const referenceDistance = (observerX - (width < 435 ? 36 : 54)) / maxScale;
+    const ratio = state.distanceRatio ?? 1;
+    const initialDistance = referenceDistance * ratio;
     const distance = initialDistance * scale;
     const sourceX = observerX - distance;
     const gapWidth = distance / gapCount;
-    const unitWidth = initialDistance / (gapCount * initialCells);
-    const visibleCount = Math.round(initialCells * scale * 1e8) / 1e8;
+    const unitWidth = referenceDistance / (gapCount * initialCells);
+    const visibleCount = Math.round(initialCells * ratio * scale * 1e8) / 1e8;
     drawRulers(sourceX, gapWidth, unitWidth, visibleCount);
     // Galaxy symbols keep the same size throughout a flight, even in a narrow viewport.
-    const galaxySize = Math.min(1, initialDistance / (gapCount * 38));
+    const galaxySize = Math.min(1, referenceDistance / (gapCount * 38));
     emitter.firstElementChild.setAttribute('transform', 'rotate(-20) scale(' + galaxySize + ')');
     observer.firstElementChild.setAttribute('transform', 'rotate(19) scale(' + galaxySize + ')');
     map.classList.toggle('space-close-labels', distance < 60);
@@ -172,8 +179,7 @@
     }
     const signalName = ir ? 'Infrarouge · invisible à l’œil' : 'Onde lumineuse · ' + state.hue;
     if (signal.textContent !== signalName) signal.textContent = signalName;
-    const whole = Math.floor(visibleCount);
-    const countText = whole + ' cases' + (visibleCount > whole ? ' + une partie' : '');
+    const countText = describeSpaceCells(visibleCount);
     if (lastFactor !== currentFactor || previousIR !== ir || lastCount !== countText) {
       if (lastCount !== countText) count.textContent = countText;
       factor.textContent = '× ' + currentFactor;
@@ -202,7 +208,7 @@
   const view = document.getElementById('space-extension-view');
   if (!panel || !view) return;
   view.innerHTML = `
-    <figure><figcaption>À l’arrivée · 3 cases</figcaption>
+    <figure><figcaption>À l’arrivée · <strong id="space-extension-start"></strong></figcaption>
       <div class="extension-ruler" aria-hidden="true"><span></span></div></figure>
     <figure><figcaption>Plus tard · <strong id="space-extension-count">3 cases</strong></figcaption>
       <div class="extension-ruler" aria-hidden="true"><span></span></div></figure>`;
@@ -212,23 +218,25 @@
   let frame;
   function draw(cases) {
     ruler.style.setProperty('--rule-start', (1 - cases / 8) * 100 + '%');
-    const whole = Math.floor(cases);
-    const text = whole + ' cases' + (whole < cases ? ' + une partie' : '');
+    const text = describeSpaceCells(cases);
     if (text !== count.textContent) count.textContent = text;
   }
   function showExtension() {
     cancelAnimationFrame(frame);
     if (panel.hidden || !panel.open) return;
+    const startCases = Number(panel.dataset.arrivalCells);
+    view.querySelector('.extension-ruler').style.setProperty('--rule-start', (1 - startCases / 8) * 100 + '%');
+    document.getElementById('space-extension-start').textContent = describeSpaceCells(startCases);
     if (reducedMotion.matches) {
       draw(8);
       return;
     }
-    draw(3);
+    draw(startCases);
     const start = performance.now();
     function advance(now) {
       if (panel.hidden || !panel.open) return;
       const progress = Math.min(1, Math.max(0, (now - start) / 4500));
-      draw(3 + 5 * progress);
+      draw(startCases + (8 - startCases) * progress);
       if (progress < 1) frame = requestAnimationFrame(advance);
     }
     frame = requestAnimationFrame(advance);

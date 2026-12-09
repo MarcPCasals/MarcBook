@@ -4,7 +4,34 @@
   const el = id => document.getElementById(id);
   const stations = Array.from(document.querySelectorAll('.echo-route button'));
   const names = ['Sans expansion', 'Avec expansion', 'Arrêt de l’expansion'];
-  const empty = () => ({started: false, evidence: [], complete: false});
+  const levels = {guided: 'Facile', normal: 'Normal', challenge: 'Difficile'};
+  const nextLevel = {guided: 'normal', normal: 'challenge'};
+  const empty = (level = 'normal', earned = []) => ({started: false, level, earned, flights: [], evidence: [], complete: false});
+  let demoFlights = [];
+  window.echoLevel = () => window.isEchoTeacherMode() ? el('teacher-level').value : game.level;
+  const flights = () => window.isEchoTeacherMode() ? demoFlights : game.flights;
+  window.echoSavedFlights = () => flights().slice();
+  window.echoHasComparison = nm => new Set(flights().filter(row => row.start === nm).map(row => row.distance)).size >= 2;
+
+  function renderFlights() {
+    const rows = flights();
+    el('flight-log').hidden = page !== 2 || !rows.length;
+    el('flight-rows').replaceChildren(...rows.map(row => {
+      const tr = document.createElement('tr');
+      for (const label of [row.distance, row.start + ' nm', row.end + ' nm']) {
+        const cell = tr.insertCell();
+        cell.textContent = label;
+      }
+      return tr;
+    }));
+    el('flight-compare-tip').textContent = 'Garde la même couleur. Essaie une autre distance pour comparer les mesures.';
+  }
+  window.recordEchoFlight = (distance, start, end) => {
+    if (page !== 2 || flights().some(row => row.distance === distance && row.start === start)) return;
+    flights().push({distance, start, end});
+    if (!window.isEchoTeacherMode()) save();
+    renderFlights();
+  };
   let game = empty();
   let page = 0;
   let practising = false;
@@ -13,12 +40,28 @@
   function restore() {
     try {
       const saved = JSON.parse(sessionStorage.getItem(key));
-      if (saved?.started !== true || !Array.isArray(saved.evidence) || saved.evidence.length > 3) return;
+      if (!saved || typeof saved.started !== 'boolean' || !Array.isArray(saved.evidence) || saved.evidence.length > 3) return;
       if (!saved.evidence.every(proof => proof && Number.isFinite(proof.start) && Number.isFinite(proof.end))) return;
-      game = {started: true, evidence: saved.evidence, complete: saved.complete === true && saved.evidence.length === 3};
+      const level = Object.hasOwn(levels, saved.level) ? saved.level : 'normal';
+      const earned = Object.keys(levels).filter(id => saved.earned?.includes(id));
+      game = empty(level, earned);
+      if (!saved.started) return;
+      if ([2, 3, 4].includes(saved.settings?.distance) && [420, 450, 530, 580, 610, 650].includes(saved.settings?.color)) {
+        initialDistance = saved.settings.distance;
+        initialNm = saved.settings.color;
+        el('initial-color').value = String(initialNm);
+        el('initial-distance').value = String(initialDistance);
+      }
+      game.started = true;
+      game.evidence = saved.evidence;
+      game.complete = saved.complete === true && saved.evidence.length === 3;
+      if (game.complete && !earned.includes(level)) earned.push(level);
+      game.flights = Array.isArray(saved.flights) ? saved.flights.filter(row =>
+        row && [2, 3, 4].includes(row.distance) && [420, 450, 530, 580, 610, 650].includes(row.start) && Number.isFinite(row.end)) : [];
     } catch { /* The activity also works in a tab with storage disabled. */ }
   }
   function save() {
+    game.settings = {distance: Number(el('initial-distance').value), color: Number(el('initial-color').value)};
     try { sessionStorage.setItem(key, JSON.stringify(game)); } catch { /* Keep playing in memory. */ }
   }
   function canOpen(n) {
@@ -31,6 +74,19 @@
     el('echo-brief').hidden = teacher || game.started;
     el('echo-header').hidden = !teacher && !game.started;
     el('echo-journal').hidden = teacher;
+    el('teacher-level-control').hidden = !teacher;
+    el('level-name').textContent = 'Niveau ' + levels[window.echoLevel()];
+    const history = game.earned.map(id => levels[id]).join(' · ');
+    el('level-history').hidden = !history;
+    el('level-history').textContent = 'Niveaux réussis : ' + history;
+    const next = nextLevel[game.level];
+    el('echo-level-finish').hidden = teacher || !game.complete;
+    el('echo-next-level').hidden = !next;
+    el('echo-level-message').textContent = next
+      ? 'Niveau ' + levels[game.level] + ' réussi ! Veux-tu essayer le niveau ' + levels[next] + ' ?'
+      : 'Niveau Difficile réussi ! Tu as terminé le niveau le plus avancé.';
+    if (next) el('echo-next-level').textContent = 'Commencer le niveau ' + levels[next];
+    renderFlights();
     el('echo-reset').textContent = teacher ? 'Recommencer la démonstration' : 'Recommencer le jeu';
     el('echo-lab').hidden = el('missions').hidden = page < 1 || page > 3;
     el('distance-game').hidden = page !== 4;
@@ -55,7 +111,7 @@
       p => `La lumière avance. Sa longueur d’onde reste à ${p.end} nm.`,
       p => {
         const previousTrip = p.end === 4 * p.start ? 'Ancien voyage (×4). ' : '';
-        return previousTrip + `Entre A et B, on passe de 2 à ${Math.round(2 * p.end / p.start)} cases. Chaque case garde sa largeur. Entre deux crêtes, on passe de ${p.start} à ${p.end} nm.`;
+        return previousTrip + `Distance au départ : ${p.distance ?? 4} milliards d’années-lumière. Entre A et B, il y a plus de cases à l’arrivée. Chaque case garde sa largeur. Entre deux crêtes, on passe de ${p.start} à ${p.end} nm.`;
       },
       p => `À l’arrêt : ${p.end} nm. À l’arrivée : ${p.end} nm. La lumière a continué son voyage.`
     ];
@@ -86,7 +142,7 @@
     if (focus) {
       const destination = n === 0 ? el('echo-brief') : document.querySelector('.echo-route');
       destination.scrollIntoView({block: 'start'});
-      if (n === 0) el('echo-start').focus({preventScroll: true});
+      if (n === 0) el('level-choice').querySelector('input').focus({preventScroll: true});
     }
   }
   const dialog = el('echo-reset-dialog');
@@ -97,17 +153,21 @@
     if (teacher) {
       if (studentView) return;
       studentView = {
-        page, practising, color: initialNm,
+        page, practising, color: initialNm, distance: initialDistance,
         journalOpen: el('echo-journal').open,
         message: el('echo-transmission').textContent,
         flight: page > 0 && page < 4 ? window.captureEchoFlight() : null
       };
+      el('teacher-level').value = game.level;
+      demoFlights = [];
       window.setDistanceTeacherMode(true);
       open(page || 1, 'Choisissez une étape ou la carte d’Écho.');
     } else if (studentView) {
       const resume = studentView;
       studentView = null;
       window.setDistanceTeacherMode(false);
+      initialDistance = resume.distance;
+      el('initial-distance').value = String(initialDistance);
       initialNm = resume.color;
       el('initial-color').value = String(initialNm);
       open(resume.page, resume.message, false, resume);
@@ -151,6 +211,7 @@
   window.addEventListener('echo-complete', () => {
     if (window.isEchoTeacherMode() || page !== 4 || game.evidence.length !== 3 || game.complete) return;
     game.complete = true;
+    if (!game.earned.includes(game.level)) game.earned.push(game.level);
     save();
     refreshRoute();
     el('echo-transmission').textContent = 'Tu as trouvé Écho ! Termine la mission dans ton cahier.';
@@ -158,16 +219,41 @@
   stations.forEach((button, i) => button.addEventListener('click', () => {
     if (page !== i + 1) open(i + 1);
   }));
-  el('echo-start').addEventListener('click', () => {
+  function resetSettings() {
+    initialNm = 450;
+    initialDistance = 4;
+    el('initial-color').value = '450';
+    el('initial-distance').value = '4';
+  }
+  function startLevel(level) {
+    if (!Object.hasOwn(levels, level)) return;
+    game = empty(level, game.earned);
     game.started = true;
+    window.resetDistanceGame();
+    resetSettings();
     save();
-    open(1, 'Étape 1. Observe la lumière.');
+    open(1, 'Niveau ' + levels[level] + '. Étape 1. Observe la lumière.');
+  }
+  for (const id of ['initial-color', 'initial-distance']) {
+    el(id).addEventListener('change', () => {
+      if (!window.isEchoTeacherMode()) save();
+    });
+  }
+  el('level-choice').addEventListener('submit', event => {
+    event.preventDefault();
+    startLevel(new FormData(event.currentTarget).get('level'));
+  });
+  el('echo-next-level').addEventListener('click', () => {
+    if (game.complete && !window.isEchoTeacherMode()) startLevel(nextLevel[game.level]);
+  });
+  el('teacher-level').addEventListener('change', () => {
+    if (window.isEchoTeacherMode()) open(page);
   });
   el('echo-reset').addEventListener('click', () => {
     if (page > 0 && page < 4 && playing) pause();
     const teacher = window.isEchoTeacherMode();
     el('echo-reset-title').textContent = teacher ? 'Recommencer la démonstration ?' : 'Commencer une nouvelle partie ?';
-    el('echo-reset-note').textContent = teacher ? 'Vous repartirez à l’étape 1, avec toutes les étapes ouvertes.' : 'Tu effaces tes preuves. Tu retournes à l’étape 1.';
+    el('echo-reset-note').textContent = teacher ? 'Vous repartirez à l’étape 1, avec toutes les étapes ouvertes.' : 'Tu retournes au choix du niveau. Tu gardes les niveaux déjà réussis.';
     el('echo-cancel-reset').textContent = teacher ? 'Continuer la démonstration' : 'Continuer ma partie';
     el('echo-confirm-reset').textContent = teacher ? 'Recommencer la démonstration' : 'Recommencer le jeu';
     dialog.returnValue = '';
@@ -176,13 +262,14 @@
   dialog.addEventListener('close', () => {
     if (dialog.returnValue !== 'reset' || dialog.open) return;
     window.resetDistanceGame();
-    el('initial-color').value = '450';
-    initialNm = 450;
+    resetSettings();
     if (window.isEchoTeacherMode()) {
+      demoFlights = [];
       open(1, 'Choisissez une étape ou la carte d’Écho.');
       return;
     }
-    game = empty();
+    game = empty('normal', game.earned);
+    el('level-choice').reset();
     save();
     open(0);
   });

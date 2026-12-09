@@ -5,7 +5,7 @@
   // The redshift increases with present-day distance. Only a range is justified.
   const signal = {emitted: 450, received: 675};
   const references = [
-    {id: 'alize', name: 'Alizé', received: 540, distance: 3},
+    {id: 'alize', name: 'Alizé', received: 560, distance: 3},
     {id: 'boreal', name: 'Boréal', received: 630, distance: 5},
     {id: 'celeste', name: 'Céleste', received: 750, distance: 8}
   ];
@@ -36,6 +36,7 @@
           <div class="word-choice"><label><input id="echo-shift-travel" type="radio" name="echo-shift" value="travel" aria-labelledby="shift-travel-text"></label><span id="shift-travel-text">Les crêtes s’écartent juste parce que le voyage dure longtemps.</span></div>
         </div>
       </fieldset>
+      <p id="echo-final-tip" hidden>Un coup de pouce · Repense aux deux dessins de l’étape 2. Qu’est-ce qui a grandi en même temps que l’écart entre les crêtes ?</p>
       <button id="echo-check-shift">Vérifier ma réponse</button>
     </form>
 
@@ -62,9 +63,9 @@
 
     <form id="echo-estimate" hidden>
       <h3 id="echo-estimate-title" tabindex="-1">3 sur 3 · La distance d’Écho</h3>
-      <p>Dans ce jeu, plus la galaxie est loin, plus la longueur d’onde est grande à l’arrivée.</p>
+      <p>Ces galaxies envoient la même raie au départ. Plus la galaxie est loin, plus cette raie arrive avec une grande longueur d’onde.</p>
       <table>
-        <caption>Distances connues des deux galaxies</caption>
+        <caption>Distances au moment où la lumière arrive (arrondies)</caption>
         <thead><tr><th scope="col">Galaxie</th><th scope="col">Mesure reçue</th><th scope="col">Distance <small>(milliards d’années-lumière)</small></th></tr></thead>
         <tbody>${[lower, upper].map(ref => `<tr><th scope="row">${ref.name}</th><td>${ref.received} nm</td><td>${ref.distance}</td></tr>`).join('')}</tbody>
       </table>
@@ -81,6 +82,13 @@
           <label>Grande valeur <input id="echo-max" type="number" min="0" step="any" required inputmode="decimal" aria-describedby="echo-distance-unit"></label>
         </div>
       </fieldset>
+      <fieldset id="echo-hard-question" hidden disabled>
+        <legend>Deux autres galaxies envoient des couleurs différentes. Les deux signaux arrivent à 675 nm. Peut-on dire que ces galaxies sont à la même distance ?</legend>
+        <div class="echo-options">
+          <label><input type="radio" name="hard-reason" value="yes" required> Oui, car les deux mesures à l’arrivée sont égales.</label>
+          <label><input type="radio" name="hard-reason" value="no" required> Il faut aussi connaître la longueur d’onde au départ de chaque signal.</label>
+        </div>
+      </fieldset>
       <button id="echo-send">Placer Écho sur la carte</button>
     </form>
 
@@ -89,6 +97,7 @@
       <h3 id="echo-report-title" tabindex="-1">Écho est entre ${lower.distance} et ${upper.distance} milliards d’années-lumière de l’observatoire.</h3>
       <p>Pour Écho, la longueur d’onde passe de <strong>${signal.emitted} nm</strong> au départ à <strong>${signal.received} nm</strong> à l’arrivée.</p>
       <p>${signal.received} nm est entre ${lower.received} nm (${lower.name}) et ${upper.received} nm (${upper.name}). Sur la carte du jeu, Écho est donc plus loin que ${lower.name} et plus proche que ${upper.name}.</p>
+      <p>Cette distance est celle du jeu au moment où la lumière arrive à l’observatoire.</p>
       <figure class="echo-map" aria-label="Carte des distances dans le jeu">
         <figcaption>Distance en milliards d’années-lumière</figcaption>
         <div class="echo-axis">
@@ -97,6 +106,7 @@
           ${references.map(ref => `<span class="echo-tick" style="left:${100 * ref.distance / upper.distance}%">${ref.distance}<small>${ref.name}</small></span>`).join('')}
         </div>
       </figure>
+      <div id="echo-level-finish" hidden><p id="echo-level-message"></p><button type="button" id="echo-next-level"></button> <a class="mission-link" href="#echo-notebook-title">Rester ici et remplir mon cahier</a></div>
       <div class="echo-bilan">
         <section aria-labelledby="echo-lessons"><h3 id="echo-lessons">Ce que tu as observé</h3>
           <ul class="instruction-points">
@@ -106,7 +116,7 @@
           </ul>
           <details class="echo-word word-help" data-words="decalage longueur"><summary>Décalage vers le rouge · <span lang="ca">Ajuda en català</span></summary></details>
         </section>
-        <section class="echo-notebook" aria-labelledby="echo-notebook-title"><h3 id="echo-notebook-title">Dans ton cahier</h3>
+        <section class="echo-notebook" aria-labelledby="echo-notebook-title"><h3 id="echo-notebook-title" tabindex="-1">Dans ton cahier</h3>
           <ol class="instruction-points">
             <li><strong>Au départ.</strong> Dessine une onde avec deux crêtes.</li>
             <li><strong>À l’arrivée.</strong> Dessine la même onde après l’expansion.</li>
@@ -145,6 +155,14 @@
 
   function showStage(next) {
     stage = next;
+    const level = window.echoLevel?.() ?? 'normal';
+    get('final-tip').hidden = level !== 'guided';
+    get('hard-question').hidden = get('hard-question').disabled = level !== 'challenge';
+    get('distance-unit').hidden = level === 'challenge';
+    get('ref-help').hidden = level === 'challenge';
+    get('catalogue').querySelector('legend').textContent = level === 'challenge'
+      ? 'Coche les deux galaxies qui encadrent le signal d’Écho (675 nm).'
+      : 'La mesure d’Écho est de 675 nm.';
     get('title').textContent = stage === 3 ? 'Mission accomplie · Le bilan d’Écho' : 'Défi final · Où est Écho ?';
     for (const [index, panel] of panels.entries()) panel.hidden = index !== stage;
     for (const [index, button] of shortcuts.entries()) {
@@ -203,6 +221,10 @@
         : 'Pour la grande valeur, lis la distance de Céleste dans le tableau.';
       return;
     }
+    if (!get('hard-question').disabled && new FormData(event.currentTarget).get('hard-reason') !== 'no') {
+      feedback.textContent = 'Deux signaux peuvent arriver à 675 nm après des changements différents. Quelle mesure manque au départ ?';
+      return;
+    }
     advance();
     if (!studentDraft) game.dispatchEvent(new CustomEvent('echo-complete', {bubbles: true}));
   });
@@ -249,7 +271,9 @@
     studentDraft = null;
   };
   window.openDistanceGame = ({completed = false} = {}) => {
-    if (completed && !studentDraft) showStage(3);
+    const restoredFeedback = feedback.textContent;
+    showStage(completed && !studentDraft ? 3 : stage);
+    feedback.textContent = restoredFeedback;
     game.hidden = false;
     headings[stage].focus();
   };

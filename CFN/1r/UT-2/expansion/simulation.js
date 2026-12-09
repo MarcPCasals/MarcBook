@@ -1,11 +1,15 @@
-// Model distances use the initial galaxy separation as the unit.
+// One model distance unit represents four billion light-years at emission.
 // Local light speed is the same in all experiments.
 const lightSpeed = 1 / 9.25;
 const expansionFactor = 1.5;
 const expansionRate = lightSpeed * Math.log(expansionFactor);
 const expandingTripDuration = (expansionFactor - 1) / expansionRate;
 const observationDuration = 18;
-const predictionTime = expandingTripDuration * .6;
+const referenceDistance = 4;
+function tripDuration() {
+  return Math.expm1(Math.log(expansionFactor) * initialDistance / referenceDistance) / expansionRate;
+}
+function predictionTime() { return tripDuration() * .6; }
 const steps = [
   {
     title: 'La lumière avance, sans expansion',
@@ -45,12 +49,13 @@ let playing = false;
 let previousFrame = null;
 let frameId;
 let initialNm = Number(get('initial-color').value);
+let initialDistance = Number(get('initial-distance').value);
 let waveWidth;
 let runId = 0;
 let stopReviewed = false;
 
 function positionAt(elapsed) {
-  // Every color follows the same trip. Stage 2 plays it in 18 classroom seconds.
+  // Stage 2 uses one playback speed for all distances and emission colours.
   const t = step === 2 ? elapsed / observationDuration * expandingTripDuration : elapsed;
   const growingTime = step === 1 ? 0 : Math.min(t, freezeTime ?? t);
   const scale = 1 + expansionRate * growingTime;
@@ -61,11 +66,11 @@ function positionAt(elapsed) {
 }
 
 function arrivalTime() {
-  if (step === 1) return 1 / lightSpeed;
-  if (step === 2) return observationDuration;
-  if (freezeTime === null) return expandingTripDuration;
+  if (step === 1) return initialDistance / referenceDistance / lightSpeed;
+  if (step === 2) return observationDuration * tripDuration() / expandingTripDuration;
+  if (freezeTime === null) return tripDuration();
   const {scale, chi} = positionAt(freezeTime);
-  return freezeTime + (1 - chi) * scale / lightSpeed;
+  return freezeTime + (initialDistance / referenceDistance - chi) * scale / lightSpeed;
 }
 
 const colors = [
@@ -91,8 +96,8 @@ function draw() {
   const {scale, chi} = positionAt(time);
   const nm = Math.round(initialNm * scale);
   const color = waveColor(nm);
-  const maxScale = step === 1 ? 1 : expansionFactor;
-  window.drawSpace({scale, chi, nm, stroke: color.stroke, hue: color.name, maxScale});
+  const maxScale = expansionFactor;
+  window.drawSpace({scale, chi: chi * referenceDistance / initialDistance, distanceRatio: initialDistance / referenceDistance, nm, stroke: color.stroke, hue: color.name, maxScale});
 
   // The detail follows the first crest. Only the wavelength changes in this frame.
   const firstX = waveWidth * .28;
@@ -162,7 +167,7 @@ for (const pair of targetPairs) {
     target.setAttribute('aria-pressed', 'true');
     const done = pointsFound();
     get('point-feedback').textContent = done
-      ? 'Tu as trouvé les deux zones. Chaque distance vaut maintenant ' + expansionFactor.toLocaleString('fr') + ' fois sa valeur de départ.'
+      ? 'Tu as trouvé les deux zones. Chaque distance vaut maintenant ' + positionAt(time).scale.toLocaleString('fr', {maximumFractionDigits: 2}) + ' fois sa valeur de départ.'
       : pair.found + ' Regarde l’autre dessin.';
     updateControls();
   });
@@ -176,7 +181,7 @@ function evidenceForCurrentFlight(n) {
   if (step !== n || time < arrivalTime()) return null;
   if (n === 2 && !pointsFound()) return null;
   if (n === 3 && (!stopReviewed || freezeTime === null)) return null;
-  return {start: initialNm, end: Math.round(initialNm * positionAt(time).scale)};
+  return {distance: initialDistance, start: initialNm, end: Math.round(initialNm * positionAt(time).scale)};
 }
 
 document.addEventListener('echo-stop-reviewed', event => {
@@ -188,7 +193,7 @@ document.addEventListener('echo-stop-reviewed', event => {
 
 function updateControls() {
   const finished = time >= arrivalTime();
-  const waiting = step === 3 && freezeTime === null && time >= predictionTime;
+  const waiting = step === 3 && freezeTime === null && time >= predictionTime();
   const label = playing ? 'Pause' : 'Lire';
   get('toggle').disabled = finished || waiting;
   get('teacher-arrival').hidden = !window.isEchoTeacherMode();
@@ -200,18 +205,25 @@ function updateControls() {
   get('status').textContent = finished ? 'Lumière arrivée' : playing ? 'La lumière avance'
     : waiting ? 'À toi d’arrêter l’expansion.' : time === 0 ? 'Prêt à partir' : 'Voyage en pause';
   const nm = Math.round(initialNm * positionAt(time).scale);
-  get('point-wave').hidden = get('point-space').hidden = !(step === 2 && finished);
+  if (step === 2 && finished) {
+    get('space-extension').dataset.arrivalCells = 2 * initialDistance / referenceDistance * positionAt(time).scale;
+    window.recordEchoFlight(initialDistance, initialNm, nm);
+  }
+  const needsComparison = step === 2 && finished && !window.isEchoTeacherMode()
+    && window.echoLevel() === 'challenge' && !window.echoHasComparison(initialNm);
+  get('point-wave').hidden = get('point-space').hidden = step !== 2 || !finished || needsComparison;
   get('space-extension').hidden = !(step === 2 && finished);
   if (step === 1 && finished) {
     get('result').textContent = `À l’arrivée, l’écart entre les crêtes est de ${nm} nm.`;
   } else if (step === 2 && finished) {
-    get('result').textContent = pointsFound() ? 'Les deux zones sont trouvées. Passe aux questions.' : 'Touche la zone en pointillés dans chaque dessin. Au clavier, utilise Tab puis Entrée.';
+    get('result').textContent = needsComparison ? 'Mesure gardée. Garde cette couleur et change la distance de départ.'
+      : pointsFound() ? 'Les deux zones sont trouvées. Passe aux questions.' : 'Touche la zone en pointillés dans chaque dessin. Au clavier, utilise Tab puis Entrée.';
   } else if (step === 3 && freezeTime !== null) {
     get('result').textContent = finished ? 'Lis les trois mesures.' : 'L’expansion est arrêtée. Suis la lumière.';
   }
   get('wave').setAttribute('aria-label', 'Deux crêtes voisines. Longueur d’onde mesurée : ' + nm + ' nanomètres.');
   const canPredict = !playing && !finished && (step === 3 ? freezeTime === null : time === 0);
-  window.updateMission({step, initialNm, nm, runId, playing, waiting, arrived: finished, frozen: freezeTime !== null,
+  window.updateMission({step, initialDistance, initialNm, nm, runId, playing, waiting, arrived: finished, frozen: freezeTime !== null,
     freezeNm: frozenWavelength(), infrared: nm > 700,
     canPredict, stagePassed: window.echoStagePassed(step), pointsFound: pointsFound(), stopReviewed});
 }
@@ -226,7 +238,7 @@ function pause() {
   updateControls();
 }
 function flightLimit() {
-  return step === 3 && freezeTime === null ? predictionTime : arrivalTime();
+  return step === 3 && freezeTime === null ? predictionTime() : arrivalTime();
 }
 function frame(stamp) {
   if (!playing) return;
@@ -251,7 +263,7 @@ function selectStep(next) {
   runId++;
   // Start the thought experiment mid-flight, leaving a visible wavelength
   // increase already in place and ample travel after the prediction.
-  time = step === 3 ? expandingTripDuration * .4 : 0;
+  time = step === 3 ? tripDuration() * .4 : 0;
   freezeTime = null;
   get('result').textContent = '';
   get('point-feedback').textContent = '';
@@ -265,7 +277,21 @@ function selectStep(next) {
   const guide = steps[step - 1];
   window.showEchoStageWords(step);
   get('step-title').textContent = guide.title;
-  get('prompt').replaceChildren(...guide.instructions.map(instruction => {
+  const level = window.echoLevel();
+  const tips = [
+    'Une crête est le sommet de l’onde. Repère le rond et le losange. Lis le nombre en nm avant de lancer la lumière.',
+    'Lis « Entre A et B » sous les galaxies. Compare le nombre de cases avant et après le voyage. Une partie de case compte aussi.',
+    'Lis la mesure du milieu, puis celle de droite. Demande-toi si le nombre a changé.'
+  ];
+  get('guided-tip').hidden = level !== 'guided';
+  get('guided-tip').querySelector('p').textContent = tips[step - 1];
+  const challenge = [
+    ['Mesure la longueur d’onde au départ et à l’arrivée.', 'Appuie sur « Lire », puis réponds aux questions.'],
+    ['Compare deux voyages. Garde la même couleur. Change la distance de départ.', 'À la dernière arrivée, touche la règle entre A et B, puis l’écart entre les crêtes.'],
+    ['Lance le voyage. Arrête l’expansion en chemin.', 'Compare les trois mesures, puis réponds aux questions.']
+  ];
+  const instructions = level === 'challenge' ? challenge[step - 1] : guide.instructions;
+  get('prompt').replaceChildren(...instructions.map(instruction => {
     const item = document.createElement('li');
     item.textContent = instruction;
     return item;
@@ -310,7 +336,7 @@ window.captureEchoFlight = () => {
 get('teacher-arrival').addEventListener('click', () => {
   if (!window.isEchoTeacherMode() || get('echo-lab').hidden) return;
   stopClock();
-  if (step === 3 && freezeTime === null) freezeTime = predictionTime;
+  if (step === 3 && freezeTime === null) freezeTime = predictionTime();
   time = arrivalTime();
   draw();
   updateControls();
@@ -318,6 +344,10 @@ get('teacher-arrival').addEventListener('click', () => {
 });
 get('initial-color').addEventListener('change', event => {
   initialNm = Number(event.target.value);
+  selectStep(step);
+});
+get('initial-distance').addEventListener('change', event => {
+  initialDistance = Number(event.target.value);
   selectStep(step);
 });
 get('restart').addEventListener('click', window.replayEchoStage);

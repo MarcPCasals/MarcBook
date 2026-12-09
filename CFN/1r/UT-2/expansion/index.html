@@ -9,18 +9,18 @@
   <link rel="stylesheet" href="space.css?v=12">
   <link rel="stylesheet" href="missions.css?v=15">
   <link rel="stylesheet" href="measurements.css">
-  <script src="space.js?v=12" defer></script>
+  <script src="space.js?v=21" defer></script>
   <script src="measurements.js?v=14" defer></script>
-  <link rel="stylesheet" href="echo-campaign.css">
+  <link rel="stylesheet" href="echo-campaign.css?v=21">
   <link rel="stylesheet" href="distance-game.css?v=15">
-  <script src="distance-game.js?v=15" defer></script>
-  <script src="echo-campaign.js?v=14" defer></script>
-  <script src="missions.js?v=16" defer></script>
+  <script src="distance-game.js?v=21" defer></script>
+  <script src="echo-campaign.js?v=21" defer></script>
+  <script src="missions.js?v=21" defer></script>
   <link rel="stylesheet" href="reading.css?v=15">
   <link rel="stylesheet" href="teacher.css?v=8">
   <script src="reading.js?v=15" defer></script>
-  <script src="teacher.js?v=13" defer></script>
-  <script src="simulation.js?v=16" defer></script>
+  <script src="teacher.js?v=21" defer></script>
+  <script src="simulation.js?v=21" defer></script>
 </head>
 <body>
   <header><div class="wrap mast">
@@ -38,20 +38,28 @@
         <p>Cette nuit, ton télescope reçoit la lumière de la galaxie Écho.</p>
         <p class="word-tip">Clique sur « galaxie » pour lire sa définition en catalan. Essaie aussi les autres mots soulignés en pointillés.</p>
         <p><strong>Ta mission</strong> est de trouver la distance entre Écho et ton télescope.</p>
-        <ol class="instruction-points">
-          <li>Appuie sur « Lire » pour voir le voyage de la lumière.</li>
-          <li>Regarde les dessins. Appuie sur « Pause » si tu veux plus de temps.</li>
-          <li>Réponds aux questions pour ouvrir l’étape suivante. Un indice t’aide si tu te trompes.</li>
-          <li>Après les trois étapes, place Écho sur la carte.</li>
-        </ol>
-        <button type="button" id="echo-start">Commencer le jeu <span aria-hidden="true">→</span></button>
+        <p>Fais trois essais avec la lumière. Après chaque essai, réponds aux questions pour avancer.</p>
+        <details class="echo-recall"><summary>Tu te souviens ?</summary>
+          <p>Une année-lumière mesure quoi ? Pense à ta réponse.</p>
+          <details><summary>Vérifier mon idée</summary><p>Une distance ! C’est le chemin que la lumière parcourt en un an.</p></details>
+        </details>
         <details class="word-help" data-words="galaxie nm"><summary>Galaxie, nm · <span lang="ca">Ajuda en català</span></summary></details>
       </div>
       <figure><img src="observatoire.webp" width="900" height="506" alt="Un observatoire ouvert sur le ciel nocturne des Pyrénées."><figcaption>Lumière reçue <strong>675 nm</strong></figcaption></figure>
+      <form id="level-choice">
+          <fieldset><legend>Choisis ton niveau avant de partir.</legend>
+            <label><input type="radio" name="level" value="guided" required><span><strong>Facile</strong> Des indices à chaque étape.</span></label>
+            <label><input type="radio" name="level" value="normal" required><span><strong>Normal</strong> Trois essais pour retrouver Écho.</span></label>
+            <label><input type="radio" name="level" value="challenge" required><span><strong>Difficile</strong> À toi de comparer deux voyages.</span></label>
+          </fieldset>
+          <p id="level-history" hidden></p>
+          <button type="submit" id="echo-start">Commencer le jeu <span aria-hidden="true">→</span></button>
+        </form>
     </section>
     <section class="campaign-head" id="echo-header" hidden>
-      <div><p class="echo-kicker">Observatoire des Pyrénées</p><h1>Opération Écho</h1></div>
-      <div class="echo-actions"><details id="echo-journal"><summary id="echo-count">Dossier · 0/3 preuves</summary>
+      <div><p class="echo-kicker">Observatoire des Pyrénées</p><h1>Opération Écho</h1><p id="level-name"></p></div>
+      <div class="echo-actions"><label id="teacher-level-control" hidden>Niveau de la démonstration
+        <select id="teacher-level"><option value="guided">Facile</option><option value="normal">Normal</option><option value="challenge">Difficile</option></select></label><details id="echo-journal"><summary id="echo-count">Dossier · 0/3 preuves</summary>
         <p>Tes résultats restent ici pendant la partie.</p><ol id="echo-evidence"></ol>
       </details><button id="echo-reset" type="button">Recommencer le jeu</button></div>
     </section>
@@ -69,6 +77,7 @@
         <p id="mission-scene"></p>
         <p id="scenario" hidden>Imaginons que l’expansion s’arrête maintenant. La lumière continue son voyage.</p>
         <ol class="instruction-points" id="prompt" aria-labelledby="step-title"></ol>
+        <aside id="guided-tip" hidden><strong>Un coup de pouce</strong><p></p></aside>
         <p id="result" role="status"></p>
         <div class="emission">
           <label for="initial-color">Couleur au départ</label>
@@ -80,7 +89,14 @@
             <option value="610">Orange · 610 nm</option>
             <option value="650">Rouge · 650 nm</option>
           </select>
-          <p id="color-help">Si tu changes de couleur, le voyage recommence.</p>
+          <label for="initial-distance">Distance au départ</label>
+          <select id="initial-distance" aria-describedby="distance-unit color-help">
+            <option value="2">2 milliards d’années-lumière</option>
+            <option value="3">3 milliards d’années-lumière</option>
+            <option value="4" selected>4 milliards d’années-lumière</option>
+          </select>
+          <p id="distance-unit">Une année-lumière mesure une distance.</p>
+          <p id="color-help">Changer la couleur ou la distance lance un nouvel essai. Appuie ensuite sur « Lire ».</p>
         </div>
         <a class="mission-link" id="guide-action" href="#toggle">Aller au bouton « Lire »</a>
         <details id="stage-words" class="word-help"><summary>Les mots de l’étape · <span lang="ca">Ajuda en català</span></summary></details>
@@ -92,7 +108,7 @@
             <li>A et B sont deux points dans l’espace. Quand l’espace grandit, les galaxies gardent leur taille.</li>
             <li>Les cases servent de règle pour mesurer la distance entre les repères.</li>
             <li>Dans ce jeu, après 700 nm, la lumière est infrarouge. Nos yeux ne la voient pas.</li>
-            <li>À l’étape 2, toutes les couleurs font le même voyage. Tu peux appuyer sur « Pause » pour observer une couleur.</li>
+            <li>À la même distance de départ, toutes les couleurs font le même voyage. Tu peux appuyer sur « Pause » pour observer une couleur.</li>
             <li>Les distances et le temps sont simplifiés pour le jeu.</li>
           </ul>
         </details>
@@ -141,6 +157,12 @@
             <div class="spectrum-regions"><span>Lumière visible</span><span>Infrarouge</span></div>
           </div>
         </div>
+        <section id="flight-log" hidden aria-labelledby="flight-log-title">
+          <h3 id="flight-log-title">Mes voyages avec expansion</h3>
+          <table><caption>Mesures à l’observatoire</caption><thead><tr><th>Distance au départ<br><small>(milliards d’années-lumière)</small></th><th>Lumière au départ</th><th>Lumière reçue</th></tr></thead>
+          <tbody id="flight-rows"></tbody></table>
+          <p id="flight-compare-tip"></p><a class="mission-link" href="#initial-distance">Changer la distance</a>
+        </section>
         <div id="stop-record" hidden></div>
         <div class="flight-next" id="flight-next" hidden>
           <p id="point-feedback" role="status"></p>
@@ -157,7 +179,7 @@
     <section id="distance-game" aria-label="Mission finale" hidden></section>
     <dialog id="echo-reset-dialog" aria-labelledby="echo-reset-title">
       <h2 id="echo-reset-title">Commencer une nouvelle partie ?</h2>
-      <p id="echo-reset-note">Tu effaces tes preuves. Tu retournes à l’étape 1.</p>
+      <p id="echo-reset-note">Tu retournes au choix du niveau. Tu gardes les niveaux déjà réussis.</p>
       <form method="dialog"><button value="cancel" id="echo-cancel-reset" autofocus>Continuer ma partie</button>
         <button value="reset" id="echo-confirm-reset">Recommencer le jeu</button></form>
     </dialog>
