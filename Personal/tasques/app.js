@@ -138,7 +138,7 @@ function message(error) {
   if (error.code === 'permission-denied') return 'Aquest compte no té accés. Entra amb el compte de Google autoritzat.';
   return 'Comprova la connexió i torna-ho a provar.';
 }
-async function act(write, success) {
+async function act(write, success, closeAfter = false) {
   if (!uid || !ready || busy) return;
   if (!navigator.onLine) {
     const msg = 'No s’ha pogut desar. Torna-ho a provar quan tinguis connexió.';
@@ -159,7 +159,7 @@ async function act(write, success) {
   try {
     await write();
     if (id !== actionId) return;
-    if (dialog?.id === 'categories') { formStatus(success); renderCategories(); $('#category-name').value = ''; categoryId = null; }
+    if (dialog?.id === 'categories' && !closeAfter) { formStatus(success); renderCategories(); $('#category-name').value = ''; categoryId = null; }
     else dialog?.close();
     feedback(success);
   } catch (error) {
@@ -171,6 +171,7 @@ async function act(write, success) {
     if (id === actionId) {
       fields.forEach(f => f.disabled = false);
       busy = false;
+      if ($('#categories').open) renderCategories();
       render();
     }
   }
@@ -197,10 +198,12 @@ function renderCategories() {
     const row = element('div', undefined, 'category-row');
     const rename = element('button', name, 'category-rename');
     rename.type = 'button';
+    rename.disabled = busy;
     rename.setAttribute('aria-label', 'Reanomena ' + name);
     rename.onclick = () => { categoryId = id; $('#category-name').value = name; $('#category-name').focus(); };
     const remove = element('button', 'Elimina', 'text-button danger');
     remove.type = 'button';
+    remove.disabled = busy;
     remove.setAttribute('aria-label', 'Elimina la categoria ' + name);
     remove.onclick = () => {
       if (confirm('Vols eliminar «' + name + '»? Les seves tasques passaran a Per classificar.'))
@@ -221,10 +224,15 @@ $('#new-category').onclick = () => { categoryId = null; $('#category-name').valu
 $('#categories-form').onsubmit = event => {
   event.preventDefault();
   const name = $('#category-name').value.trim().normalize('NFC');
-  if (!name) { formStatus('Escriu el nom de la categoria.'); return; }
+  if (busy) return;
+  if (!name) {
+    $('#categories').close();
+    feedback('Categories desades.');
+    return;
+  }
   const creating = !categoryId;
   const id = categoryId || 'cat-' + crypto.randomUUID();
-  act(() => changeCategory(uid, menu, id, name, creating), categoryId ? 'Categoria reanomenada.' : 'Categoria afegida.');
+  act(() => changeCategory(uid, menu, id, name, creating), categoryId ? 'Categoria reanomenada.' : 'Categoria afegida.', true);
 };
 
 $('#login').onclick = async () => {
