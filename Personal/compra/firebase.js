@@ -1,6 +1,6 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js';
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js';
-import { getFirestore } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
+import { initializeFirestore } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
 
 const config = {
   apiKey: 'AIzaSyAxju65FJ1QnAJbg9bIwMF565NEDxJfQt0',
@@ -14,7 +14,9 @@ const config = {
 
 const app = initializeApp(config, 'marcbook-compra');
 export const auth = getAuth(app);
-export const db = getFirestore(app);
+export const db = initializeFirestore(app, {
+  experimentalForceLongPolling:true
+});
 export const observeAccount = listener => onAuthStateChanged(auth, listener);
 export const login = () => signInWithPopup(auth, new GoogleAuthProvider());
 export const logout = () => signOut(auth);

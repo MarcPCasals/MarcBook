@@ -1,5 +1,5 @@
 import {doc} from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
-import {auth, db} from './firebase.js';
+import {auth, db} from './firebase.js?v=26';
 import {key} from './catalog.js?v=11';
 
 export class ProductError extends Error {}

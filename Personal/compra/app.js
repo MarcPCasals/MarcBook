@@ -1,14 +1,14 @@
 import {purchaseTotal,purchaseDates,latestCycle,stockReviewDay} from './stock-review.js?v=24';
-import {observeActivity} from './activity.js?v=20';
+import {observeActivity} from './activity.js?v=26';
 import {recordVisit, availabilityByStore} from './availability.js?v=21';
 import {priceViews} from './price-views.js?v=24';
 import {productViews} from './product-view.js?v=24';
 import {recipeViews} from './recipe-views.js?v=24';
 import {recipeOrigin} from './recipes.js?v=24';
-import { observeAccount, login, logout } from './firebase.js';
+import { observeAccount, login, logout } from './firebase.js?v=26';
 import { categories, entriesFor, suggestions, key } from './catalog.js?v=11';
 import { calendarDay, dueProducts, favoriteProducts } from './recommendations.js?v=23';
-import { answerStockReview, saveVisit, watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError, watchRecipes, saveRecipe, deleteRecipe, setInStock, cancelRecipe, applyRecipe, cookRecipe } from './shopping.js?v=24';
+import { answerStockReview, saveVisit, watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError, watchRecipes, saveRecipe, deleteRecipe, setInStock, cancelRecipe, applyRecipe, cookRecipe } from './shopping.js?v=26';
 
 import { writeRecipeDraft, saveOffersSnapshot, saveRecipesSnapshot, readTrip, saveCatalogSnapshot, savePatternSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, transferPending, tripOwners, projectChanges } from './trip.js?v=22';
 
@@ -784,7 +784,20 @@ function render() {
 }
 
 function write(section, modify, success, options, whenOffline) {
-  return perform(section, allow => change(uid, ownerId, section, products => modify(products, allow), options), success, whenOffline);
+  return perform(section, allow => {
+    const version = session, observed = {...serverLists};
+    return change(uid,ownerId,section,products=>modify(products,allow),options,sections => {
+      if (version !== session) return;
+      for (const [area,products] of Object.entries(sections)) {
+        if (serverLists[area] !== observed[area]) continue;
+        serverLists[area] = products;
+        saveSnapshot(uid,ownerId,area,products).catch(() => {
+          if (version === session) { storageFailed = true; connectionStatus(); }
+        });
+      }
+      displayTrip();
+    });
+  },success,whenOffline);
 }
 
 async function perform(section, operation, success, whenOffline) {
@@ -795,7 +808,7 @@ async function perform(section, operation, success, whenOffline) {
   controls();
   report('Desant…');
   const timer = setTimeout(() => {
-    if (session === version) report('Esperant confirmació de Firestore. Mantén la llista oberta.');
+    if (session === version) report('La connexió triga a respondre. El canvi encara està pendent de confirmació.');
   }, 6000);
   try {
     if (!navigator.onLine) throw new Error('offline');
@@ -915,7 +928,7 @@ function renderCatalog() {
       add.dataset.unavailable = String(Boolean(pendingRow) && offlineFor(pendingRow.section));
       add.disabled = add.dataset.unavailable === 'true' || busy || writingLocal;
       add.onclick = () => {
-        if (!pendingRow) return addFromCatalog(product);
+        if (!pendingRow) return addFromCatalog(product,true);
         if (pendingRow.section !== tab) selectTab(pendingRow.section);
         openEditor(pendingRow);
       };
@@ -932,7 +945,7 @@ function addFromCatalog({name, category, quantity}, favorite = false, section = 
   const id = purchased ? purchased[0] : crypto.randomUUID();
   const fields = {name, category, quantity};
   const options = {autoQuantity:true, autoCategory:true};
-  if (favorite) options.favoriteName = name;
+  options.favoriteName = name;
   const local = () => storeAction(purchased
     ? {type:'check', section, id, name, bought:false, options}
     : {type:'add', section, entries:[{id, fields}], options}, () => notify?.('Canvi desat al dispositiu. Pendent de sincronitzar.'));

@@ -2,11 +2,11 @@ import { collection, doc, getDocFromServer, getDocsFromServer, query, where, onS
 import {purchaseTotal,purchaseDates,latestCycle,depletionHistory,reviewDue} from './stock-review.js?v=24';
 import {recordVisit} from './availability.js?v=21';
 import {purchasedBalance} from './recipes.js?v=24';
-import {recordChange} from './activity.js?v=20';
-import {catalogRef, hashId, list, ProductError} from './shopping-refs.js?v=16';
-import {recipesUsing, renameIngredient} from './recipe-store.js?v=24';
-export {watchRecipes, saveRecipe, deleteRecipe, cookRecipe, setInStock, cancelRecipe, applyRecipe} from './recipe-store.js?v=24';
-import { auth, db } from './firebase.js';
+import {recordChange} from './activity.js?v=26';
+import {catalogRef, hashId, list, ProductError} from './shopping-refs.js?v=26';
+import {recipesUsing, renameIngredient} from './recipe-store.js?v=26';
+export {watchRecipes, saveRecipe, deleteRecipe, cookRecipe, setInStock, cancelRecipe, applyRecipe} from './recipe-store.js?v=26';
+import { auth, db } from './firebase.js?v=26';
 
 import { calendarDay, isPostponed, purchasePatterns } from './recommendations.js?v=23';
 import { entriesFor, initialCatalog, key } from './catalog.js?v=11';
@@ -277,22 +277,29 @@ export async function answerStockReview(uid,owner,section,name,expectedAt,outcom
 
 // All reads precede all writes. The same transaction commits the list, its
 // defaults and the dated additions, including when Firestore retries a paste.
-export function change(uid, ownerId, tab, modify, options = {}) {
+export async function change(uid, ownerId, tab, modify, options = {}, committed) {
   const ref = list(uid, ownerId, tab);
   const eventRef = doc(collection(ref, 'additions'));
-  return runTransaction(db, async tx => {
+  const saved = await runTransaction(db, async tx => {
     const snapshot = await tx.get(ref);
     const before = snapshot.data()?.products ?? {};
     if (options.purchase) {
       const row = before[options.purchase.id];
-      if (row?.purchaseToken === options.purchase.token) return {products:before,skipped:[]};
-      if (!row || row.bought || key(row.name) !== key(options.purchase.name)) return {products:before,skipped:[options.purchase.name]};
+      if (row?.purchaseToken === options.purchase.token) {
+        return {sections:{[tab]:before},value:{products:before,skipped:[]}};
+      }
+      if (!row || row.bought || key(row.name) !== key(options.purchase.name)) {
+        return {sections:{[tab]:before},value:{products:before,skipped:[options.purchase.name]}};
+      }
     }
     if (options.favoriteName) {
       const other = await tx.get(list(uid, ownerId, tab === 'menjar' ? 'llar' : 'menjar'));
       const name = key(options.favoriteName);
       if ([...Object.values(before), ...Object.values(other.data()?.products ?? {})].some(p => !p.bought && key(p.name) === name)) {
-        return {products:before, skipped:[options.favoriteName]};
+        return {
+          sections:{[tab]:before,[tab === 'menjar' ? 'llar' : 'menjar']:other.data()?.products ?? {}},
+          value:{products:before,skipped:[options.favoriteName]}
+        };
       }
     }
     if (options.proposal) await checkRecommendation(tx, uid, ownerId, tab, before, options.proposal);
@@ -307,7 +314,7 @@ export function change(uid, ownerId, tab, modify, options = {}) {
       if (old === item) continue;
       const nameKey = key((item ?? old).name);
       // Reactivation is a dated need, except for a freshly corrected check.
-      const checkedAt = old?.boughtAt?.toMillis();
+      const checkedAt = old?.boughtAt?.toMillis?.() ?? old?.purchaseAt;
       const correction = !options.proposal && !options.favoriteName && checkedAt != null && Date.now() - checkedAt < 60000;
       if (item && !item.bought && !options.undo && (!old || (old.bought && !correction))
           && !pendingNames.has(nameKey)) {
@@ -324,7 +331,7 @@ export function change(uid, ownerId, tab, modify, options = {}) {
           writeVisit(tx,await tx.get(await catalogRef(ref,product.name)),product,observation);
         }
       }
-      return result;
+      return {sections:{[tab]:products},value:result};
     }
     const saved = await Promise.all(updates.map(entry => tx.get(entry.ref)));
     updates.forEach(({item, old, correction, nameKey, ref:entryRef}, index) => {
@@ -384,8 +391,10 @@ export function change(uid, ownerId, tab, modify, options = {}) {
     recordChange(tx, uid, ownerId, 'list');
     tx.set(ref, {products});
     if (additions.length) tx.set(eventRef, {at:serverTimestamp(), items:additions});
-    return result;
+    return {sections:{[tab]:products},value:result};
   });
+  committed?.(saved.sections);
+  return saved.value;
 }
 
 function checkPending(products, product, id, allowDuplicate) {

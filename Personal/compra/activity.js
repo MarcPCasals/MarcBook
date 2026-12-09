@@ -1,5 +1,5 @@
 import {collection, doc, onSnapshot, runTransaction, serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
-import {db} from './firebase.js';
+import {db} from './firebase.js?v=26';
 
 const home = owner => doc(db, 'marcbookShopping', owner, 'lists', 'home');
 
