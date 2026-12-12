@@ -32,6 +32,8 @@ export function compareOffers(name, offers) {
     const cheapest = choices.reduce((a,b) => a.cents * b.size <= b.cents * a.size ? a : b);
     best = choices.filter(o => o.cents * cheapest.size === cheapest.cents * o.size);
   }
+  choices.sort((a,b) => (mixed ? 0 : a.cents*b.size-b.cents*a.size) ||
+    a.store.localeCompare(b.store,'ca',{sensitivity:'base',numeric:true}));
   return {choices, best, count:choices.length, mixed};
 }
 

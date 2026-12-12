@@ -1,8 +1,10 @@
 import {purchaseTotal,purchaseDates,latestCycle,stockReviewDay} from './stock-review.js?v=24';
+import {compareOffers,unitRate} from './prices.js?v=28';
+import {storeLogo} from './stores.js?v=28';
 import {observeActivity} from './activity.js?v=26';
 import {recordVisit, availabilityByStore} from './availability.js?v=21';
-import {priceViews} from './price-views.js?v=27';
-import {productViews} from './product-view.js?v=27';
+import {priceViews} from './price-views.js?v=28';
+import {productViews} from './product-view.js?v=28';
 import {recipeViews} from './recipe-views.js?v=24';
 import {recipeOrigin} from './recipes.js?v=24';
 import { observeAccount, login, logout } from './firebase.js?v=26';
@@ -582,6 +584,36 @@ function productLink(section,name) {
   return link;
 }
 
+function storePriority(product,section) {
+  if (offerError) return;
+  const offers = currentOffers();
+  if (!offers) return;
+  const {choices,best,mixed} = compareOffers(product.name,offers);
+  if (!choices.length) return;
+  const logos = element('div',undefined,'store-priority');
+  logos.setAttribute('role','group');
+  logos.setAttribute('aria-label',mixed ? 'Preus amb mesures diferents' : 'Supermercats de més barat a més car');
+  for (const offer of choices) {
+    const label = offer.store + ' · ' + unitRate(offer) + (best.includes(offer) ? ' · Millor preu' : '');
+    const logo = element('button',undefined,'store-option');
+    logo.type = 'button';
+    logo.title = label;
+    logo.setAttribute('aria-label',label);
+    logo.classList.toggle('best-price',best.includes(offer));
+    const src = storeLogo(offer.store);
+    if (src) {
+      const img = element('img'); img.src = src; img.alt = offer.store;
+      logo.append(img);
+    } else {
+      const symbol = element('span','⌂'); symbol.setAttribute('aria-hidden','true');
+      logo.append(symbol);
+    }
+    logo.onclick = event => { event.stopPropagation(); finder.open({section,name:product.name}); };
+    logos.append(logo);
+  }
+  return logos;
+}
+
 function row([id, product], entries, section, market) {
   const container = element('div', undefined, product.bought ? 'row done' : 'row');
   const label = element('label', undefined, 'check');
@@ -597,6 +629,8 @@ function row([id, product], entries, section, market) {
   if (detail) text.append(element('span', detail, 'quantity'));
   const origin = recipeOrigin(product);
   if (origin) text.append(element('span', origin, 'quantity recipe-origin'));
+  const priority = !product.bought && storePriority(product,section);
+  if (priority) text.append(priority);
   const edit = element('button', 'Edita', 'edit');
   edit.setAttribute('aria-label', 'Edita ' + product.name);
   edit.onclick = () => openEditor({id, product, section});

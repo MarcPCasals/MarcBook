@@ -1,7 +1,7 @@
 import {productPicker} from './product-picker.js?v=14';
 import {key} from './catalog.js';
 import {recipeOrigin} from './recipes.js?v=24';
-import {packSize, unitRate, offerDate, purchasePlan, compareOffers, readOffer} from './prices.js?v=20';
+import {packSize, unitRate, offerDate, purchasePlan, compareOffers, readOffer} from './prices.js?v=28';
 
 const $ = selector => document.querySelector(selector);
 const sort = (a,b) => a.localeCompare(b, 'ca', {sensitivity:'base'});
@@ -140,24 +140,29 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
     $('#prices-status').textContent = notice;
     const term = key($('#price-search').value);
     const groups = new Map();
-    const sorted = [...offers].sort((a,b) => sort(a.product,b.product) || sort(a.store,b.store));
-    for (const offer of sorted) {
-      if (!key(offer.product).includes(term) && !key(offer.store).includes(term)) continue;
-      const id = key(offer.product);
-      if (!groups.has(id)) {
-        const section = group(offer.product);
-        const add = action('+ Supermercat', () => open(null, offer.product));
-        add.setAttribute('aria-label', 'Anota un altre supermercat per a ' + offer.product);
-        add.disabled = !writable;
-        section.querySelector('h3').append(add);
-        groups.set(id, section);
+    const products = new Map(offers.map(offer => [key(offer.product),offer.product]));
+    for (const name of [...products.values()].sort(sort)) {
+      const {choices,best} = compareOffers(name,offers);
+      for (const offer of choices) {
+        if (!key(offer.product).includes(term) && !key(offer.store).includes(term)) continue;
+        const id = key(offer.product);
+        if (!groups.has(id)) {
+          const section = group(offer.product);
+          const add = action('+ Supermercat', () => open(null, offer.product));
+          add.setAttribute('aria-label', 'Anota un altre supermercat per a ' + offer.product);
+          add.disabled = !writable;
+          section.querySelector('h3').append(add);
+          groups.set(id, section);
+        }
+        const reason = choices.length > 1 && best.includes(offer) ? best.length > 1 ? 'Empat al millor preu' : 'Millor preu' : '';
+        const row = line(offer.store,[unitRate(offer),offerDate.format(offer.updatedAt),reason].filter(Boolean).join(' · '));
+        row.classList.toggle('best-price',best.includes(offer));
+        const edit = action('Edita', () => open(offer));
+        edit.setAttribute('aria-label', 'Edita el preu de ' + offer.product + ' a ' + offer.store);
+        edit.disabled = !writable;
+        row.append(edit);
+        groups.get(id).append(row);
       }
-      const row = line(offer.store, unitRate(offer) + ' · ' + offerDate.format(offer.updatedAt));
-      const edit = action('Edita', () => open(offer));
-      edit.setAttribute('aria-label', 'Edita el preu de ' + offer.product + ' a ' + offer.store);
-      edit.disabled = !writable;
-      row.append(edit);
-      groups.get(id).append(row);
     }
     $('#price-rows').replaceChildren(...groups.values());
     if (!groups.size && !notice) {

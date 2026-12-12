@@ -2,7 +2,7 @@ import {availabilityByStore} from './availability.js?v=21';
 import {typicalDuration} from './recommendations.js?v=23';
 import {key} from './catalog.js';
 import {ingredientKey} from './recipes.js?v=24';
-import {compareOffers, unitRate, offerDate} from './prices.js?v=20';
+import {compareOffers, unitRate, offerDate} from './prices.js?v=28';
 
 const labels = {menjar:'Menjar', llar:'Neteja i llar'};
 const sort = (a,b) => a.localeCompare(b,'ca',{sensitivity:'base',numeric:true});

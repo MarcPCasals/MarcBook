@@ -9,9 +9,11 @@ test('Compara formats pel cost exacte, conserva empats i limita el pla als pende
   const plan = purchasePlan(lists, [rice('Caprabo','3,20','2'), rice('Botiga','1.6','1'), rice('Mercat','0.99','0.5')]);
   assert.deepEqual(plan.map(p => p.product.name), ['Arros','Sabó']);
   assert.deepEqual(plan[0].best.map(o => o.store), ['Caprabo','Botiga']);
+  assert.deepEqual(plan[0].choices.map(o => o.store), ['Botiga','Caprabo','Mercat']);
   assert.equal(plan[0].product.quantity, '2 kg');
   assert.deepEqual(plan[1].best, []);
   assert.equal(purchasePlan(lists, [rice('A','1.01','3'),rice('B','1.68','5')])[0].best[0].store, 'B');
+  assert.deepEqual(purchasePlan(lists, [rice('A','1.01','3'),rice('B','1.68','5')])[0].choices.map(o => o.store), ['B','A']);
 });
 test('Identifica un sol preu i evita comparar pes, volum i peces entre si', () => {
   const first = rice('Caprabo','2','1');
