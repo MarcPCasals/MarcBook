@@ -2,7 +2,7 @@ import {availabilityByStore} from './availability.js?v=21';
 import {typicalDuration} from './recommendations.js?v=23';
 import {key} from './catalog.js';
 import {ingredientKey} from './recipes.js?v=24';
-import {compareOffers, pack, unitRate, offerDate} from './prices.js?v=20';
+import {compareOffers, unitRate, offerDate} from './prices.js?v=20';
 
 const labels = {menjar:'Menjar', llar:'Neteja i llar'};
 const sort = (a,b) => a.localeCompare(b,'ca',{sensitivity:'base',numeric:true});
@@ -120,7 +120,7 @@ export function productViews({state, add, stock, updateQuantity, openRecipe, sav
       const line = node('p','');
       const badge = choices.length === 1 ? 'Únic preu anotat' : best.includes(offer) ? best.length === 1 ? 'Millor preu' : 'Empat al millor preu' : '';
       if (best.includes(offer) && choices.length > 1) line.className = 'best-price';
-      line.append(node('strong',offer.store),node('small',[pack(offer),unitRate(offer),offerDate.format(offer.updatedAt),badge].filter(Boolean).join(' · ')));
+      line.append(node('strong',offer.store),node('small',[unitRate(offer),offerDate.format(offer.updatedAt),badge].filter(Boolean).join(' · ')));
       rows.push(line);
     }
     for (const shop of observed) rows.push(node('p',shop.store + ' · ' + shop.label + ' · ' + offerDate.format(shop.at)));

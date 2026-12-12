@@ -1,7 +1,7 @@
 import {productPicker} from './product-picker.js?v=14';
 import {key} from './catalog.js';
 import {recipeOrigin} from './recipes.js?v=24';
-import {packSize, pack, unitRate, offerDate, purchasePlan, compareOffers, readOffer} from './prices.js?v=20';
+import {packSize, unitRate, offerDate, purchasePlan, compareOffers, readOffer} from './prices.js?v=20';
 
 const $ = selector => document.querySelector(selector);
 const sort = (a,b) => a.localeCompare(b, 'ca', {sensitivity:'base'});
@@ -152,7 +152,7 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
         section.querySelector('h3').append(add);
         groups.set(id, section);
       }
-      const row = line(offer.store, pack(offer) + ' · ' + unitRate(offer) + ' · ' + offerDate.format(offer.updatedAt));
+      const row = line(offer.store, unitRate(offer) + ' · ' + offerDate.format(offer.updatedAt));
       const edit = action('Edita', () => open(offer));
       edit.setAttribute('aria-label', 'Edita el preu de ' + offer.product + ' a ' + offer.store);
       edit.disabled = !writable;
@@ -195,7 +195,7 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
     for (const offer of sorted) {
       const isBest = best.includes(offer);
       const reason = choices.length === 1 ? 'Únic preu anotat' : isBest ? best.length > 1 ? 'Empat al millor preu' : 'Millor preu' : '';
-      const row = line(offer.store,[pack(offer),unitRate(offer),offerDate.format(offer.updatedAt),reason].filter(Boolean).join(' · '));
+      const row = line(offer.store,[unitRate(offer),offerDate.format(offer.updatedAt),reason].filter(Boolean).join(' · '));
       row.classList.toggle('best-price',isBest);
       const edit = action('Edita',()=>open(offer));
       edit.setAttribute('aria-label','Edita el preu de ' + product.name + ' a ' + offer.store);
@@ -259,7 +259,7 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
         if (!groups.has(shop)) groups.set(shop, group(shops.get(shop)));
         const reason = count === 1 ? 'Únic preu anotat' : best.length > 1 ? 'Empat al millor preu' : 'Millor preu';
         const availability = observed.find(s => key(s.store) === shop);
-        const row = line(product.name, [availability?.label, product.quantity && 'A la llista: ' + product.quantity, pack(offer), unitRate(offer), reason, origin].filter(Boolean).join(' · '));
+        const row = line(product.name, [availability?.label, product.quantity && 'A la llista: ' + product.quantity, unitRate(offer), reason, origin].filter(Boolean).join(' · '));
         const label = node('label', null, 'check');
         const box = node('input');
         box.type = 'checkbox';

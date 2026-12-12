@@ -1,8 +1,8 @@
 import {purchaseTotal,purchaseDates,latestCycle,stockReviewDay} from './stock-review.js?v=24';
 import {observeActivity} from './activity.js?v=26';
 import {recordVisit, availabilityByStore} from './availability.js?v=21';
-import {priceViews} from './price-views.js?v=24';
-import {productViews} from './product-view.js?v=24';
+import {priceViews} from './price-views.js?v=27';
+import {productViews} from './product-view.js?v=27';
 import {recipeViews} from './recipe-views.js?v=24';
 import {recipeOrigin} from './recipes.js?v=24';
 import { observeAccount, login, logout } from './firebase.js?v=26';
