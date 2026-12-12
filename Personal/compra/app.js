@@ -3,7 +3,7 @@ import {compareOffers,unitRate} from './prices.js?v=28';
 import {storeLogo} from './stores.js?v=28';
 import {observeActivity} from './activity.js?v=26';
 import {recordVisit, availabilityByStore} from './availability.js?v=21';
-import {priceViews} from './price-views.js?v=28';
+import {priceViews} from './price-views.js?v=29';
 import {productViews} from './product-view.js?v=28';
 import {recipeViews} from './recipe-views.js?v=24';
 import {recipeOrigin} from './recipes.js?v=24';
@@ -584,7 +584,7 @@ function productLink(section,name) {
   return link;
 }
 
-function storePriority(product,section) {
+function storePriority(product) {
   if (offerError) return;
   const offers = currentOffers();
   if (!offers) return;
@@ -608,7 +608,7 @@ function storePriority(product,section) {
       const symbol = element('span','⌂'); symbol.setAttribute('aria-hidden','true');
       logo.append(symbol);
     }
-    logo.onclick = event => { event.stopPropagation(); finder.open({section,name:product.name}); };
+    logo.onclick = event => { event.stopPropagation(); prices.openOffer(offer); };
     logos.append(logo);
   }
   return logos;
@@ -625,12 +625,12 @@ function row([id, product], entries, section, market) {
   label.append(check);
   const text = element('div', undefined, 'task-text');
   text.append(productLink(section,product.name));
+  const priority = !product.bought && storePriority(product);
+  if (priority) text.append(priority);
   const detail = [product.bought ? product.purchasedQuantity ?? product.quantity : product.quantity, product.bought && product.category].filter(Boolean).join(' · ');
   if (detail) text.append(element('span', detail, 'quantity'));
   const origin = recipeOrigin(product);
   if (origin) text.append(element('span', origin, 'quantity recipe-origin'));
-  const priority = !product.bought && storePriority(product,section);
-  if (priority) text.append(priority);
   const edit = element('button', 'Edita', 'edit');
   edit.setAttribute('aria-label', 'Edita ' + product.name);
   edit.onclick = () => openEditor({id, product, section});

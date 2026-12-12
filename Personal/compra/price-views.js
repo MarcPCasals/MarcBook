@@ -39,8 +39,8 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
   const stores = offers => new Map(offers.map(o => [key(o.store), o.store]).sort((a,b) => sort(a[0],b[0])));
 
   function open(original, product = '', market = false) {
-    const {offers, writable, marketWritable} = state();
-    if (!(market ? marketWritable : writable)) return;
+    const {offers, writable, marketWritable, locked} = state();
+    if (locked || (!(market ? marketWritable : writable) && !original)) return;
     marketProduct = market ? product : null;
     editing = original;
     $('#price-title').textContent = original ? 'Edita el preu' : 'Anota un preu';
@@ -62,7 +62,22 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
     showExistingOffer();
     pickers.forEach(p=>p.refresh());
     $('#price-editor').showModal();
+    editorAccess();
     $(original || (market && $('#price-store').value) ? '#pack-price' : product ? '#price-store' : '#price-product').focus();
+  }
+
+  function editorAccess() {
+    if (!$('#price-editor').open) return;
+    const data = state();
+    const writable = marketProduct ? data.marketWritable : data.writable;
+    for (const control of document.querySelectorAll('#pack-price,#pack-size,#pack-unit,#delete-price,#price-form .primary')) {
+      control.dataset.unavailable = String(!writable);
+      control.disabled = !writable;
+    }
+    const status = $('#price-form .form-status');
+    if (!writable && !data.locked) status.textContent = data.notice || 'Espera que acabin de sincronitzar-se els canvis per editar el preu.';
+    else if (status.dataset.readonly === 'true') status.textContent = '';
+    status.dataset.readonly = String(!writable && !data.locked);
   }
 
   function selectMarketOffer() {
@@ -118,6 +133,8 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
   };
   $('#price-form').onsubmit = event => {
     event.preventDefault();
+    const data = state();
+    if (!(marketProduct ? data.marketWritable : data.writable)) { editorAccess(); return; }
     let offer;
     try {
       offer = readOffer(...['price-product','price-store','pack-price','pack-size','pack-unit'].map(id => $('#' + id).value));
@@ -282,6 +299,7 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
   }
 
   function render() {
+    editorAccess();
     const page = location.hash.slice(1);
     pickers.forEach(p=>p.refresh());
     if (!['on-comprar','preus'].includes(page)) { pickers.forEach(p=>p.close()); return; }
@@ -292,7 +310,7 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
   $('#price-search').oninput = render;
   $('#plan-search').oninput = render;
   $('#store-filter').onchange = event => { selected = event.target.value; render(); };
-  return {render, openMarket:product => open(null, product, true), reset() {
+  return {render, openOffer:offer => open(offer), openMarket:product => open(null, product, true), reset() {
     marketProduct = null;
     selected = '';
     editing = null;
