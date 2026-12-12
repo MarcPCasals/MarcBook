@@ -1,0 +1,120 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function teacher() {
+      return signed() && (request.auth.token.email == 'mperezc@educand.ad'
+        || get(/databases/$(database)/documents/forumTeachers/$(request.auth.uid)).data.enabled == true);
+    }
+    function room(code) {
+      return /databases/$(database)/documents/forumClasses/$(code);
+    }
+    function member(code) {
+      return signed() && exists(/databases/$(database)/documents/forumUsers/$(request.auth.uid)/classes/$(code));
+    }
+    function text(value, limit) {
+      return value is string && value.size() > 0 && value.size() <= limit;
+    }
+    function author(data) {
+      return data.author == request.auth.uid && text(data.name, 80) && data.created == request.time;
+    }
+    match /forumTeachers/{uid} {
+      allow get: if signed() && request.auth.uid == uid;
+    }
+    match /forumUsers/{uid}/pushDevices/{device} {
+      allow get, delete: if signed() && request.auth.uid == uid;
+      allow create, update: if signed() && request.auth.uid == uid && device.matches('[0-9a-f]{64}')
+        && request.resource.data.keys().hasOnly(['endpoint','p256dh','auth','room'])
+        && member(request.resource.data.room) && get(room(request.resource.data.room)).data.owner == uid
+        && text(request.resource.data.endpoint,2048) && request.resource.data.endpoint.matches('https://.+')
+        && text(request.resource.data.p256dh,120) && text(request.resource.data.auth,64);
+    }
+    match /forumUsers/{uid}/classes/{code} {
+      allow read: if signed() && request.auth.uid == uid;
+      allow create: if signed() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['joined']) && request.resource.data.joined == request.time
+        && getAfter(room(code)).data.owner is string;
+    }
+    match /forumClasses/{code} {
+      allow create: if teacher() && code.matches('[A-Z2-9]{16}')
+        && request.resource.data.keys().hasOnly(['owner','name'])
+        && request.resource.data.owner == request.auth.uid && text(request.resource.data.name, 70);
+      allow get: if member(code);
+      match /threads/{tid} {
+        function threadPath() {
+          return /databases/$(database)/documents/forumClasses/$(code)/threads/$(tid);
+        }
+        function replyPath(id) {
+          return /databases/$(database)/documents/forumClasses/$(code)/threads/$(tid)/replies/$(id);
+        }
+        function validThread(data) {
+          let kind = data.get('kind','question');
+          let parent = data.get('parentId','');
+          return (kind == 'question' || (kind == 'topic' && parent == '' && data.target == 'peers'))
+            && (parent == '' || (parent is string && parent.matches('[A-Za-z0-9]{20}') && parent != tid
+              && exists(/databases/$(database)/documents/forumClasses/$(code)/threads/$(parent))));
+        }
+        function stamped(data) {
+          return data.requestedBy == request.auth.uid && data.requestedAt == request.time;
+        }
+        function newReply(old, next, fields) {
+          let isOwner = request.auth.uid == get(room(code)).data.owner;
+          let addressed = old.target == 'teacher' && old.accepted == '' && !isOwner;
+          return fields.hasOnly(['count','lastReply','pending','requestedBy','requestedAt','teacherReplied'])
+            && (isOwner ? next.get('teacherReplied',false) == true : !fields.hasAny(['teacherReplied']))
+            && next.count == old.count + 1 && text(next.lastReply, 40)
+            && !exists(replyPath(next.lastReply)) && getAfter(replyPath(next.lastReply)).data.author == request.auth.uid
+            && next.pending == addressed
+            && (addressed ? stamped(next) : !fields.hasAny(['requestedBy','requestedAt']));
+        }
+        function voteChange(old, next, fields) {
+          let ballot = /databases/$(database)/documents/forumClasses/$(code)/threads/$(tid)/votes/$(request.auth.uid);
+          return fields.hasOnly(['voteCount']) && next.voteCount >= 0
+            && ((!exists(ballot) && existsAfter(ballot) && next.voteCount == old.get('voteCount',0) + 1)
+              || (exists(ballot) && !existsAfter(ballot) && next.voteCount == old.get('voteCount',0) - 1));
+        }
+        function resolve(old, next, fields) {
+          return fields.hasOnly(['accepted','pending']) && old.author == request.auth.uid
+            && next.pending == false && text(next.accepted, 40) && exists(replyPath(next.accepted));
+        }
+        function askTeacher(old, next, fields) {
+          return fields.hasOnly(['target','pending','requestedBy','requestedAt']) && stamped(next) && old.accepted == '' && !old.pending
+            && next.target == 'teacher' && next.pending == true;
+        }
+        allow read: if member(code);
+        allow create: if member(code) && author(request.resource.data)
+          && request.resource.data.keys().hasOnly(['author','name','created','title','body','tag','target','accepted','pending','count','lastReply','voteCount','kind','parentId','requestedBy','requestedAt','teacherReplied'])
+          && request.resource.data.get('teacherReplied',false) == false
+          && validThread(request.resource.data)
+          && text(request.resource.data.title, 140) && text(request.resource.data.body, 4000)
+          && request.resource.data.tag is string && request.resource.data.tag.size() <= 80
+          && request.resource.data.target in ['teacher','peers']
+          && (request.resource.data.target == 'teacher' ? stamped(request.resource.data) : !request.resource.data.keys().hasAny(['requestedBy','requestedAt']))
+          && request.resource.data.accepted == '' && request.resource.data.count == 0
+          && request.resource.data.voteCount == 0 && request.resource.data.lastReply == '' && request.resource.data.pending == (request.resource.data.target == 'teacher');
+        allow update: if member(code) && resource.data.get('kind','question') == 'question' && (
+          newReply(resource.data, request.resource.data, request.resource.data.diff(resource.data).affectedKeys())
+          || voteChange(resource.data, request.resource.data, request.resource.data.diff(resource.data).affectedKeys())
+          || resolve(resource.data, request.resource.data, request.resource.data.diff(resource.data).affectedKeys())
+          || askTeacher(resource.data, request.resource.data, request.resource.data.diff(resource.data).affectedKeys()));
+        match /replies/{rid} {
+          allow read: if member(code);
+          allow create: if member(code) && author(request.resource.data)
+            && request.resource.data.keys().hasOnly(['author','name','created','body'])
+            && text(request.resource.data.body, 4000)
+            && getAfter(threadPath()).data.lastReply == rid && get(threadPath()).data.lastReply != rid;
+        }
+        match /votes/{uid} {
+          allow get: if member(code) && uid == request.auth.uid;
+          allow create: if member(code) && uid == request.auth.uid && get(threadPath()).data.author != uid
+            && getAfter(threadPath()).data.voteCount == get(threadPath()).data.get('voteCount',0) + 1
+            && request.resource.data.keys().hasOnly(['value']) && request.resource.data.value == true;
+          allow delete: if member(code) && uid == request.auth.uid
+            && getAfter(threadPath()).data.voteCount == get(threadPath()).data.voteCount - 1;
+        }
+      }
+    }
+  }
+}

@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import { SUBJECTS, filterResources, importCatalog, exportCatalog, validateResource, validLink, uniqueId, parseRoute, route } from '../src/catalog.mjs';
 const catalog=importCatalog(fs.readFileSync(new URL('../../marcbook-catalog.json',import.meta.url),'utf8'));
 test('Preserves the catalog links and the five personal tools',()=>{
-  assert.equal(catalog.length,38);
+  assert.equal(catalog.length,39);
+  assert.deepEqual(filterResources(catalog,{subject:'teacher',q:'agora forum'}).map(r=>r.id),['agora']);
   assert.equal(new Set(catalog.map(r=>r.id)).size,catalog.length);
   assert.equal(catalog.filter(r=>r.subject==='personal').length,5);
   for(const r of catalog){validateResource(r);for(const l of r.links){if(new URL(l.url).origin!=='https://marcpcasals.github.io')continue;const path=decodeURIComponent(new URL(l.url).pathname.replace(/^\/MarcBook\//,''));assert.ok(fs.existsSync(new URL('../../'+path,import.meta.url)),`Missing original tool: ${l.url}`);}}
