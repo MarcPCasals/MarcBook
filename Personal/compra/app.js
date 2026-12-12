@@ -1,6 +1,6 @@
 import {purchaseTotal,purchaseDates,latestCycle,stockReviewDay} from './stock-review.js?v=24';
 import {compareOffers,unitRate} from './prices.js?v=28';
-import {storeLogo} from './stores.js?v=28';
+import {storeLogo,storeSymbol} from './stores.js?v=31';
 import {observeActivity} from './activity.js?v=26';
 import {recordVisit, availabilityByStore} from './availability.js?v=21';
 import {priceViews} from './price-views.js?v=29';
@@ -24,6 +24,7 @@ let patterns = {}, recommendationErrors = new Set();
 let today = calendarDay(Date.now());
 let tab = 'menjar';
 let uid, session = 0, busy = false, editing, lists = {}, subscriptions = [], deletions = [];
+let undoTimer;
 let membershipsReady = false;
 let account, ownerId, stopSharing, invitations = [], guestEmail, sharingBusy = false;
 const pending = product => !product.bought;
@@ -602,8 +603,13 @@ function storePriority(product) {
     logo.classList.toggle('best-price',best.includes(offer));
     const src = storeLogo(offer.store);
     if (src) {
+      const [width,height,x,y,viewWidth,viewHeight] = storeSymbol(offer.store);
+      const mark = element('span',undefined,'store-mark');
+      mark.style.aspectRatio = viewWidth + '/' + viewHeight;
       const img = element('img'); img.src = src; img.alt = offer.store;
-      logo.append(img);
+      Object.assign(img.style, {width:width/viewWidth*100+'%',height:height/viewHeight*100+'%',left:-x/viewWidth*100+'%',top:-y/viewHeight*100+'%'});
+      mark.append(img);
+      logo.append(mark);
     } else {
       const symbol = element('span','⌂'); symbol.setAttribute('aria-hidden','true');
       logo.append(symbol);
@@ -626,7 +632,6 @@ function row([id, product], entries, section, market) {
   const text = element('div', undefined, 'task-text');
   text.append(productLink(section,product.name));
   const priority = !product.bought && storePriority(product);
-  if (priority) text.append(priority);
   const detail = [product.bought ? product.purchasedQuantity ?? product.quantity : product.quantity, product.bought && product.category].filter(Boolean).join(' · ');
   if (detail) text.append(element('span', detail, 'quantity'));
   const origin = recipeOrigin(product);
@@ -655,6 +660,7 @@ function row([id, product], entries, section, market) {
     }
   } else container.append(heartButton(entries.get(key(product.name)) ?? product));
   container.append(edit);
+  if (priority) container.append(priority);
   return container;
 }
 
@@ -748,6 +754,7 @@ function renderRecommendations() {
 }
 
 function refreshDate() {
+  renderUndo();
   const currentDay = calendarDay(Date.now());
   if (currentDay !== today) { today = currentDay; render(); }
 }
@@ -806,9 +813,7 @@ function render() {
   $('#pending').replaceChildren(...(groups.length ? groups : [element('p', 'Cap producte pendent.', 'empty-message')]));
   $('#purchased-count').textContent = bought.length;
   $('#purchased-list').replaceChildren(...(bought.length ? bought : [element('p', 'Encara no hi ha productes comprats.')]));
-  const last = deletions.at(-1);
-  $('#undo-bar').hidden = !last;
-  $('#deleted').textContent = last ? 'Has eliminat «' + last.product.name + '».' : '';
+  renderUndo();
   renderStockReviews();
   renderRecommendations();
   renderFavorites(favorites);
@@ -1129,6 +1134,27 @@ $('#product-form').onsubmit = event => {
   if (local && queueFor(section)) local();
   else write(section, (products, allow) => saveProduct(products, id, fields, original, allow), saved, options, local);
 };
+function renderUndo() {
+  if (deletions.at(-1)?.expiresAt <= Date.now()) {
+    clearTimeout(undoTimer);
+    deletions = [];
+  }
+  const last = deletions.at(-1);
+  $('#undo-bar').hidden = !last;
+  $('#deleted').textContent = last ? 'Has eliminat «' + last.product.name + '».' : '';
+}
+function dismissUndo() {
+  clearTimeout(undoTimer);
+  deletions = [];
+  renderUndo();
+}
+function showUndo(deletion) {
+  clearTimeout(undoTimer);
+  deletions = [{...deletion, expiresAt:Date.now() + 10000}];
+  undoTimer = setTimeout(dismissUndo, 10000);
+  renderUndo();
+}
+$('#dismiss-undo').onclick = dismissUndo;
 $('#remove').onclick = () => {
   const {id} = editing;
   const section = editing.section ?? tab;
@@ -1137,14 +1163,15 @@ $('#remove').onclick = () => {
     delete products[id];
     return product;
   }, product => {
-    deletions.push({tab:section, id, product});
+    showUndo({tab:section, id, product});
     $('#editor').close();
   });
 };
 $('#undo').onclick = () => {
   const last = deletions.at(-1);
+  if (!last || last.expiresAt <= Date.now()) { dismissUndo(); return; }
   write(last.tab, (products, allow) => restore(products, last, allow), () => {
-    deletions.pop();
+    dismissUndo();
     feedback('Producte recuperat a ' + labels[last.tab] + '.');
   }, {undo:true});
 };
@@ -1244,7 +1271,7 @@ function openList(id) {
   patterns = {};
   recommendationErrors.clear();
   hideSuggestions();
-  deletions = [];
+  dismissUndo();
   busy = false;
   editing = null;
   for (const dialog of all('dialog:not(.recipe-dialog,#product-browser)')) { dialog.close(); dialog.querySelector('form').reset(); }
