@@ -51,7 +51,7 @@ function storeEmblem(store) {
 }
 
 export function priceViews({state, names, save, check, findProduct, addProduct}) {
-  let editing, marketProduct, selected = '', missingOpen = false;
+  let editing, marketProduct, selected = '', missingOpen = false, reviewOpen = false;
   const stores = offers => new Map(offers.map(o => [key(o.store), o.store]).sort((a,b) => sort(a[0],b[0])));
 
   function open(original, product = '', market = false) {
@@ -256,13 +256,23 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
       const button = action('',()=>{ selected = selected === id ? '' : id; render(); });
       button.className = 'store-choice'; button.dataset.store = id;
       button.setAttribute('aria-pressed',String(selected === id));
-      button.setAttribute('aria-label',name + ' · ' + (ready ? count === 1 ? '1 producte pendent recomanat' : count + ' productes pendents recomanats' : 'Carregant els pendents'));
+      button.setAttribute('aria-label',name + ' · ' + (ready ? count === 1 ? '1 producte a comprar aquí' : count + ' productes a comprar aquí' : 'Carregant la compra'));
       button.disabled = !ready;
-      button.append(storeEmblem(name),node('span',name,'store-choice-name'),node('small',ready ? count + (count === 1 ? ' pendent' : ' pendents') : '…'));
+      button.append(storeEmblem(name),node('span',name,'store-choice-name'),node('small',ready ? count + ' a comprar' : '…'));
       return button;
     });
     picker.replaceChildren(...buttons);
     if (focused) buttons.find(button=>button.dataset.store === focused)?.focus({preventScroll:true});
+  }
+
+  function openMissing(product) {
+    open(null,product);
+    if (selected && $('#price-editor').open) {
+      const data = state();
+      $('#price-store').value = stores([...data.offers,...[...data.observations.values()].flat()]).get(selected) ?? '';
+      showExistingOffer();
+      if ($('#price-store').value) $('#pack-price').focus();
+    }
   }
 
   function plan(data) {
@@ -273,11 +283,25 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
     const priced = term && offers.find(o=>key(o.product) === term);
     const match = term && (findProduct($('#plan-search').value) || (priced && {product:{name:priced.product}}));
     $('#store-picker').hidden = $('#store-picker-label').hidden = Boolean(match);
-    $('#plan-status').textContent = notice || (match ? 'Comparem els preus per kg, litre o unitat.' : 'Tria un supermercat. El número indica quants pendents hi tenen el millor preu conegut.');
+    $('#plan-status').textContent = notice || (match ? 'Comparem els preus per kg, litre o unitat.' : 'Els números són productes que encara heu de comprar i que aquí tenen el millor preu conegut.');
     const results = $('#plan-results'); results.replaceChildren();
     const loaded = ready && Boolean(lists.menjar && lists.llar);
     const available = offers.filter(o=>!data.observations.get(key(o.product))?.some(s=>storeKey(s.store) === storeKey(o.store) && s.misses >= 2));
     const rows = loaded ? purchasePlan(lists,available).filter(item=>term.split(/\s+/).every(part=>key(item.product.name).includes(part))) : [];
+    const pricedNames = new Set(offers.map(offer=>key(offer.product)));
+    const noPrices = rows.filter(item=>!pricedNames.has(key(item.product.name)));
+    const quick = $('#missing-prices');
+    quick.hidden = !loaded || Boolean(match) || !noPrices.length;
+    quick.disabled = !writable || locked;
+    quick.textContent = '+ Anota preus que falten (' + noPrices.length + ')';
+    quick.title = 'Productes de la llista de compra sense cap preu desat';
+    quick.onclick = () => {
+      if (noPrices.length === 1) { openMissing(noPrices[0].product.name); return; }
+      missingOpen = true; render();
+      const section = $('#plan-results .unpriced-products');
+      section?.querySelector('summary').focus({preventScroll:true});
+      section?.scrollIntoView({block:'start',behavior:'smooth'});
+    };
     storePicker(shops,rows,loaded);
     if (!loaded) return;
     if (match) { compareProduct(match.product,data); return; }
@@ -305,21 +329,22 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
     } else if (rows.length && shops.size) results.append(node('p','Toca un logotip per veure què hi convé comprar.','price-note'));
     else if (rows.length) results.append(node('p','Anota algun preu per poder comparar els supermercats.','empty-message'));
     else results.append(node('p',term ? 'Cap producte pendent coincideix amb la cerca.' : 'La llista no té cap producte pendent.','empty-message'));
-    const unpriced = rows.filter(item=>!item.best.length);
-    if (unpriced.length) {
-      const missing = node('details',null,'price-group unpriced-products');
-      missing.open = missingOpen;
-      missing.ontoggle = () => { if (missing.isConnected) missingOpen = missing.open; };
-      missing.append(node('summary','Sense preus comparables · ' + unpriced.length));
-      for (const item of unpriced) {
+    const review = rows.filter(item=>!item.best.length && pricedNames.has(key(item.product.name)));
+    for (const section of [{items:noPrices,title:'Sense preu',review:false},{items:review,title:'Revisa les comparacions',review:true}]) {
+      if (!section.items.length) continue;
+      const missing = node('details',null,'price-group ' + (section.review ? 'price-review-products' : 'unpriced-products'));
+      missing.open = section.review ? reviewOpen : missingOpen;
+      missing.ontoggle = () => { if (missing.isConnected) { if (section.review) reviewOpen = missing.open; else missingOpen = missing.open; } };
+      missing.append(node('summary',section.title + ' · ' + section.items.length));
+      for (const item of section.items) {
         const {product,mixed} = item;
         const observed = data.observations.get(key(product.name)) || [];
         const row = line(product.name,mixed ? 'Hi ha mesures incompatibles. Revisa els preus i fes servir la mateixa mesura.' : observed.some(s=>s.misses >= 2) ? 'Sense preu en una botiga amb disponibilitat confirmada.' : 'Encara no té cap preu.');
         for (const shop of observed) row.firstChild.append(node('small',shop.store + ' · ' + shop.label));
         if (recipeOrigin(product)) row.firstChild.append(node('small',recipeOrigin(product)));
-        if (writable) row.append(action(mixed ? 'Revisa' : 'Anota',()=>{
-          if (mixed) { $('#price-search').value = product.name; location.hash = 'preus'; }
-          else open(null,product.name);
+        if (writable) row.append(action(section.review ? 'Revisa' : 'Anota',()=>{
+          if (section.review) { $('#price-search').value = product.name; location.hash = 'preus'; }
+          else openMissing(product.name);
         }));
         missing.append(row);
       }
@@ -342,11 +367,14 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
     marketProduct = null;
     selected = '';
     missingOpen = false;
+    reviewOpen = false;
     editing = null;
     $('#price-search').value = $('#plan-search').value = '';
     pickers.forEach(p=>p.close());
     $('#plan-results').replaceChildren();
     $('#price-rows').replaceChildren();
+    $('#missing-prices').hidden = true;
+    $('#missing-prices').onclick = null;
     for (const id of ['store-picker','store-names']) $('#' + id).replaceChildren();
   }};
 }

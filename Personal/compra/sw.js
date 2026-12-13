@@ -1,9 +1,9 @@
 // Only public, versioned application files go in Cache Storage. List data and
 // requests to Firebase Auth and Firestore never pass through this cache.
-const cacheName = 'marcbook-compra-shell-v33';
+const cacheName = 'marcbook-compra-shell-v34';
 const scope = self.registration.scope;
-const files = ['./', 'compra.css?v=37', 'app.js?v=37', 'firebase.js?v=26', 'activity.js?v=35', 'shopping.js?v=36',
-  'loyalty.js?v=36', 'loyalty-store.js?v=36', 'card-photo.js?v=35', 'stores.js?v=36', 'logos/caprabo.svg', 'logos/andorra-2000.png', 'logos/river.png', 'logos/super-u.png', 'logos/u-express.png', 'stock-review.js?v=24', 'availability.js?v=36', 'product-view.js?v=36', 'trip.js?v=35', 'catalog.js', 'catalog.js?v=11', 'price-views.js?v=37', 'prices.js?v=36', 'product-picker.js?v=14', 'recommendations.js?v=23', 'manifest.webmanifest',
+const files = ['./', 'compra.css?v=38', 'app.js?v=38', 'firebase.js?v=26', 'activity.js?v=35', 'shopping.js?v=36',
+  'loyalty.js?v=36', 'loyalty-store.js?v=36', 'card-photo.js?v=35', 'stores.js?v=36', 'logos/caprabo.svg', 'logos/andorra-2000.png', 'logos/river.png', 'logos/super-u.png', 'logos/u-express.png', 'stock-review.js?v=24', 'availability.js?v=36', 'product-view.js?v=36', 'trip.js?v=35', 'catalog.js', 'catalog.js?v=11', 'price-views.js?v=38', 'prices.js?v=36', 'product-picker.js?v=14', 'recommendations.js?v=23', 'manifest.webmanifest',
   'recipe-views.js?v=24', 'recipes.css?v=24', 'recipes.js?v=24', 'recipe-store.js?v=35', 'shopping-refs.js?v=26',
   'cistell.webp', 'cistell-192.png', 'cistell-512.png'];
 const sdk = 'https://www.gstatic.com/firebasejs/12.13.0/';
