@@ -1,11 +1,9 @@
 import {purchaseTotal,purchaseDates,latestCycle,stockReviewDay} from './stock-review.js?v=24';
 import {compareOffers,unitRate} from './prices.js?v=36';
 import {storeLogo,storeSymbol,storeName,storeKey,unifyOffers} from './stores.js?v=36';
-import {loyaltyViews} from './loyalty.js?v=36';
-import {watchCards,changeCard} from './loyalty-store.js?v=36';
 import {observeActivity} from './activity.js?v=35';
 import {recordVisit, availabilityByStore} from './availability.js?v=36';
-import {priceViews} from './price-views.js?v=38';
+import {priceViews} from './price-views.js?v=39';
 import {productViews} from './product-view.js?v=36';
 import {recipeViews} from './recipe-views.js?v=24';
 import {recipeOrigin} from './recipes.js?v=24';
@@ -14,7 +12,7 @@ import { categories, entriesFor, suggestions, key } from './catalog.js?v=11';
 import { calendarDay, dueProducts, favoriteProducts } from './recommendations.js?v=23';
 import { answerStockReview, saveVisit, watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError, watchRecipes, saveRecipe, deleteRecipe, setInStock, cancelRecipe, applyRecipe, cookRecipe } from './shopping.js?v=36';
 
-import { writeRecipeDraft, saveCardsSnapshot, saveOffersSnapshot, saveRecipesSnapshot, readTrip, saveCatalogSnapshot, savePatternSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, transferPending, tripOwners, projectChanges } from './trip.js?v=35';
+import { writeRecipeDraft, saveOffersSnapshot, saveRecipesSnapshot, readTrip, saveCatalogSnapshot, savePatternSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, transferPending, tripOwners, projectChanges } from './trip.js?v=35';
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -60,7 +58,6 @@ const queueFor = section => offlineFor(section) || Boolean(trip?.pending.length)
 const canReplay = () => navigator.onLine && trip?.pending.length && confirmed.has(trip.pending[0].section);
 
 let liveOffers, offerError = false, visitId;
-let liveCards,cardError = false;
 function storeObservations() {
   const observations = new Map();
   for (const section of tabs) {
@@ -91,29 +88,6 @@ function currentOffers() {
   }
   return offers;
 }
-
-const loyalty = loyaltyViews({
-  state() {
-    const cards = cardError ? undefined : liveCards ?? trip?.cards;
-    return {account:Boolean(uid && ownerId),cards,
-      stores:[...(currentOffers() ?? []).map(o=>o.store),...[...storeObservations().values()].flat().map(o=>o.store)],
-      activeStore:document.body.classList.contains('market-mode') ? $('#market-store').value : '',
-      writable:navigator.onLine && Boolean(liveCards) && !cardError && !busy && !writingLocal,
-      locked:busy || writingLocal,
-      notice:cardError ? 'No s’han pogut carregar les targetes. Comprova la connexió i recarrega.' : !navigator.onLine ? 'Sense cobertura. Pots consultar les targetes desades en aquest dispositiu.' : ''};
-  },
-  async save(store,original,photo) {
-    const version = session,user = uid,owner = ownerId;
-    const result = await changeCard(user,owner,store,original,photo);
-    if (version !== session) return;
-    liveCards = (liveCards ?? trip?.cards ?? []).filter(card=>storeKey(card.store) !== storeKey(store));
-    if (result) liveCards.push(result);
-    cardError = false;
-    loyalty.render();
-    try { await saveCardsSnapshot(user,owner,liveCards); }
-    catch { return 'La targeta s’ha desat, però no s’ha pogut preparar per consultar-la sense cobertura.'; }
-  }
-});
 
 const prices = priceViews({
   state() {
@@ -491,7 +465,6 @@ $('#visit-form').onsubmit = event => {
   try { sessionStorage.setItem('compra-visita-' + uid + '/' + ownerId,visitId); } catch {}
   $('#visit-dialog').close();
   setMarket(true);
-  loyalty.openMarket();
 };
 function makeSighting(section,product,found) {
   const store = storeName($('#market-store').value);
@@ -790,7 +763,6 @@ document.addEventListener('visibilitychange', refreshDate);
 window.setInterval(refreshDate, 60000);
 
 function controls() {
-  loyalty.render();
   finder.render();
   prices.render();
   kitchen.render();
@@ -1276,9 +1248,6 @@ function openList(id) {
   ownerId = id;
   trip = undefined;
   liveOffers = undefined;
-  liveCards = undefined;
-  cardError = false;
-  loyalty.reset();
   liveRecipes = undefined;
   recipeLoadError = false;
   kitchen.reset();
@@ -1317,20 +1286,6 @@ function openList(id) {
   render();
   if (!id) return;
   loadTrip(version);
-  const cardUser = uid,cardOwner = id;
-  subscriptions.push(watchCards(cardUser,cardOwner,cards => {
-    if (version !== session) return;
-    liveCards = cards; cardError = false;
-    loyalty.render();
-    saveCardsSnapshot(cardUser,cardOwner,cards).catch(() => {
-      if (version === session) feedback('No s’han pogut desar les targetes per consultar-les sense cobertura.',true);
-    });
-  }, error => {
-    if (version !== session) return;
-    liveCards = undefined; cardError = true;
-    loyalty.render();
-    if (error.code === 'permission-denied') saveCardsSnapshot(cardUser,cardOwner,[]).catch(()=>{});
-  }));
   subscriptions.push(observeActivity(uid,id,$('#partner-activity')));
   subscriptions.push(watchRecipes(uid, id, recipes => {
     if (version !== session) return;

@@ -51,10 +51,10 @@ function storeEmblem(store) {
 }
 
 export function priceViews({state, names, save, check, findProduct, addProduct}) {
-  let editing, marketProduct, selected = '', missingOpen = false, reviewOpen = false;
+  let editing, marketProduct, selected = '', priceStore = '', missingOpen = false, reviewOpen = false;
   const stores = offers => new Map(offers.map(o => [key(o.store), o.store]).sort((a,b) => sort(a[0],b[0])));
 
-  function open(original, product = '', market = false) {
+  function open(original, product = '', market = false, store = '') {
     const {offers, writable, marketWritable, locked} = state();
     if (locked || (!(market ? marketWritable : writable) && !original)) return;
     marketProduct = market ? product : null;
@@ -63,7 +63,7 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
     $('#price-product').value = original?.product ?? product;
     $('#price-section').value = 'menjar';
     updateCatalogField();
-    $('#price-store').value = original?.store ?? (market ? $('#market-store').value.trim() : '');
+    $('#price-store').value = original?.store ?? (market ? $('#market-store').value.trim() : store);
     $('#price-product').readOnly = Boolean(original || market);
     $('#price-store').readOnly = Boolean(original || market);
     $('#pack-price').value = original ? (original.cents / 100).toFixed(2).replace('.', ',') : '';
@@ -142,13 +142,12 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
   };
   const productNames = () => [...new Map([...state().offers.map(o=>o.product),...names()].map(name=>[key(name),name])).values()];
   const pickers = [
-    productPicker($('#price-search'),productNames,()=>render()),
     productPicker($('#plan-search'),productNames,()=>render()),
     productPicker($('#price-product'),productNames,()=>$('#price-product').onchange())
   ];
   $('#new-price').onclick = () => {
     const selected = productNames().find(name=>key(name)===key($('#price-search').value));
-    open(null,selected ?? '');
+    open(null,selected ?? '',false,priceStore);
   };
   $('#price-form').onsubmit = event => {
     event.preventDefault();
@@ -192,19 +191,24 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
     $('#new-price').disabled = !writable;
     $('#prices-status').textContent = notice;
     const term = key($('#price-search').value);
+    const shopFilter = $('#price-shop-filter');
+    shopFilter.hidden = !priceStore;
+    shopFilter.textContent = priceStore + ' · Mostra tots els supermercats ×';
     const groups = new Map();
-    const products = new Map(offers.map(offer => [key(offer.product),offer.product]));
+    const products = new Map((term ? productNames() : offers.map(offer=>offer.product)).map(name=>[key(name),name]));
     for (const name of [...products.values()].sort(sort)) {
+      if (!term.split(/\s+/).every(part=>key(name).includes(part))) continue;
       const {choices,best,mixed} = compareOffers(name,offers);
-      const visible = choices.filter(offer=>key(name).includes(term) || key(offer.store).includes(term));
-      if (!visible.length) continue;
+      const visible = choices.filter(offer=>!priceStore || storeKey(offer.store) === storeKey(priceStore));
+      if (!visible.length && !term) continue;
       const section = group(name);
-      const add = action('+ Supermercat',()=>open(null,name));
+      const add = action(visible.length ? '+ Supermercat' : '+ Anota un preu',()=>open(null,name,false,priceStore));
       add.setAttribute('aria-label','Anota un altre supermercat per a ' + name);
       add.disabled = !writable;
       section.querySelector('h3').append(add);
       section.append(offerGrid(name,visible,best,locked));
-      if (mixed) section.append(node('p','Hi ha mesures diferents. Revisa el format per poder comparar els preus.','price-note'));
+      if (!visible.length) section.append(node('p',priceStore ? 'Encara no té preu a ' + priceStore + '.' : 'Encara no té cap preu.','price-note'));
+      else if (mixed) section.append(node('p','Hi ha mesures diferents. Revisa el format per poder comparar els preus.','price-note'));
       groups.set(key(name),section);
     }
     $('#price-rows').replaceChildren(...groups.values());
@@ -324,7 +328,7 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
       }
       if (card.childElementCount === 1) card.append(node('p',rows.length ? 'Cap pendent té el millor preu conegut aquí.' : term ? 'Cap pendent coincideix amb la cerca.' : 'La llista no té cap producte pendent.','empty-message'));
       const tools = node('div',null,'comparison-actions');
-      tools.append(action('Tots els preus de ' + name,()=>{ $('#price-search').value = name; location.hash = 'preus'; }));
+      tools.append(action('Tots els preus de ' + name,()=>{ priceStore = name; $('#price-search').value = ''; location.hash = 'preus'; }));
       card.append(tools); results.append(card);
     } else if (rows.length && shops.size) results.append(node('p','Toca un logotip per veure què hi convé comprar.','price-note'));
     else if (rows.length) results.append(node('p','Anota algun preu per poder comparar els supermercats.','empty-message'));
@@ -343,7 +347,7 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
         for (const shop of observed) row.firstChild.append(node('small',shop.store + ' · ' + shop.label));
         if (recipeOrigin(product)) row.firstChild.append(node('small',recipeOrigin(product)));
         if (writable) row.append(action(section.review ? 'Revisa' : 'Anota',()=>{
-          if (section.review) { $('#price-search').value = product.name; location.hash = 'preus'; }
+          if (section.review) { priceStore = ''; $('#price-search').value = product.name; location.hash = 'preus'; }
           else openMissing(product.name);
         }));
         missing.append(row);
@@ -362,10 +366,12 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
     else plan(data);
   }
   $('#price-search').oninput = render;
+  $('#price-shop-filter').onclick = () => { priceStore = ''; render(); $('#price-search').focus(); };
   $('#plan-search').oninput = render;
   return {render, openOffer:offer => open(offer), openMarket:product => open(null, product, true), reset() {
     marketProduct = null;
     selected = '';
+    priceStore = '';
     missingOpen = false;
     reviewOpen = false;
     editing = null;
@@ -373,6 +379,7 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
     pickers.forEach(p=>p.close());
     $('#plan-results').replaceChildren();
     $('#price-rows').replaceChildren();
+    $('#price-shop-filter').hidden = true;
     $('#missing-prices').hidden = true;
     $('#missing-prices').onclick = null;
     for (const id of ['store-picker','store-names']) $('#' + id).replaceChildren();
