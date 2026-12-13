@@ -7,6 +7,15 @@ import {packSize, unitRate, offerDate, purchasePlan, compareOffers, readOffer} f
 const $ = selector => document.querySelector(selector);
 const sort = (a,b) => a.localeCompare(b, 'ca', {sensitivity:'base'});
 
+function matchesProduct(name, query) {
+  const text = key(name), parts = key(query).split(/\s+/).filter(Boolean);
+  return parts.every((part,index) => {
+    // A space completes a word; the word still being typed can match partially.
+    if (index === parts.length - 1 && !/\s$/u.test(query)) return text.includes(part);
+    const escaped = part.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    return new RegExp('(^|[^\\p{L}\\p{N}])' + escaped + '(?=$|[^\\p{L}\\p{N}])','u').test(text);
+  });
+}
 
 function node(tag, text, style) {
   const result = document.createElement(tag);
@@ -190,14 +199,12 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
   function database(offers, writable, notice, locked) {
     $('#new-price').disabled = !writable;
     $('#prices-status').textContent = notice;
-    const term = key($('#price-search').value);
-    const shopFilter = $('#price-shop-filter');
-    shopFilter.hidden = !priceStore;
-    shopFilter.textContent = priceStore + ' · Mostra tots els supermercats ×';
+    const query = $('#price-search').value, term = key(query);
+    priceStorePicker(offers);
     const groups = new Map();
     const products = new Map((term ? productNames() : offers.map(offer=>offer.product)).map(name=>[key(name),name]));
     for (const name of [...products.values()].sort(sort)) {
-      if (!term.split(/\s+/).every(part=>key(name).includes(part))) continue;
+      if (!matchesProduct(name,query)) continue;
       const {choices,best,mixed} = compareOffers(name,offers);
       const visible = choices.filter(offer=>!priceStore || storeKey(offer.store) === storeKey(priceStore));
       if (!visible.length && !term) continue;
@@ -219,6 +226,26 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
       if (name && writable) message.append(action('+ Anota un preu',()=>open(null,name)));
       $('#price-rows').append(message);
     }
+  }
+
+  function priceStorePicker(offers) {
+    const picker = $('#price-store-logos');
+    const focused = picker.contains(document.activeElement) && document.activeElement.dataset.store;
+    const shops = stores([...offers,...[...state().observations.values()].flat()]);
+    if (priceStore) shops.set(storeKey(priceStore),priceStore);
+    $('#price-shop-filter').setAttribute('aria-pressed',String(!priceStore));
+    const buttons = [...shops.values()].map(name => {
+      const id = storeKey(name);
+      const button = action('',()=>{ priceStore = storeKey(priceStore) === id ? '' : name; render(); });
+      button.className = 'price-store-choice'; button.dataset.store = id;
+      button.title = name;
+      button.setAttribute('aria-label',name);
+      button.setAttribute('aria-pressed',String(storeKey(priceStore) === id));
+      button.append(storeEmblem(name));
+      return button;
+    });
+    picker.replaceChildren(...buttons);
+    if (focused) buttons.find(button=>button.dataset.store === focused)?.focus({preventScroll:true});
   }
 
   function compareProduct(product, data) {
@@ -379,7 +406,8 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
     pickers.forEach(p=>p.close());
     $('#plan-results').replaceChildren();
     $('#price-rows').replaceChildren();
-    $('#price-shop-filter').hidden = true;
+    $('#price-store-logos').replaceChildren();
+    $('#price-shop-filter').setAttribute('aria-pressed','true');
     $('#missing-prices').hidden = true;
     $('#missing-prices').onclick = null;
     for (const id of ['store-picker','store-names']) $('#' + id).replaceChildren();

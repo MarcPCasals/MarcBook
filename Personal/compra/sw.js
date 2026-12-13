@@ -1,9 +1,9 @@
 // Only public, versioned application files go in Cache Storage. List data and
 // requests to Firebase Auth and Firestore never pass through this cache.
-const cacheName = 'marcbook-compra-shell-v35';
+const cacheName = 'marcbook-compra-shell-v36';
 const scope = self.registration.scope;
-const files = ['./', 'compra.css?v=39', 'app.js?v=39', 'firebase.js?v=26', 'activity.js?v=35', 'shopping.js?v=36',
-  'stores.js?v=36', 'logos/caprabo.svg', 'logos/andorra-2000.png', 'logos/river.png', 'logos/super-u.png', 'logos/u-express.png', 'stock-review.js?v=24', 'availability.js?v=36', 'product-view.js?v=36', 'trip.js?v=35', 'catalog.js', 'catalog.js?v=11', 'price-views.js?v=39', 'prices.js?v=36', 'product-picker.js?v=14', 'recommendations.js?v=23', 'manifest.webmanifest',
+const files = ['./', 'compra.css?v=40', 'app.js?v=40', 'firebase.js?v=26', 'activity.js?v=35', 'shopping.js?v=36',
+  'stores.js?v=36', 'logos/caprabo.svg', 'logos/andorra-2000.png', 'logos/river.png', 'logos/super-u.png', 'logos/u-express.png', 'stock-review.js?v=24', 'availability.js?v=36', 'product-view.js?v=36', 'trip.js?v=35', 'catalog.js', 'catalog.js?v=11', 'price-views.js?v=40', 'prices.js?v=36', 'product-picker.js?v=14', 'recommendations.js?v=23', 'manifest.webmanifest',
   'recipe-views.js?v=24', 'recipes.css?v=24', 'recipes.js?v=24', 'recipe-store.js?v=35', 'shopping-refs.js?v=26',
   'cistell.webp', 'cistell-192.png', 'cistell-512.png'];
 const sdk = 'https://www.gstatic.com/firebasejs/12.13.0/';
