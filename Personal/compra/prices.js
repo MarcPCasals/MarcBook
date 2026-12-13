@@ -1,4 +1,5 @@
 import {key} from './catalog.js';
+import {storeName} from './stores.js?v=34';
 
 const format = new Intl.NumberFormat('ca', {maximumFractionDigits:3});
 const money = new Intl.NumberFormat('ca', {style:'currency', currency:'EUR'});
@@ -8,7 +9,7 @@ export const packSize = offer => offer.size / (offer.unit === 'u' ? 1 : 1000);
 
 export function readOffer(product, store, price, size, unit) {
   product = product.trim();
-  store = store.trim();
+  store = storeName(store);
   const decimal = (input, places) => {
     const value = input.trim().replace(',', '.');
     if (!/^\d+(?:\.\d+)?$/.test(value) || (value.split('.')[1]?.length ?? 0) > places) return NaN;

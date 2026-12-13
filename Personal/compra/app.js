@@ -1,16 +1,16 @@
 import {purchaseTotal,purchaseDates,latestCycle,stockReviewDay} from './stock-review.js?v=24';
-import {compareOffers,unitRate} from './prices.js?v=28';
-import {storeLogo,storeSymbol} from './stores.js?v=31';
+import {compareOffers,unitRate} from './prices.js?v=34';
+import {storeLogo,storeSymbol,storeName,storeKey,unifyOffers} from './stores.js?v=34';
 import {observeActivity} from './activity.js?v=26';
-import {recordVisit, availabilityByStore} from './availability.js?v=21';
-import {priceViews} from './price-views.js?v=29';
-import {productViews} from './product-view.js?v=28';
+import {recordVisit, availabilityByStore} from './availability.js?v=34';
+import {priceViews} from './price-views.js?v=34';
+import {productViews} from './product-view.js?v=34';
 import {recipeViews} from './recipe-views.js?v=24';
 import {recipeOrigin} from './recipes.js?v=24';
 import { observeAccount, login, logout } from './firebase.js?v=26';
 import { categories, entriesFor, suggestions, key } from './catalog.js?v=11';
 import { calendarDay, dueProducts, favoriteProducts } from './recommendations.js?v=23';
-import { answerStockReview, saveVisit, watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError, watchRecipes, saveRecipe, deleteRecipe, setInStock, cancelRecipe, applyRecipe, cookRecipe } from './shopping.js?v=26';
+import { answerStockReview, saveVisit, watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError, watchRecipes, saveRecipe, deleteRecipe, setInStock, cancelRecipe, applyRecipe, cookRecipe } from './shopping.js?v=34';
 
 import { writeRecipeDraft, saveOffersSnapshot, saveRecipesSnapshot, readTrip, saveCatalogSnapshot, savePatternSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, transferPending, tripOwners, projectChanges } from './trip.js?v=22';
 
@@ -73,7 +73,7 @@ function storeObservations() {
 function currentOffers() {
   const saved = liveOffers ?? trip?.offers;
   if (!saved) return;
-  const offers = [...saved];
+  const offers = unifyOffers(saved);
   for (const action of trip?.pending ?? []) {
     if (action.type === 'catalog' && action.original && action.fields) {
       for (let i = 0; i < offers.length; i++) {
@@ -81,8 +81,8 @@ function currentOffers() {
       }
     }
     if (action.type !== 'price') continue;
-    const offer = {...action.fields, updatedAt:action.at};
-    const index = offers.findIndex(o => key(o.product) === key(offer.product) && key(o.store) === key(offer.store));
+    const offer = {...action.fields,store:storeName(action.fields.store),updatedAt:action.at};
+    const index = offers.findIndex(o => key(o.product) === key(offer.product) && storeKey(o.store) === storeKey(offer.store));
     if (index < 0) offers.push(offer);
     else offers[index] = offer;
   }
@@ -438,6 +438,7 @@ $('#reload').onclick = () => {
   location.reload();
 };
 function rememberStore(store) {
+  store = storeName(store);
   $('#market-store').value = store;
   try { sessionStorage.setItem('compra-botiga-' + uid + '/' + ownerId, store); } catch {}
 }
@@ -457,7 +458,7 @@ $('#change-store').onclick = chooseStore;
 $('#market').onclick = () => document.body.classList.contains('market-mode') ? setMarket(false) : chooseStore();
 $('#visit-form').onsubmit = event => {
   event.preventDefault();
-  const store = $('#visit-store').value.trim();
+  const store = storeName($('#visit-store').value);
   if (!store) { $('#visit-store').focus(); return; }
   rememberStore(store);
   visitId = crypto.randomUUID();
@@ -466,7 +467,7 @@ $('#visit-form').onsubmit = event => {
   setMarket(true);
 };
 function makeSighting(section,product,found) {
-  const store = $('#market-store').value;
+  const store = storeName($('#market-store').value);
   if (!visitId || !store) return;
   return {section,product:{name:product.name,quantity:product.quantity ?? '',category:product.category || 'Altres'},
     observation:{visit:visitId,store,found,at:Date.now()}};
@@ -1258,7 +1259,7 @@ function openList(id) {
   visitId = undefined;
   try {
     if (id) visitId = sessionStorage.getItem('compra-visita-' + uid + '/' + id);
-    if (id) $('#market-store').value = sessionStorage.getItem('compra-botiga-' + uid + '/' + id) ?? '';
+    if (id) $('#market-store').value = storeName(sessionStorage.getItem('compra-botiga-' + uid + '/' + id) ?? '');
   } catch {}
   serverLists = {};
   confirmed = new Set();

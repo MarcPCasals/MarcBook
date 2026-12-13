@@ -1,7 +1,8 @@
 import {productPicker} from './product-picker.js?v=14';
 import {key} from './catalog.js';
+import {storeName,storeKey} from './stores.js?v=34';
 import {recipeOrigin} from './recipes.js?v=24';
-import {packSize, unitRate, offerDate, purchasePlan, compareOffers, readOffer} from './prices.js?v=28';
+import {packSize, unitRate, offerDate, purchasePlan, compareOffers, readOffer} from './prices.js?v=34';
 
 const $ = selector => document.querySelector(selector);
 const sort = (a,b) => a.localeCompare(b, 'ca', {sensitivity:'base'});
@@ -82,8 +83,8 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
 
   function selectMarketOffer() {
     if (!marketProduct) return;
-    const shop = key($('#price-store').value);
-    const known = state().offers.find(o => key(o.product) === key(marketProduct) && key(o.store) === shop);
+    const shop = storeKey($('#price-store').value);
+    const known = state().offers.find(o => key(o.product) === key(marketProduct) && storeKey(o.store) === shop);
     if (known) {
       $('#pack-price').value = (known.cents / 100).toFixed(2).replace('.', ',');
       $('#pack-size').value = String(packSize(known)).replace('.', ',');
@@ -97,12 +98,15 @@ export function priceViews({state, names, save, check, findProduct, addProduct})
   }
   function existingOffer() {
     if (editing || marketProduct) return;
-    const product = key($('#price-product').value), store = key($('#price-store').value);
-    return state().offers.find(o => key(o.product) === product && key(o.store) === store);
+    const product = key($('#price-product').value), store = storeKey($('#price-store').value);
+    return state().offers.find(o => key(o.product) === product && storeKey(o.store) === store);
   }
   function showExistingOffer() { $('#existing-offer').hidden = !existingOffer(); }
   $('#existing-offer').onclick = () => { const existing = existingOffer(); if (existing) open(existing); };
-  $('#price-store').onchange = selectMarketOffer;
+  $('#price-store').onchange = () => {
+    $('#price-store').value = storeName($('#price-store').value);
+    selectMarketOffer(); showExistingOffer();
+  };
   $('#price-store').addEventListener('input', showExistingOffer);
   $('#price-product').addEventListener('input', showExistingOffer);
   function updateCatalogField() {

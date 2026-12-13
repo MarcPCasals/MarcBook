@@ -1,12 +1,13 @@
 import { collection, doc, getDocFromServer, getDocsFromServer, query, where, onSnapshot, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
 import {purchaseTotal,purchaseDates,latestCycle,depletionHistory,reviewDue} from './stock-review.js?v=24';
-import {recordVisit} from './availability.js?v=21';
+import {recordVisit} from './availability.js?v=34';
 import {purchasedBalance} from './recipes.js?v=24';
 import {recordChange} from './activity.js?v=26';
 import {catalogRef, hashId, list, ProductError} from './shopping-refs.js?v=26';
 import {recipesUsing, renameIngredient} from './recipe-store.js?v=26';
 export {watchRecipes, saveRecipe, deleteRecipe, cookRecipe, setInStock, cancelRecipe, applyRecipe} from './recipe-store.js?v=26';
 import { auth, db } from './firebase.js?v=26';
+import {storeName,storeMatchRank} from './stores.js?v=34';
 
 import { calendarDay, isPostponed, purchasePatterns } from './recommendations.js?v=23';
 import { entriesFor, initialCatalog, key } from './catalog.js?v=11';
@@ -102,16 +103,30 @@ export async function saveVisit(uid,owner,section,product,observation) {
 }
 
 export async function changeOffer(uid, owner, original, fields, replay = false, newSection = null, sighting) {
+  if (fields) fields = {...fields,store:storeName(fields.store)};
   const {product, store} = original ?? fields;
-  const ref = await priceRef(uid, owner, product, store);
+  const canonical = storeName(store);
+  const ref = await priceRef(uid, owner, product, canonical);
+  const sources = await Promise.all((original?.sourceStores ?? [store]).map(s=>priceRef(uid,owner,product,s)));
+  const refs = [...new Map([ref,...sources].map(r=>[r.path,r])).values()];
   const catalogRefs = await Promise.all(['menjar','llar'].map(tab => catalogRef(list(uid,owner,tab),product)));
   return runTransaction(db, async tx => {
-    const [price, ...catalog] = await Promise.all([tx.get(ref),
-      ...catalogRefs.map(ref=>tx.get(ref))]);
-    const saved = price.data();
+    const [prices, catalog] = await Promise.all([
+      Promise.all(refs.map(ref=>tx.get(ref))),Promise.all(catalogRefs.map(ref=>tx.get(ref)))
+    ]);
+    const price = prices.filter(p=>p.exists()).sort((a,b)=>b.data().updatedAt.toMillis()-a.data().updatedAt.toMillis()
+      || storeMatchRank(b.data().store)-storeMatchRank(a.data().store))[0];
+    const saved = price?.data();
     if (catalog.some(c => c.data()?.renamedTo)) throw new ProductError('Aquest producte ha canviat de nom. Tanca la fitxa i torna-la a obrir.');
     if (sighting && fields) writeVisit(tx,catalog[sighting.section === 'llar' ? 1 : 0],sighting.product,sighting.observation);
-    if (replay && fields && saved && ['cents','size','unit'].every(k => fields[k] === saved[k])) return;
+    if (replay && fields && saved && ['cents','size','unit'].every(k => fields[k] === saved[k])) {
+      const obsolete = prices.filter(p=>p.exists() && p.ref.path !== ref.path);
+      if (!obsolete.length) return;
+      recordChange(tx,uid,owner,'price');
+      for (const source of obsolete) tx.delete(source.ref);
+      if (price.ref.path !== ref.path) tx.set(ref,{...fields,updatedAt:serverTimestamp()});
+      return;
+    }
     if (!original && saved) throw new ProductError('Aquest preu ja és a la base. Obre’l amb «Edita».');
     if (original && (!saved || (!replay && saved.updatedAt.toMillis() !== original.updatedAt) ||
       ['cents','size','unit'].some(k => original[k] !== saved[k]))) {
@@ -123,8 +138,8 @@ export async function changeOffer(uid, owner, original, fields, replay = false, 
       const defaults = target.data() ?? initialCatalog[newSection].get(key(product)) ?? {name:product, quantity:'', category:'Altres'};
       tx.set(target.ref,{name:defaults.name, quantity:defaults.quantity, category:defaults.category, removed:false},{merge:true});
     }
+    for (const source of prices) if (source.exists() && (!fields || source.ref.path !== ref.path)) tx.delete(source.ref);
     if (fields) tx.set(ref, {...fields, updatedAt:serverTimestamp()});
-    else tx.delete(ref);
   });
 }
 
@@ -183,7 +198,7 @@ export async function editCatalog(uid, ownerId, tab, original, fields, replay = 
     ]);
     recipeRefs = using;
     priceMoves = await Promise.all(allPrices.docs.filter(d => key(d.data().product) === key(name)).map(async d => ({
-      source:d.ref, target:await priceRef(uid,ownerId,fields.name,d.data().store)
+      source:d.ref, target:await priceRef(uid,ownerId,fields.name,storeName(d.data().store))
     })));
   }
   return runTransaction(db, async tx => {
@@ -212,9 +227,15 @@ export async function editCatalog(uid, ownerId, tab, original, fields, replay = 
     }
     recordChange(tx, uid, ownerId, 'catalog');
     for (const recipe of linkedRecipes) renameIngredient(tx, recipe, tab, name, fields.name);
+    const priceWinners = new Map();
     for (const move of movedPrices) {
       if (move.source.path !== move.target.path) tx.delete(move.source);
-      tx.set(move.target,{...move.data, product:fields.name, updatedAt:serverTimestamp()});
+      const previous = priceWinners.get(move.target.path);
+      if (!previous || move.data.updatedAt.toMillis() > previous.data.updatedAt.toMillis()
+        || move.data.updatedAt.toMillis() === previous.data.updatedAt.toMillis() && storeMatchRank(move.data.store) > storeMatchRank(previous.data.store)) priceWinners.set(move.target.path,move);
+    }
+    for (const move of priceWinners.values()) {
+      tx.set(move.target,{...move.data,store:storeName(move.data.store),product:fields.name,updatedAt:serverTimestamp()});
     }
     if (rename || !fields) {
       tx.set(source, {name:original.name, category:original.category, quantity:original.quantity, removed:true, favorite:false, ...(rename ? {renamedTo:fields.name} : {})});
