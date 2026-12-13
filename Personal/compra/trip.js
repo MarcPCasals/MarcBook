@@ -67,6 +67,9 @@ export function saveRecipesSnapshot(user, owner, recipes) {
 export function saveOffersSnapshot(user, owner, offers) {
   return record(user, owner, 'readwrite', trip => { trip.offers = offers; });
 }
+export function saveCardsSnapshot(user, owner, cards) {
+  return record(user,owner,'readwrite', trip => { trip.cards = cards; });
+}
 export function savePatternSnapshot(user, owner, section, patterns) {
   return record(user, owner, 'readwrite', trip => {
     trip.patterns ??= {};

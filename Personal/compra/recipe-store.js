@@ -1,7 +1,7 @@
 import {collection, doc, getDocsFromServer, onSnapshot, query, runTransaction, serverTimestamp, where} from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
 import {db} from './firebase.js?v=26';
 import {depletionHistory} from './stock-review.js?v=24';
-import {recordChange} from './activity.js?v=26';
+import {recordChange} from './activity.js?v=35';
 import {initialCatalog, key} from './catalog.js?v=11';
 import {positiveStock, validStockQuantity, stockBalance, scaleQuantity, deriveIngredientRow, ingredientKey, removeRecipeUse, revisedContribution, cancellationChanges, cancellationSummary} from './recipes.js?v=24';
 import {catalogRef, list, ProductError} from './shopping-refs.js?v=26';

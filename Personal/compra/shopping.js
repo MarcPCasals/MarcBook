@@ -2,10 +2,10 @@ import { collection, doc, getDocFromServer, getDocsFromServer, query, where, onS
 import {purchaseTotal,purchaseDates,latestCycle,depletionHistory,reviewDue} from './stock-review.js?v=24';
 import {recordVisit} from './availability.js?v=34';
 import {purchasedBalance} from './recipes.js?v=24';
-import {recordChange} from './activity.js?v=26';
+import {recordChange} from './activity.js?v=35';
 import {catalogRef, hashId, list, ProductError} from './shopping-refs.js?v=26';
-import {recipesUsing, renameIngredient} from './recipe-store.js?v=26';
-export {watchRecipes, saveRecipe, deleteRecipe, cookRecipe, setInStock, cancelRecipe, applyRecipe} from './recipe-store.js?v=26';
+import {recipesUsing, renameIngredient} from './recipe-store.js?v=35';
+export {watchRecipes, saveRecipe, deleteRecipe, cookRecipe, setInStock, cancelRecipe, applyRecipe} from './recipe-store.js?v=35';
 import { auth, db } from './firebase.js?v=26';
 import {storeName,storeMatchRank} from './stores.js?v=34';
 

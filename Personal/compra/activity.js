@@ -13,7 +13,7 @@ export function observeActivity(uid, owner, node) {
   const mine = doc(editors, uid);
   const token = crypto.randomUUID();
   let closed = false, announced = '', remote = [], latest;
-  const labels = {list:'la llista', catalog:'el catàleg', price:'els preus', recipe:'les receptes', pantry:'el rebost'};
+  const labels = {list:'la llista', catalog:'el catàleg', price:'els preus', recipe:'les receptes', pantry:'el rebost', card:'les targetes de fidelització'};
   function display() {
     if (closed) return;
     const active = remote.find(e => Date.now() - e.at?.toMillis() < 65000);
@@ -25,7 +25,7 @@ export function observeActivity(uid, owner, node) {
   }
   async function publish(force = false) {
     if (!navigator.onLine || closed) return;
-    const dialog = document.querySelector('dialog[open]:not(#product-browser)');
+    const dialog = document.querySelector('dialog[open]:not(#product-browser,#loyalty-dialog)');
     const kind = !dialog || document.hidden ? '' : dialog.classList.contains('recipe-dialog') ? 'recipe' : dialog.id === 'catalog-editor' ? 'catalog' : dialog.id === 'price-editor' ? 'price' : 'list';
     if (kind === announced && !(kind && force)) return;
     announced = kind;
