@@ -1,8 +1,8 @@
 import {productPicker} from './product-picker.js?v=14';
 import {key} from './catalog.js';
-import {storeName,storeKey} from './stores.js?v=34';
+import {storeName,storeKey} from './stores.js?v=36';
 import {recipeOrigin} from './recipes.js?v=24';
-import {packSize, unitRate, offerDate, purchasePlan, compareOffers, readOffer} from './prices.js?v=34';
+import {packSize, unitRate, offerDate, purchasePlan, compareOffers, readOffer} from './prices.js?v=36';
 
 const $ = selector => document.querySelector(selector);
 const sort = (a,b) => a.localeCompare(b, 'ca', {sensitivity:'base'});

@@ -1,5 +1,5 @@
 import {key} from './catalog.js';
-import {storeName} from './stores.js?v=34';
+import {storeName} from './stores.js?v=36';
 
 const format = new Intl.NumberFormat('ca', {maximumFractionDigits:3});
 const money = new Intl.NumberFormat('ca', {style:'currency', currency:'EUR'});

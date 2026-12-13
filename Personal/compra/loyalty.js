@@ -1,4 +1,4 @@
-import {storeName,storeKey} from './stores.js?v=34';
+import {storeName,storeKey} from './stores.js?v=36';
 import {prepareCardPhoto} from './card-photo.js?v=35';
 
 const $ = id => document.getElementById(id);

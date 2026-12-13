@@ -1,4 +1,4 @@
-import {storeName,storeKey} from './stores.js?v=34';
+import {storeName,storeKey} from './stores.js?v=36';
 
 function isObservation(item) {
   return typeof item?.store === 'string' && typeof item.visit === 'string' && typeof item.found === 'boolean'

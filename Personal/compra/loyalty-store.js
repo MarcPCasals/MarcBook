@@ -1,7 +1,7 @@
 import {collection,doc,onSnapshot,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js';
 import {db} from './firebase.js?v=26';
 import {list,hashId,ProductError} from './shopping-refs.js?v=26';
-import {storeName,storeKey} from './stores.js?v=34';
+import {storeName,storeKey} from './stores.js?v=36';
 import {validCardPhoto} from './card-photo.js?v=35';
 import {recordChange} from './activity.js?v=35';
 

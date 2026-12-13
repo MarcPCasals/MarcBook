@@ -39,7 +39,9 @@ export function unifyOffers(offers) {
 
 // Transparent brand assets from alimentacio.andorra2000.ad, river.ad,
 // superu.ad and trouverlogo.fr/logo/u-express/ (Wikimedia source).
+// Caprabo artwork: commons.wikimedia.org/wiki/File:Caprabo_logo.svg.
 const logos = new Map([
+  ['caprabo','caprabo.svg'],
   ['andorra 2000','andorra-2000.png'],
   ['carrefour andorra 2000','andorra-2000.png'],
   ['carrefour','andorra-2000.png'],
@@ -53,17 +55,25 @@ const logos = new Map([
   ['uexpress encamp','u-express.png']
 ]);
 
+function logoFile(name) {
+  const id = storeKey(name).replace(/[._-]+/g,' ').replace(/\s+/g,' ');
+  if (/^(?:caprabo|fresh caprabo)(?:$|\s)/.test(id)) return 'caprabo.svg';
+  if (/^(?:(?:centre|centro) comercial|c c) river(?:$|\s)/.test(id)) return 'river.png';
+  return logos.get(storeKey(name));
+}
+
 export function storeLogo(name) {
-  const file = logos.get(storeKey(name));
+  const file = logoFile(name);
   return file ? new URL('./logos/' + file,import.meta.url).href : undefined;
 }
 
 // Original image size followed by the symbol's viewport (x, y, width, height).
 // Keep the original transparent artwork; show its compact mark in small buttons.
 const symbols = {
+  'caprabo.svg':[250,38,157,3,93,31],
   'andorra-2000.png':[800,265,565,22,210,144],
   'super-u.png':[358,106,274,0,84,84],
   'u-express.png':[1024,309,0,0,325,309],
   'river.png':[500,500,0,0,500,500]
 };
-export const storeSymbol = name => symbols[logos.get(storeKey(name))];
+export const storeSymbol = name => symbols[logoFile(name)];

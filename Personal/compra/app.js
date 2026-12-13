@@ -1,18 +1,18 @@
 import {purchaseTotal,purchaseDates,latestCycle,stockReviewDay} from './stock-review.js?v=24';
-import {compareOffers,unitRate} from './prices.js?v=34';
-import {storeLogo,storeSymbol,storeName,storeKey,unifyOffers} from './stores.js?v=34';
-import {loyaltyViews} from './loyalty.js?v=35';
-import {watchCards,changeCard} from './loyalty-store.js?v=35';
+import {compareOffers,unitRate} from './prices.js?v=36';
+import {storeLogo,storeSymbol,storeName,storeKey,unifyOffers} from './stores.js?v=36';
+import {loyaltyViews} from './loyalty.js?v=36';
+import {watchCards,changeCard} from './loyalty-store.js?v=36';
 import {observeActivity} from './activity.js?v=35';
-import {recordVisit, availabilityByStore} from './availability.js?v=34';
-import {priceViews} from './price-views.js?v=34';
-import {productViews} from './product-view.js?v=34';
+import {recordVisit, availabilityByStore} from './availability.js?v=36';
+import {priceViews} from './price-views.js?v=36';
+import {productViews} from './product-view.js?v=36';
 import {recipeViews} from './recipe-views.js?v=24';
 import {recipeOrigin} from './recipes.js?v=24';
 import { observeAccount, login, logout } from './firebase.js?v=26';
 import { categories, entriesFor, suggestions, key } from './catalog.js?v=11';
 import { calendarDay, dueProducts, favoriteProducts } from './recommendations.js?v=23';
-import { answerStockReview, saveVisit, watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError, watchRecipes, saveRecipe, deleteRecipe, setInStock, cancelRecipe, applyRecipe, cookRecipe } from './shopping.js?v=35';
+import { answerStockReview, saveVisit, watchOffers, changeOffer, migratedTrip, editCatalog, setFavorite, change, watch, watchMemory, watchPatterns, postpone, watchSharing, setGuest, current, saveProduct, setBought, addLines, restore, Duplicate, ProductError, watchRecipes, saveRecipe, deleteRecipe, setInStock, cancelRecipe, applyRecipe, cookRecipe } from './shopping.js?v=36';
 
 import { writeRecipeDraft, saveCardsSnapshot, saveOffersSnapshot, saveRecipesSnapshot, readTrip, saveCatalogSnapshot, savePatternSnapshot, saveSnapshot, queueChange, finishChange, forgetTrip, transferPending, tripOwners, projectChanges } from './trip.js?v=35';
 
