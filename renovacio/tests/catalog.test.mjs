@@ -4,7 +4,10 @@ import fs from 'node:fs';
 import { SUBJECTS, filterResources, importCatalog, exportCatalog, validateResource, validLink, uniqueId, parseRoute, route } from '../src/catalog.mjs';
 const catalog=importCatalog(fs.readFileSync(new URL('../../marcbook-catalog.json',import.meta.url),'utf8'));
 test('Preserves the catalog links and the five personal tools',()=>{
-  assert.equal(catalog.length,39);
+  assert.equal(catalog.length,40);
+  const [news]=filterResources(catalog,{subject:'science',course:'1r',unit:'1.2',language:'Francès',q:'AEMRC'});
+  assert.equal(news.id,'le-courrier-du-ciel');
+  assert.equal(news.links[0].url,'https://marcpcasals.github.io/MarcBook/CFN/1r/UT-2/le-courrier-du-ciel.html');
   assert.deepEqual(filterResources(catalog,{subject:'teacher',q:'agora forum'}).map(r=>r.id),['agora']);
   assert.equal(new Set(catalog.map(r=>r.id)).size,catalog.length);
   assert.equal(catalog.filter(r=>r.subject==='personal').length,5);
