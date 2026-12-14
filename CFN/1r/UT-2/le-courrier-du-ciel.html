@@ -428,7 +428,7 @@ function say(t,kind='prof'){
 function once(k,msg){s.seen??={};if(!s.seen[k]){s.seen[k]=true;say(msg)}}
 function place(n){
  if(n===0)return s.mode?(paper()?'Carnet du bloc C · p. 1 à 3':'Réponses à l’écran'):'Choix du support · rien à écrire';
- if(n===2)return 'Journal · clique sur le texte';
+ if(n===2)return 'Journal · '+(s.guided?'Facile avec aide':'Normal')+' · à l’écran';
  if(n===3||n===4)return 'À l’oral · rien à copier';
  if(n===14)return get('given')?'Activité terminée':paper()?'À rendre · feuille 3–4':s.downloaded?'À rendre · fichier téléchargé':'À télécharger puis à rendre';
  if(n===1&&s.first)return paper()?'Carnet · p. 1 · à relire':'Premier avis · à relire';
@@ -443,9 +443,9 @@ function helpForStep(hint,ca){
  if(n===1&&s.first)return ['',paper()?'Ja tens el primer parer al carnet. Continua cap al diari.':'Ja has desat el primer parer. Continua cap al diari.'];
  if(n===2){
   if(s.verified)return ['','Ja tens els tres errors. Continua amb AEMRC.'];
-  if(s.guided)return ['','Clica les tres frases subratllades i comprova la tria.'];
+  if(s.guided)return ['','En el nivell fàcil, clica les tres frases subratllades. Pots tornar a « Normal » sense perdre la tria.'];
   const j=[0,1,2].find(i=>s.picks[i]==null||(s.checked&&s.picks[i]!==keys[i]));
-  return [j==null?'Relis tes choix avant de les vérifier. Pour voir les erreurs soulignées, utilise « Guidé ».':[
+  return [j==null?'Relis tes choix avant de les vérifier. Pour voir les erreurs soulignées, utilise « Facile avec aide ».':[
   'Paragraphe 1 · Imagine deux personnes à des endroits différents pendant une éclipse.',
   'Paragraphe 2 · Pense au globe. Pendant la nuit en Andorre, regarde l’autre côté de la Terre.',
   'Paragraphe 3 · Distingue le projet du club de ce que le journal affirme sur la fin de la course.'][j],ca]
@@ -487,7 +487,8 @@ function updatePanel(){
  $('[data-do="hint"]').hidden=!hint;
  $('[data-do="point"]').hidden=s.n===14&&!!get('given');
  $('#place').textContent=place(s.n);
- $('#latest').textContent=context.task;
+ const intro=s.n===2&&!s.checked&&!s.picks.some(x=>x!=null)?'Tu peux choisir « Normal » ou « Facile avec aide ». ':'';
+ $('#latest').textContent=intro+context.task;
  $('#ping span').textContent=s.chat?.at(-1)?.[1]||context.task;
 }
 function coach(task,where,hint,ca){
@@ -521,6 +522,7 @@ function coach(task,where,hint,ca){
  if(changed){
   const part=a===0?-1:group(a);
   if(!s.chat?.length||part!==s.chatTopic){s.chatTopic=part;say(a===0?'Bienvenue':(part+1)+' / 6 · '+modes[part],'topic')}
+  if(a===2&&!s.verified)once('journalLevels','Tu peux choisir le niveau du journal. En « Normal », tu cherches les erreurs. En « Facile avec aide », les trois phrases fausses sont soulignées.');
   say(task);
  }
  updatePanel();
@@ -571,7 +573,7 @@ function article(){
  const k=i++,sel=s.picks.includes(k),hit=keys.includes(k);
  return '<span role="button" tabindex="0" aria-pressed="'+sel+'" data-n="'+k+'" class="'+(sel?'chosen ':'')+(s.guided&&hit?'false ':'')+(s.checked&&sel?(hit?'right':'retry'):'')+'"><span>'+t+'</span></span>'
  }).join(' ')+'</p>').join('');
- return (paper()?number('Carnet · p. 1 · C1 · Clique sur une erreur par paragraphe à l’écran.'):'')+'<div class="twocol screenonly">'+btn('solo','Sans aide')+btn('guided','Guidé')+btn('print','Imprimer')+'</div>'+a+'<div class="story '+(paper()?'numbered ':'')+(s.guided?'help':'')+'">'+story+'</div><b aria-live="polite">'+s.picks.filter(k=>k!=null).length+' / 3 '+(s.verified?'· Les trois erreurs sont repérées.':'· Une phrase par paragraphe.')+'</b>'+(s.checked&&!s.verified?tip('Un « ? » indique une phrase vraie. Dans ce paragraphe, choisis une autre phrase.'):'')+submit(s.verified?'Apprendre AEMRC':'Vérifier mes choix')
+ return (paper()?number('Carnet · p. 1 · C1 · Clique sur une erreur par paragraphe à l’écran.'):'')+'<div class="screenonly"><div class="twocol" role="group" aria-label="Niveau du journal"><b>Niveau</b>'+btn('solo','Normal')+btn('guided','Facile avec aide')+'</div><p class="mini">En mode facile, les trois phrases fausses sont soulignées. Tu peux changer de niveau sans perdre tes choix.</p></div>'+a+'<div class="story '+(paper()?'numbered ':'')+(s.guided?'help':'')+'">'+story+'</div><b aria-live="polite">'+s.picks.filter(k=>k!=null).length+' / 3 '+(s.verified?'· Les trois erreurs sont repérées.':'· Une phrase par paragraphe.')+'</b> '+btn('print','Imprimer','outline screenonly')+(s.checked&&!s.verified?tip('Un « ? » indique une phrase vraie. Dans ce paragraphe, choisis une autre phrase.'):'')+submit(s.verified?'Apprendre AEMRC':'Vérifier mes choix')
 }
 function examples(){
  let html=head('C1 · À l’oral · L’éclipse (B12)','Que voit-on au point B ?')+quote(0);
@@ -641,7 +643,7 @@ function draw(){
  if(p)h+=mark('first','J’ai entouré mon avis et écrit ma raison ou ma question.');
  h+=noteTip('Garde cette réponse. Tu la reliras à la fin.')+submit('Lire le journal')
  }else if(n===2){
- coach(s.verified?'Tu as trouvé les trois erreurs. Clique sur « Apprendre AEMRC ».':s.guided?'Clique sur chaque phrase soulignée. Puis clique sur « Vérifier mes choix ».':'Lis les trois paragraphes. Clique sur une phrase fausse dans chacun. Puis vérifie tes choix.', 'À l’écran uniquement. Rien à recopier.', 'Clique sur une autre phrase du même paragraphe pour changer ton choix. « Guidé » souligne les trois erreurs.','Tria una frase falsa per paràgraf. Prem « Guidé » si necessites veure-les subratllades.');
+ coach(s.verified?'Tu as trouvé les trois erreurs. Clique sur « Apprendre AEMRC ».':s.guided?'Niveau facile. Clique sur les trois phrases soulignées. Puis vérifie tes choix.':'Niveau normal. Clique sur une phrase fausse par paragraphe. Puis vérifie tes choix.', 'À l’écran uniquement. Rien à recopier.', 'Clique sur une autre phrase du même paragraphe pour changer ton choix. « Facile avec aide » souligne les trois erreurs.','Tria el nivell. A « Normal », busca una frase falsa per paràgraf. A « Facile avec aide », les veuràs subratllades.');
  h=article()
  }else if(n===3){
  coach('Lis les cinq questions. Dis les cinq lettres à voix haute.', 'À l’oral. Rien à écrire.', 'M donne la règle. R utilise la règle pour expliquer un cas précis.','M és la idea científica general. R explica què passa en aquest cas.');
