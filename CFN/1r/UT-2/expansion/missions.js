@@ -20,6 +20,8 @@
       ],
       answer: () => 'stationary-gap',
       hint: 'En haut, regarde où est la petite onde. En bas, compare le nombre au départ et le nombre à l’arrivée.',
+      tutorTarget: '#space-figure',
+      tutorLabel: 'Comparer les deux dessins',
       next: 'Vérifier ma réponse'
     },
     2: {
@@ -38,6 +40,8 @@
       ],
       answer: state => state.infrared ? 'infrared' : 'visible',
       hint: 'Regarde le repère blanc sur la bande de couleurs. Est-il dans la zone visible ou dans la zone infrarouge ?',
+      tutorTarget: '#light-spectrum',
+      tutorLabel: 'Voir la bande de couleurs',
       next: 'Vérifier ma réponse'
     },
     3: {
@@ -54,7 +58,7 @@
         ['calibration', 'Comparer la raie d’Écho avec la même raie des autres galaxies.']
       ],
       answer: () => 'calibration',
-      hint: 'Dans le catalogue, chaque galaxie a deux nombres. L’un indique la longueur d’onde. L’autre indique la distance.',
+      hint: 'Une mesure en nm donne la longueur d’onde. Pour trouver la distance, compare avec des galaxies dont on connaît déjà la distance.',
       next: 'Vérifier ma réponse'
     }
   };
@@ -190,6 +194,8 @@
       : trial.options;
     setOptions('evidence-choices', 'mission-proof', options);
     get('mission-check').textContent = trial.next;
+    get('mission-feedback').dataset.tutorTarget = '';
+    get('mission-feedback').dataset.tutorLabel = '';
     get('mission-feedback').textContent = '';
     get('mission-recall').textContent = '';
   }
@@ -238,6 +244,8 @@
     const answers = Array.from(get('mission-evidence').querySelectorAll('input[type="radio"]:checked'),
       input => [input.name, input.value]);
     const feedback = get('mission-feedback').textContent;
+    const feedbackTarget = get('mission-feedback').dataset.tutorTarget;
+    const feedbackLabel = get('mission-feedback').dataset.tutorLabel;
     return () => {
       if (guess) {
         const input = get('mission-guesses').querySelector(`input[value="${guess}"]`);
@@ -248,6 +256,8 @@
       get('mission-vocabulary').querySelector('details').open = vocabularyOpen;
       get('mission-nm').value = reading;
       for (const [name, value] of answers) get('mission-evidence').elements.namedItem(name).value = value;
+      get('mission-feedback').dataset.tutorTarget = feedbackTarget;
+      get('mission-feedback').dataset.tutorLabel = feedbackLabel;
       get('mission-feedback').textContent = feedback;
     };
   };
@@ -297,26 +307,31 @@
     if (!flight.arrived || flight.stagePassed || nextObservation(flight)) return;
     const trial = trials[flight.step];
     const feedback = get('mission-feedback');
+    function showHint(text, target, label) {
+      feedback.dataset.tutorTarget = target || '';
+      feedback.dataset.tutorLabel = label || '';
+      feedback.textContent = text;
+    }
     const answers = new FormData(event.currentTarget);
     if (flight.step === 2 && answers.get('mission-cell-count') !== 'more') {
-      feedback.textContent = 'Repars du point A. Compte chaque case jusqu’au point B.';
+      showHint('Repars du point A. Compte chaque case jusqu’au point B.', '#space-figure', 'Revoir les cases entre A et B');
       return;
     }
     if (flight.step === 2 && answers.get('mission-cell-width') !== 'same') {
-      feedback.textContent = 'Regarde une seule case. Compare sa largeur au départ et à l’arrivée.';
+      showHint('Regarde une seule case. Compare sa largeur au départ et à l’arrivée.', '#space-figure', 'Revoir les cases entre A et B');
       return;
     }
     if (trial.reading && get('mission-nm').valueAsNumber !== flight.nm) {
-      feedback.textContent = 'Regarde le nombre en nm près de « Les deux crêtes ». Écris seulement le nombre.';
+      showHint('Regarde le nombre en nm près de « Les deux crêtes ». Écris seulement le nombre.', '#reading', 'Revoir la mesure en nm');
       get('mission-nm').focus();
       return;
     }
     if (flight.step === 3 && answers.get('relation') !== 'far') {
-      feedback.textContent = 'Pense au voyage le plus long. L’espace a eu plus de temps pour grandir pendant ce voyage.';
+      showHint('Compare les deux essais. Regarde la distance au départ et la mesure en nm à l’arrivée.', '#relation-help', 'Comparer les deux essais');
       return;
     }
     if (answers.get('mission-proof') !== trial.answer(flight)) {
-      feedback.textContent = trial.hint;
+      showHint(trial.hint, trial.tutorTarget, trial.tutorLabel);
       return;
     }
     const revised = prediction !== null && prediction !== trial.expected(flight);

@@ -74,13 +74,17 @@
       prompt: 'Après l’arrêt de l’expansion, qu’est-ce qui avance encore ?',
       options: ['La lumière', 'Le repère A'],
       correct: 0,
-      hint: 'En haut, suis la petite onde après l’arrêt de l’expansion.'
+      hint: 'En haut, la petite onde est arrivée. Après l’arrêt, le repère A a gardé sa place.',
+      tutorTarget: '#space-figure',
+      tutorLabel: 'Revoir la petite onde'
     },
     {
       prompt: 'Après l’arrêt de l’expansion, quelle mesure reste la même ?',
       options: ['La distance entre la lumière et la galaxie d’arrivée', 'La longueur d’onde'],
       correct: 1,
-      hint: 'Lis le nombre en nm à l’arrêt. Compare-le au nombre en nm à l’arrivée.'
+      hint: 'Lis le nombre en nm à l’arrêt. Compare-le au nombre en nm à l’arrivée.',
+      tutorTarget: '#stop-record',
+      tutorLabel: 'Comparer les trois mesures'
     }
   ];
 
@@ -88,6 +92,8 @@
     reviewIndex = index;
     teacherObservation.selectedIndex = index;
     answers.replaceChildren();
+    feedback.dataset.tutorTarget = '';
+    feedback.dataset.tutorLabel = '';
     if (index === questions.length) {
       setText(prompt, 'Tes observations');
       setText(feedback, `La lumière a avancé. Sa longueur d’onde est restée à ${reviewNm} nm.`);
@@ -102,6 +108,8 @@
       button.textContent = text;
       button.addEventListener('click', () => {
         if (choice !== question.correct) {
+          feedback.dataset.tutorTarget = question.tutorTarget;
+          feedback.dataset.tutorLabel = question.tutorLabel;
           setText(feedback, question.hint);
           return;
         }
@@ -124,9 +132,13 @@
   window.captureEchoReview = () => {
     const index = reviewIndex;
     const message = feedback.textContent;
+    const target = feedback.dataset.tutorTarget;
+    const label = feedback.dataset.tutorLabel;
     return () => {
       if (!review.hidden) {
         showQuestion(index);
+        feedback.dataset.tutorTarget = target;
+        feedback.dataset.tutorLabel = label;
         setText(feedback, message);
       }
     };

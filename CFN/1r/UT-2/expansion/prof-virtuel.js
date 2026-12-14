@@ -12,6 +12,9 @@
   let studentConversation;
   let highlighted;
   let feedbackReady = false;
+  let entryReady = false;
+  let transitionText = '';
+  let finalIntro = '';
 
   function save() {
     if (teacher) return;
@@ -124,15 +127,14 @@
   function send(text, sender = 'prof', options = {}) {
     const kind = options.kind || 'guidance';
     if (sender === 'student') {
-      cancelPending(message => message.kind !== 'milestone');
+      cancelPending();
       append({sender, text});
       return;
     }
-    // New instructions replace instructions for an action already performed.
-    // A scientific conclusion survives the immediate move to the next stage.
+    // New instructions replace commands for an action already performed.
     if (kind === 'guidance') cancelPending(message => message.kind === 'guidance');
     const tail = pending.at(-1) || current || messages.at(-1);
-    if (tail?.text === text && tail.sender === sender) { pump(); return; }
+    if (!options.repeat && tail?.text === text && tail.sender === sender) { pump(); return; }
     pending.push({sender, text, mood: options.mood || 'working', kind, key: options.key});
     pump();
   }
@@ -141,8 +143,8 @@
     send(text, 'prof', {...options, key});
     seen.add(key);
   }
-  function setAction(label, target, hint) {
-    action = {label, target, hint};
+  function setAction(label, target, hint, returnTarget = null) {
+    action = {label, target, hint, returnTarget};
     get('prof-action').textContent = label;
     get('prof-action').disabled = !target;
     get('prof-location').textContent = page === 4 && target === '#echo-notebook-title' ? 'À faire dans ton cahier' : 'À faire sur cet écran';
@@ -161,12 +163,18 @@
     if (!element.matches('button, input, select, a, [tabindex]')) element.tabIndex = -1;
     element.focus({preventScroll: true});
   }
-  get('prof-action').addEventListener('click', () => pointTo(action?.target));
+  function followAction() {
+    const next = action;
+    pointTo(next?.target);
+    if (next?.returnTarget) setAction('Corriger ma réponse', next.returnTarget,
+      'Garde tes autres réponses. Corrige la question, puis appuie sur « Vérifier ma réponse ».');
+  }
+  get('prof-action').addEventListener('click', followAction);
   get('prof-unread').addEventListener('click', latest);
   get('prof-help').addEventListener('click', () => {
     send('Je suis bloqué.', 'student');
     send('On regarde ensemble.\n' + (action?.hint || 'Lis mon dernier message. Le bouton te montre où aller.'), 'prof', {mood: 'thinking'});
-    pointTo(action?.target);
+    followAction();
   });
   get('prof-cahier').addEventListener('click', () => {
     send('Quand dois-je écrire dans mon cahier ?', 'student');
@@ -179,12 +187,22 @@
       : 'Pour le moment, observe et réponds sur l’écran. À la fin, je te demanderai deux dessins et une phrase dans ton cahier. Tes mesures restent dans le jeu.');
   });
 
-  function feedback(text, target) {
+  function feedback(text, target, label = 'Revoir ma réponse', returnTarget = null) {
     if (!page || !text) return;
-    cancelPending(message => message.kind !== 'milestone');
-    send('On reprend ensemble.\n' + text + '\nTu peux corriger ta réponse et vérifier à nouveau.', 'prof', {mood: 'thinking'});
-    setAction('Revoir ma réponse', target, text);
+    cancelPending();
+    send('On reprend ensemble.\n' + text + '\nTu peux corriger ta réponse et vérifier à nouveau.', 'prof', {mood: 'thinking', repeat: true});
+    setAction(label, target, text, returnTarget);
   }
+  function newAttempt(element) {
+    element.dataset.tutorRevision = String((Number(element.dataset.tutorRevision) || 0) + 1);
+  }
+  document.addEventListener('submit', event => {
+    if (event.target.id === 'mission-evidence') newAttempt(get('mission-feedback'));
+    else if (event.target.closest('#distance-game')) newAttempt(get('echo-feedback'));
+  }, true);
+  document.addEventListener('click', event => {
+    if (event.target.closest('#stop-question button')) newAttempt(get('stop-feedback'));
+  }, true);
   function watchFeedback() {
     if (feedbackReady) return;
     feedbackReady = true;
@@ -193,11 +211,15 @@
       const element = get(id);
       new MutationObserver(() => {
         const text = element.textContent;
-        if (text === previous) return;
-        previous = text;
+        const update = (element.dataset.tutorRevision || '') + ':' + text;
+        if (update === previous) return;
+        previous = update;
         if (id === 'stop-feedback' && (!text || text.startsWith('Oui.') || text.startsWith('La lumière a avancé.'))) return;
-        if (element.checkVisibility()) feedback(text, target);
-      }).observe(element, {childList: true, subtree: true});
+        if (element.checkVisibility()) {
+          const observation = element.dataset.tutorTarget;
+          feedback(text, observation || target, element.dataset.tutorLabel || 'Revoir ma réponse', observation ? target : null);
+        }
+      }).observe(element, {childList: true, subtree: true, attributes: true, attributeFilter: ['data-tutor-revision']});
     }
   }
   let invalidQueued = false;
@@ -215,6 +237,8 @@
       messages = [];
       seen.clear();
       notebookStatus = '';
+      entryReady = false;
+      transitionText = finalIntro = '';
       react('hello');
       phase = '';
       page = 0;
@@ -223,22 +247,25 @@
       save();
     },
     enterPage(next) {
-      cancelPending(message => message.kind !== 'milestone');
+      cancelPending();
       page = next;
       phase = '';
       notebookStatus = '';
       seen.clear();
+      entryReady = next > 0 && next < 4;
+      finalIntro = next === 4 ? transitionText : '';
       watchFeedback();
       get('prof-context').textContent = teacher ? 'Démonstration' : next === 4 ? 'Le défi d’Écho' : 'Étape ' + next + ' sur 3';
-      if (!next) return;
+      if (!next || next === 4) { transitionText = ''; return; }
       const intros = [
         '',
-        'Salut ! Moi, c’est Piu.\nObserve et réponds sur l’écran. Tu écriras dans ton cahier au bilan final.\nIci, l’espace garde sa taille. Observe la lumière et les deux crêtes.',
-        'Tu passes à l’essai avec expansion. L’espace entre les galaxies va grandir.\nAvant de lancer la lumière, compte les cases entre A et B. Tu les compareras à l’arrivée.',
-        'Nouvel essai. La lumière est déjà en route.\nLance le voyage, puis arrête l’expansion. Tu vas vérifier ce qui continue et ce qui garde la même valeur.',
-        'Tes trois essais sont finis. Maintenant, tu analyses le signal reçu par l’observatoire pour trouver Écho.\nLes mesures d’Écho sont données ici. Elles sont indépendantes des réglages de tes essais.'
+        'Salut ! Moi, c’est Piu.\nTu réponds sur l’écran. Garde ton cahier pour le bilan final.\nAppuie sur « Lire ». Observe la lumière et les deux crêtes.',
+        'Étape 2 : l’espace va grandir.\nCompte les cases entre A et B. Puis appuie sur « Lire ». Tu les recompteras à l’arrivée.',
+        'Étape 3 : appuie sur « Lire », puis « Arrêter l’expansion ».\nObserve ce qui continue d’avancer.'
       ];
-      send(intros[next], 'prof', {kind: 'context', mood: next === 1 ? 'hello' : 'working'});
+      const text = (transitionText ? transitionText + '\n' : '') + intros[next];
+      send(text, 'prof', {kind: 'context', mood: transitionText ? 'proud' : next === 1 ? 'hello' : 'working'});
+      transitionText = '';
     },
     flight(state, task) {
       if (!page || page === 4) return;
@@ -264,7 +291,9 @@
         } else {
           text = state.step === 3
             ? 'Les deux observations sont validées.\nIl reste deux choix à faire dans « Épreuve 3 » avant d’ouvrir le catalogue d’Écho.'
-            : 'À toi de répondre sur l’écran.\nRecopie seulement le nombre en nm dans la case. Coche aussi tes réponses, puis appuie sur « Vérifier ma réponse ».';
+            : state.step === 2
+              ? 'Réponds aux 4 questions sur l’écran.\nÉcris la mesure en nm à la question 3.\nDescends jusqu’à « Vérifier ma réponse ».'
+              : 'Écris la mesure en nm dans la case.\nChoisis une réponse, puis appuie sur « Vérifier ma réponse ».';
           label = 'Ouvrir les questions';
           target = '#mission-title';
           hint = state.step === 3
@@ -281,6 +310,8 @@
           : 'Le voyage est lancé.\nSuis la petite onde en haut. En bas, compare la séparation entre les deux crêtes. Tu peux faire une pause pour observer.';
       } else if (state.canPredict) {
         key = 'ready';
+        // The entry message already contains the next action. Do not repeat it.
+        if (entryReady) seen.add(prefix + key);
         if (window.echoLevel() === 'guided') once(prefix + 'guided', get('guided-tip').querySelector('p').textContent, {kind: 'context', mood: 'thinking'});
         text = 'Appuie sur « Lire ».\nSi tu veux, fais d’abord une prédiction dans « Mon idée avant le voyage ».';
         if (state.step === 3) text = 'La lumière est déjà en chemin.\nAppuie sur « Lire », puis sur « Arrêter l’expansion ».';
@@ -288,27 +319,30 @@
         key = 'pause';
         text = 'Le voyage est en pause. Prends le temps de regarder.\nAppuie sur « Lire » pour reprendre.';
       }
-      if (phase !== key && key !== 'ready') cancelPending(message => message.kind !== 'milestone');
+      if (phase !== key && key !== 'ready') cancelPending();
       const mood = state.arrived && target === '#point-wave' ? 'pleased'
         : ['playing', 'pause', 'frozen'].includes(key) ? 'waiting' : 'working';
       if (phase === 'pause' && state.playing) send('Le voyage reprend. Continue à observer les deux dessins.', 'prof', {mood});
       else once(prefix + key, text, {mood});
+      entryReady = false;
       phase = key;
       setAction(label, target, hint);
     },
     stagePassed(stage, proof) {
       const conclusions = [
         '',
-        'Première preuve validée. La lumière a avancé. Sa longueur d’onde est restée à ' + proof.end + ' nm.',
-        'Deuxième preuve validée. Avec l’expansion, le signal de ' + proof.start + ' nm est arrivé à ' + proof.end + ' nm. Les crêtes se sont écartées. Chaque case de la règle a gardé sa largeur.',
-        'Troisième preuve validée. Après l’arrêt de l’expansion, la lumière a avancé. Sa longueur d’onde est restée à ' + proof.end + ' nm.'
+        'Bien vu : la lumière avance. La mesure reste à ' + proof.end + ' nm.',
+        'Bien vu : les crêtes s’écartent. La mesure passe de ' + proof.start + ' à ' + proof.end + ' nm.',
+        'Bien vu : après l’arrêt, la lumière avance. La mesure reste à ' + proof.end + ' nm.'
       ];
-      send('Bien vu ! ' + conclusions[stage], 'prof', {kind: 'milestone', mood: 'proud'});
+      // Campaign entry follows immediately. Send conclusion and next action
+      // together, so one checkpoint produces one message.
+      transitionText = conclusions[stage];
     },
     finalStage(stage) {
       if (page !== 4) return;
       const messages = [
-        ['Écho a envoyé 450 nm. L’observatoire reçoit 675 nm.\nCompare ces deux valeurs. Choisis l’explication, puis vérifie ta réponse.', 'Répondre sur le signal', '#echo-shift-title'],
+        ['Défi final : Écho a envoyé 450 nm. On reçoit 675 nm.\nCes mesures sont données pour Écho. Choisis l’explication, puis vérifie ta réponse.', 'Répondre sur le signal', '#echo-shift-title'],
         ['Tu arrives au catalogue.\nCherche deux mesures proches de 675 nm, une plus petite et une plus grande.\nCoche leurs galaxies, puis appuie sur « Vérifier mes deux galaxies ».', 'Voir le catalogue', '#echo-catalogue-title'],
         ['Tu as choisi tes deux galaxies de comparaison.\nLis leurs distances dans le tableau. Écris un nombre dans chaque case. L’unité est déjà indiquée. Puis place Écho sur la carte.', 'Écrire les distances', '#echo-min'],
         ['Tu as situé Écho ! Il reste un travail dans ton cahier.\nFais les deux dessins, puis complète la phrase pour une nouvelle galaxie.\nCoche les deux tâches sur l’écran quand tu les as faites dans ton cahier.', 'Voir le travail de cahier', '#echo-notebook-title']
@@ -319,27 +353,30 @@
         'Lis la colonne « Distance ». Écris uniquement les nombres dans les cases « Petite valeur » et « Grande valeur ».',
         'Commence par les deux dessins. Sur le second, montre des crêtes plus espacées. Pour la phrase, ouvre « Revoir le catalogue ». Cherche les mesures juste avant et juste après 600 nm.'
       ];
-      const [text, label, target] = messages[stage];
+      const [instruction, label, target] = messages[stage];
+      const text = (stage === 0 && finalIntro ? finalIntro + '\n' : '') + instruction;
       const nextPhase = stage === 3 ? 'notebook' : 'final-' + stage;
       if (phase !== nextPhase) {
-        const enteringFinal = !phase && stage === 0;
-        cancelPending(message => message.kind !== 'milestone' && !(enteringFinal && message.kind === 'context'));
+        cancelPending();
         seen.delete(nextPhase);
         if (nextPhase === 'notebook') notebookStatus = '';
       }
       phase = nextPhase;
       once(phase, text, {mood: stage === 3 ? 'proud' : stage > 0 ? 'pleased' : 'working'});
+      finalIntro = '';
       setAction(label, target, hints[stage]);
     },
     notebook(done, partial) {
       if (page !== 4 || phase !== 'notebook') return;
       const status = done ? 'done' : partial || 'empty';
-      if (notebookStatus !== status && (notebookStatus || status !== 'empty')) cancelPending(message => message.kind !== 'milestone');
+      if (notebookStatus !== status && (notebookStatus || status !== 'empty')) cancelPending();
       if (done) {
         if (notebookStatus !== status) send('Tu confirmes que tes dessins et ta phrase sont dans ton cahier. La mission est terminée !\nTu peux revoir le bilan ou essayer le niveau suivant, s’il en reste un.', 'prof', {mood: 'celebrate'});
         setAction('Voir la suite', '#echo-level-finish', 'Les choix pour continuer se trouvent dans le bilan.');
       } else {
-        if (partial && notebookStatus !== status) send('Une tâche de cahier est cochée. Termine l’autre, puis coche-la aussi.', 'prof', {mood: 'pleased'});
+        if (partial && notebookStatus !== status) send(partial === 'drawings'
+          ? 'Tes dessins sont cochés. Il reste la phrase dans ton cahier.\nOuvre « Revoir le catalogue » et cherche les mesures autour de 600 nm. Puis coche la deuxième tâche.'
+          : 'Ta phrase est cochée. Il reste les deux dessins dans ton cahier.\nAjoute les flèches entre les crêtes. Puis coche la première tâche.', 'prof', {mood: 'pleased'});
         else if (notebookStatus && notebookStatus !== status) send('Les deux tâches sont à faire dans ton cahier. Coche-les sur l’écran quand tu les as terminées.');
         const remainingHints = {
           drawings: 'Il reste la phrase. Ouvre « Revoir le catalogue ». Cherche les mesures juste avant et juste après 600 nm. Utilise leurs distances pour compléter la phrase dans ton cahier.',
