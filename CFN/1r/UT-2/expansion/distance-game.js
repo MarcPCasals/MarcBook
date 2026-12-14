@@ -166,7 +166,7 @@
     get('distance-unit').hidden = level === 'challenge';
     get('ref-help').hidden = level === 'challenge';
     get('catalogue').querySelector('legend').textContent = level === 'challenge'
-      ? 'Coche les deux galaxies qui encadrent le signal d’Écho (675 nm).'
+      ? 'Coche les deux galaxies dont les mesures sont les plus proches de 675 nm, une de chaque côté.'
       : 'La mesure d’Écho est de 675 nm.';
     get('title').textContent = stage === 3 ? 'Écho localisée · Termine ton cahier' : 'Défi final · Où est Écho ?';
     for (const [index, panel] of panels.entries()) panel.hidden = index !== stage;

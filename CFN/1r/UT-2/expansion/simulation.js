@@ -281,7 +281,7 @@ function selectStep(next) {
   const tips = [
     'Une crête est le sommet de l’onde. Repère le rond et le losange. Lis le nombre en nm avant de lancer la lumière.',
     'Lis « Entre A et B » sous les galaxies. Compare le nombre de cases avant et après le voyage. Une partie de case compte aussi.',
-    'Lis la mesure du milieu, puis celle de droite. Demande-toi si le nombre a changé.'
+    'Quand la lumière arrive, compare la mesure à l’arrêt avec celle à l’arrivée.'
   ];
   get('guided-tip').hidden = level !== 'guided';
   get('guided-tip').querySelector('p').textContent = tips[step - 1];

@@ -158,7 +158,7 @@
     highlighted = element;
     const showExperiment = ['toggle', 'freeze', 'space-figure'].includes(element.id);
     const scrollTarget = showExperiment ? element.closest('.instrument').querySelector('.flight-tools') : element;
-    const alignTop = showExperiment || element.matches('#mission-title, #echo-shift-title, #echo-catalogue-title, #echo-notebook-title');
+    const alignTop = showExperiment || element.matches('#mission-title, #echo-shift-title, #echo-catalogue-title, #echo-notebook-title, #echo-report-title');
     scrollTarget.scrollIntoView({block: alignTop ? 'start' : 'center', behavior: 'instant'});
     if (!element.matches('button, input, select, a, [tabindex]')) element.tabIndex = -1;
     element.focus({preventScroll: true});
@@ -171,6 +171,13 @@
   }
   get('prof-action').addEventListener('click', followAction);
   get('prof-unread').addEventListener('click', latest);
+  function completionMessage() {
+    const level = window.echoLevel();
+    const ending = level === 'challenge'
+      ? 'Tu as terminé le niveau Difficile, le plus avancé. Tu peux revoir ton bilan.'
+      : 'Tu peux essayer le niveau ' + (level === 'guided' ? 'Normal' : 'Difficile') + '. Le bouton est dans le bilan.';
+    return 'Tu as confirmé les deux tâches dans ton cahier. Mission terminée !\n' + ending;
+  }
   get('prof-help').addEventListener('click', () => {
     send('Je suis bloqué.', 'student');
     send('On regarde ensemble.\n' + (action?.hint || 'Lis mon dernier message. Le bouton te montre où aller.'), 'prof', {mood: 'thinking'});
@@ -179,7 +186,7 @@
   get('prof-cahier').addEventListener('click', () => {
     send('Quand dois-je écrire dans mon cahier ?', 'student');
     if (phase === 'notebook' && get('echo-notebook-drawings').checked && get('echo-notebook-transfer').checked) {
-      send('Tu as confirmé les deux tâches de ton cahier. Tu peux revoir le bilan ou continuer avec le niveau suivant.', 'prof', {mood: 'celebrate'});
+      send(completionMessage(), 'prof', {mood: 'celebrate'});
       return;
     }
     send(phase === 'notebook'
@@ -263,6 +270,7 @@
         'Étape 2 : l’espace va grandir.\nCompte les cases entre A et B. Puis appuie sur « Lire ». Tu les recompteras à l’arrivée.',
         'Étape 3 : appuie sur « Lire », puis « Arrêter l’expansion ».\nObserve ce qui continue d’avancer.'
       ];
+      if (window.echoLevel() === 'challenge') intros[2] = 'Étape 2 : fais deux voyages avec la même couleur et deux distances différentes.\nCommence par « Lire ».';
       const text = (transitionText ? transitionText + '\n' : '') + intros[next];
       send(text, 'prof', {kind: 'context', mood: transitionText ? 'proud' : next === 1 ? 'hello' : 'working'});
       transitionText = '';
@@ -287,7 +295,9 @@
         } else if (target === '#point-wave') {
           text = 'Tu as trouvé les cases.\nDans le dessin de l’onde, clique dans le rectangle entre le rond et le losange.';
         } else if (target === '#stop-prompt') {
-          text = 'La lumière est arrivée.\nLis les trois mesures. Réponds aux deux petites questions sous les mesures. Clique sur une réponse à la fois.';
+          text = window.echoLevel() === 'guided'
+            ? 'La lumière est arrivée.\nCompare la mesure à l’arrêt avec celle à l’arrivée. Le nombre a-t-il changé ?\nRéponds aux deux questions sous les mesures, une à la fois.'
+            : 'La lumière est arrivée.\nLis les trois mesures. Réponds aux deux petites questions sous les mesures. Clique sur une réponse à la fois.';
         } else {
           text = state.step === 3
             ? 'Les deux observations sont validées.\nIl reste deux choix à faire dans « Épreuve 3 » avant d’ouvrir le catalogue d’Écho.'
@@ -312,7 +322,7 @@
         key = 'ready';
         // The entry message already contains the next action. Do not repeat it.
         if (entryReady) seen.add(prefix + key);
-        if (window.echoLevel() === 'guided') once(prefix + 'guided', get('guided-tip').querySelector('p').textContent, {kind: 'context', mood: 'thinking'});
+        if (window.echoLevel() === 'guided' && state.step !== 3) once(prefix + 'guided', get('guided-tip').querySelector('p').textContent, {kind: 'context', mood: 'thinking'});
         text = 'Appuie sur « Lire ».\nSi tu veux, fais d’abord une prédiction dans « Mon idée avant le voyage ».';
         if (state.step === 3) text = 'La lumière est déjà en chemin.\nAppuie sur « Lire », puis sur « Arrêter l’expansion ».';
       } else {
@@ -353,6 +363,17 @@
         'Lis la colonne « Distance ». Écris uniquement les nombres dans les cases « Petite valeur » et « Grande valeur ».',
         'Commence par les deux dessins. Sur le second, montre des crêtes plus espacées. Pour la phrase, ouvre « Revoir le catalogue ». Cherche les mesures juste avant et juste après 600 nm.'
       ];
+      const level = window.echoLevel();
+      if (level === 'guided') {
+        messages[0][0] = 'Écho : 450 nm au départ, 675 nm à l’arrivée.\nLa mesure a grandi. Repense à l’espace dans l’étape 2.\nChoisis une explication, puis vérifie.';
+        messages[1][0] = 'Lis « Mesure à l’arrivée ».\nCoche la galaxie juste au-dessous de 675 nm, puis celle juste au-dessus.\nClique sur « Vérifier mes deux galaxies ».';
+        messages[2][0] = 'Dans la colonne « Distance », repère les deux nombres.\nÉcris le plus petit dans la première case et le plus grand dans la seconde.\nClique sur « Placer Écho sur la carte ».';
+      } else if (level === 'challenge') {
+        messages[1][0] = 'Choisis les deux mesures les plus proches de 675 nm, une de chaque côté.\nCoche leurs galaxies, puis vérifie ton choix.';
+        messages[2][0] = 'Écris les deux limites de distance.\nRéponds aussi à la question sous les cases sur les couleurs de départ.\nPuis clique sur « Placer Écho sur la carte ».';
+        messages[2][1] = 'Répondre au défi';
+        hints[2] = 'Pour les distances, utilise le tableau.\nPour la question en plus, repense à tes deux voyages avec la même couleur de départ. Quelle donnée permettait de comparer les signaux ?';
+      }
       const [instruction, label, target] = messages[stage];
       const text = (stage === 0 && finalIntro ? finalIntro + '\n' : '') + instruction;
       const nextPhase = stage === 3 ? 'notebook' : 'final-' + stage;
@@ -371,8 +392,9 @@
       const status = done ? 'done' : partial || 'empty';
       if (notebookStatus !== status && (notebookStatus || status !== 'empty')) cancelPending();
       if (done) {
-        if (notebookStatus !== status) send('Tu confirmes que tes dessins et ta phrase sont dans ton cahier. La mission est terminée !\nTu peux revoir le bilan ou essayer le niveau suivant, s’il en reste un.', 'prof', {mood: 'celebrate'});
-        setAction('Voir la suite', '#echo-level-finish', 'Les choix pour continuer se trouvent dans le bilan.');
+        if (notebookStatus !== status) send(completionMessage(), 'prof', {mood: 'celebrate'});
+        if (window.echoLevel() === 'challenge') setAction('Revoir mon bilan', '#echo-report-title', 'Relis la solution d’Écho et ce que tu as appris. Tu as terminé le niveau le plus avancé.');
+        else setAction('Voir le niveau ' + (window.echoLevel() === 'guided' ? 'Normal' : 'Difficile'), '#echo-level-finish', 'Le bouton pour le niveau suivant se trouve dans le bilan.');
       } else {
         if (partial && notebookStatus !== status) send(partial === 'drawings'
           ? 'Tes dessins sont cochés. Il reste la phrase dans ton cahier.\nOuvre « Revoir le catalogue » et cherche les mesures autour de 600 nm. Puis coche la deuxième tâche.'
