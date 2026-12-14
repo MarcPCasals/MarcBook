@@ -106,7 +106,7 @@
           ${references.map(ref => `<span class="echo-tick" style="left:${100 * ref.distance / upper.distance}%">${ref.distance}<small>${ref.name}</small></span>`).join('')}
         </div>
       </figure>
-      <div id="echo-level-finish" hidden><p id="echo-level-message"></p><button type="button" id="echo-next-level"></button> <a class="mission-link" href="#echo-notebook-title">Rester ici et remplir mon cahier</a></div>
+      <div id="echo-level-finish" hidden><p id="echo-level-message"></p><button type="button" id="echo-next-level"></button> <a class="mission-link" href="#echo-notebook-title">Revoir le travail de cahier</a></div>
       <div class="echo-bilan">
         <section aria-labelledby="echo-lessons"><h3 id="echo-lessons">Ce que tu as observé</h3>
           <ul class="instruction-points">
@@ -131,6 +131,11 @@
               <tbody>${references.map(ref => `<tr><th scope="row">${ref.name}</th><td>${ref.received} nm</td><td>${ref.distance}</td></tr>`).join('')}</tbody>
             </table>
           </details>
+          <div id="echo-notebook-checks">
+            <p>Coche chaque tâche quand tu l’as faite dans ton cahier.</p>
+            <label><input type="checkbox" id="echo-notebook-drawings"> J’ai fait les deux dessins et leurs flèches dans mon cahier.</label>
+            <label><input type="checkbox" id="echo-notebook-transfer"> J’ai complété la phrase pour la nouvelle galaxie dans mon cahier.</label>
+          </div>
         </section>
       </div>
     </div>
@@ -163,7 +168,7 @@
     get('catalogue').querySelector('legend').textContent = level === 'challenge'
       ? 'Coche les deux galaxies qui encadrent le signal d’Écho (675 nm).'
       : 'La mesure d’Écho est de 675 nm.';
-    get('title').textContent = stage === 3 ? 'Mission accomplie · Le bilan d’Écho' : 'Défi final · Où est Écho ?';
+    get('title').textContent = stage === 3 ? 'Écho localisée · Termine ton cahier' : 'Défi final · Où est Écho ?';
     for (const [index, panel] of panels.entries()) panel.hidden = index !== stage;
     for (const [index, button] of shortcuts.entries()) {
       if (index === stage) button.setAttribute('aria-current', 'step');
@@ -171,6 +176,7 @@
     }
     get('final-brief').hidden = stage > 0;
     feedback.textContent = '';
+    window.echoTutor.finalStage(stage);
   }
   for (const button of shortcuts) {
     button.addEventListener('click', () => {
@@ -231,6 +237,7 @@
 
   function clearFinal() {
     for (const form of game.querySelectorAll('form')) form.reset();
+    get('notebook-drawings').checked = get('notebook-transfer').checked = false;
     for (const help of game.querySelectorAll('details')) help.open = false;
     showStage(0);
   }
@@ -275,8 +282,22 @@
     showStage(completed && !studentDraft ? 3 : stage);
     feedback.textContent = restoredFeedback;
     game.hidden = false;
+    if (stage === 3 && get('notebook-drawings').checked && get('notebook-transfer').checked) get('title').textContent = 'Mission accomplie · Le bilan d’Écho';
     headings[stage].focus();
   };
+  window.showEchoNotebook = (notebook, done) => {
+    if (window.isEchoTeacherMode?.()) return;
+    get('notebook-drawings').checked = notebook.drawings;
+    get('notebook-transfer').checked = notebook.transfer;
+    if (stage === 3) get('title').textContent = done ? 'Mission accomplie · Le bilan d’Écho' : 'Écho localisée · Termine ton cahier';
+  };
+  for (const id of ['notebook-drawings', 'notebook-transfer']) {
+    get(id).addEventListener('change', () => {
+      document.dispatchEvent(new CustomEvent('echo-notebook-change', {detail: {
+        drawings: get('notebook-drawings').checked, transfer: get('notebook-transfer').checked
+      }}));
+    });
+  }
   window.resetDistanceGame = () => {
     clearFinal();
     game.hidden = true;

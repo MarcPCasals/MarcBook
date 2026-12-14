@@ -71,6 +71,7 @@
     <h2 id="mission-title" tabindex="-1"></h2>
     <p id="mission-task"><span></span> <a id="mission-task-link" href="#toggle"></a></p>
     <form id="mission-evidence" hidden>
+      <p id="mission-reading-reference"></p>
       <p id="mission-recall"></p>
       <ol class="instruction-points">
         <li class="cell-question" hidden>
@@ -271,11 +272,16 @@
       link.textContent = task.link;
       link.href = task.target;
     }
+    get('missions').hidden = Boolean(gate) && !passed;
     get('mission-task').hidden = !gate && !passed;
     get('mission-task-link').hidden = !gate;
     get('mission-continue').hidden = !passed;
     get('mission-evidence').hidden = Boolean(gate) || passed;
-    get('arrival-questions').hidden = next.step !== 1 || get('mission-evidence').hidden;
+    get('arrival-questions').hidden = get('mission-evidence').hidden;
+    window.echoTutor.flight(next, task);
+    const reference = get('mission-reading-reference');
+    reference.hidden = !trials[next.step].reading;
+    reference.textContent = 'Mesure affichée à l’arrivée · ' + next.nm + ' nm';
     if (gate) {
       get('mission-task').querySelector('span').textContent = gate.text;
       get('mission-task-link').textContent = gate.link;

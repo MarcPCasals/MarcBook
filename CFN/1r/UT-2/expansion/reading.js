@@ -86,7 +86,7 @@
       for (const node of record.addedNodes) linkTerms(node);
     }
   });
-  for (const area of document.querySelectorAll('.guide, #prediction, #missions, #distance-game, #echo-evidence, #hue, #stop-question, #point-feedback')) {
+  for (const area of document.querySelectorAll('.guide, #prediction, #missions, #distance-game, #echo-evidence, #hue, #stop-question, #point-feedback, #prof-messages')) {
     observer.observe(area, {childList: true, subtree: true});
   }
 

@@ -6,8 +6,9 @@
   const names = ['Sans expansion', 'Avec expansion', 'Arrêt de l’expansion'];
   const levels = {guided: 'Facile', normal: 'Normal', challenge: 'Difficile'};
   const nextLevel = {guided: 'normal', normal: 'challenge'};
-  const empty = (level = 'normal', earned = []) => ({started: false, level, earned, flights: [], evidence: [], complete: false});
+  const empty = (level = 'normal', earned = []) => ({started: false, level, earned, flights: [], evidence: [], complete: false, notebook: {drawings: false, transfer: false}});
   let demoFlights = [];
+  const notebookDone = () => game.notebook.drawings && game.notebook.transfer;
   window.echoLevel = () => window.isEchoTeacherMode() ? el('teacher-level').value : game.level;
   const flights = () => window.isEchoTeacherMode() ? demoFlights : game.flights;
   window.echoSavedFlights = () => flights().slice();
@@ -54,8 +55,9 @@
       }
       game.started = true;
       game.evidence = saved.evidence;
+      game.notebook = {drawings: saved.notebook?.drawings === true, transfer: saved.notebook?.transfer === true};
       game.complete = saved.complete === true && saved.evidence.length === 3;
-      if (game.complete && !earned.includes(level)) earned.push(level);
+      if (game.complete && notebookDone() && !earned.includes(level)) earned.push(level);
       game.flights = Array.isArray(saved.flights) ? saved.flights.filter(row =>
         row && [2, 3, 4].includes(row.distance) && [420, 450, 530, 580, 610, 650].includes(row.start) && Number.isFinite(row.end)) : [];
     } catch { /* The activity also works in a tab with storage disabled. */ }
@@ -80,7 +82,9 @@
     el('level-history').hidden = !history;
     el('level-history').textContent = 'Niveaux réussis : ' + history;
     const next = nextLevel[game.level];
-    el('echo-level-finish').hidden = teacher || !game.complete;
+    el('echo-level-finish').hidden = teacher || !game.complete || !notebookDone();
+    el('echo-workspace').hidden = page === 0;
+    window.showEchoNotebook(game.notebook, !teacher && notebookDone());
     el('echo-next-level').hidden = !next;
     el('echo-level-message').textContent = next
       ? 'Niveau ' + levels[game.level] + ' réussi ! Veux-tu essayer le niveau ' + levels[next] + ' ?'
@@ -132,15 +136,17 @@
     el('echo-journal').open = resume?.journalOpen ?? false;
     refreshRoute();
     el('echo-transmission').textContent = announce;
+    window.echoTutor.enterPage(n);
     if (n === 4) {
       window.openDistanceGame({completed: !window.isEchoTeacherMode() && game.complete});
+      window.echoTutor.notebook(notebookDone(), game.notebook.drawings ? 'drawings' : game.notebook.transfer ? 'transfer' : '');
     } else if (n > 0) {
       if (resume?.flight) resume.flight();
       else selectStep(n);
       if (focus) el('step-title').focus({preventScroll: true});
     }
     if (focus) {
-      const destination = n === 0 ? el('echo-brief') : document.querySelector('.echo-route');
+      const destination = n === 0 ? el('echo-brief') : el('echo-workspace');
       destination.scrollIntoView({block: 'start'});
       if (n === 0) el('level-choice').querySelector('input').focus({preventScroll: true});
     }
@@ -191,6 +197,7 @@
     if (!practising && game.evidence.length + 1 !== n) return;
     const proof = evidenceForCurrentFlight(n);
     if (!proof) return;
+    window.echoTutor.stagePassed(n, proof);
     if (practising) {
       open(n + 1, 'Étape réussie à nouveau !');
       return;
@@ -211,10 +218,19 @@
   window.addEventListener('echo-complete', () => {
     if (window.isEchoTeacherMode() || page !== 4 || game.evidence.length !== 3 || game.complete) return;
     game.complete = true;
-    if (!game.earned.includes(game.level)) game.earned.push(game.level);
+    if (notebookDone() && !game.earned.includes(game.level)) game.earned.push(game.level);
     save();
     refreshRoute();
     el('echo-transmission').textContent = 'Tu as trouvé Écho ! Termine la mission dans ton cahier.';
+  });
+  document.addEventListener('echo-notebook-change', event => {
+    if (window.isEchoTeacherMode() || page !== 4 || !game.complete) return;
+    game.notebook = event.detail;
+    if (notebookDone() && !game.earned.includes(game.level)) game.earned.push(game.level);
+    save();
+    refreshRoute();
+    window.echoTutor.notebook(notebookDone(), game.notebook.drawings ? 'drawings' : game.notebook.transfer ? 'transfer' : '');
+    el('echo-transmission').textContent = notebookDone() ? 'Mission terminée. Tu as confirmé les deux tâches dans ton cahier.' : 'Écho est localisée. Termine les deux tâches dans ton cahier.';
   });
   stations.forEach((button, i) => button.addEventListener('click', () => {
     if (page !== i + 1) open(i + 1);
@@ -227,6 +243,7 @@
   }
   function startLevel(level) {
     if (!Object.hasOwn(levels, level)) return;
+    window.echoTutor.reset();
     game = empty(level, game.earned);
     game.started = true;
     window.resetDistanceGame();
@@ -244,7 +261,7 @@
     startLevel(new FormData(event.currentTarget).get('level'));
   });
   el('echo-next-level').addEventListener('click', () => {
-    if (game.complete && !window.isEchoTeacherMode()) startLevel(nextLevel[game.level]);
+    if (game.complete && notebookDone() && !window.isEchoTeacherMode()) startLevel(nextLevel[game.level]);
   });
   el('teacher-level').addEventListener('change', () => {
     if (window.isEchoTeacherMode()) open(page);
@@ -268,6 +285,7 @@
       open(1, 'Choisissez une étape ou la carte d’Écho.');
       return;
     }
+    window.echoTutor.reset();
     game = empty('normal', game.earned);
     el('level-choice').reset();
     save();
