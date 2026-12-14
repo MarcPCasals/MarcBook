@@ -441,7 +441,8 @@ function toggleChat(){
  $('#chatbtn').setAttribute('aria-expanded',String(open));
  showLatest()
 }
-const typingMs=10000;
+// Pause per message: half a second plus 30 ms per character, bounded to 1–5 s.
+const typingMs=text=>Math.min(5000,Math.max(1000,500+30*[...text.trim()].length));
 const pending=[];
 let clockId=null,compactText='';
 function mood(){
@@ -536,11 +537,8 @@ function pruneMessages(){
 function startTyping(){
  if(clockId!==null)return;
  if(!pending.length){compact();return}
- const node=document.createElement('div');
- node.id='writing';node.append(dots());feed.append(node);
- if(atEnd)showLatest();
  const item=pending[0];
- clockId=setTimeout(()=>{
+ function send(){
   if(pending[0]!==item)return;
   stopTyping();pending.shift();
   if(relevant(item)){
@@ -550,7 +548,13 @@ function startTyping(){
    deliver(['prof',item.text,stamp,item.sticker]);
   }
   startTyping()
- },typingMs);
+ }
+ // The first greeting appears immediately, even with a topic heading above it.
+ if(!feed.querySelector('.bubble'))return send();
+ const node=document.createElement('div');
+ node.id='writing';node.append(dots());feed.append(node);
+ if(atEnd)showLatest();
+ clockId=setTimeout(send,typingMs(item.text));
  compact()
 }
 function say(text,id='',once=false){
