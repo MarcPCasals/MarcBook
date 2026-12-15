@@ -286,6 +286,22 @@
     if (!window.isEchoStudyMode?.() && stage === 3 && get('notebook-drawings').checked && get('notebook-transfer').checked) get('title').textContent = 'Mission accomplie · Le bilan d’Écho';
     headings[stage].focus();
   };
+  window.echoDistanceSnapshot = () => ({
+    stage: studentDraft?.stage ?? stage,
+    min: studentDraft?.min ?? get('min').value,
+    max: studentDraft?.max ?? get('max').value,
+    checked: (studentDraft?.checked ?? Array.from(game.querySelectorAll('input:checked'))).map(input => [input.id, input.name, input.value])
+  });
+  window.restoreEchoDistance = saved => {
+    if (!saved || ![0, 1, 2, 3].includes(saved.stage)) return;
+    clearFinal();
+    get('min').value = typeof saved.min === 'string' ? saved.min.slice(0, 20) : '';
+    get('max').value = typeof saved.max === 'string' ? saved.max.slice(0, 20) : '';
+    for (const input of game.querySelectorAll('input')) {
+      input.checked = saved.checked?.some(row => row[0] === input.id && row[1] === input.name && row[2] === input.value) === true;
+    }
+    showStage(saved.stage);
+  };
   window.showEchoNotebook = (notebook, done) => {
     if (window.isEchoFreeMode?.()) return;
     get('notebook-drawings').checked = notebook.drawings;

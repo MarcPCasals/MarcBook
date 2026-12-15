@@ -19,8 +19,8 @@
   let finalIntro = '';
 
   function save() {
-    if (teacher || studying) return;
-    try { sessionStorage.setItem(storageKey, JSON.stringify(messages)); } catch { /* Guidance also works without storage. */ }
+    if (teacher || studying || window.echoImporting) return;
+    try { localStorage.setItem(storageKey, JSON.stringify(messages)); } catch { /* Guidance also works without storage. */ }
   }
   const typing = get('prof-typing');
   const moods = {
@@ -178,7 +178,7 @@
     const ending = level === 'challenge'
       ? 'Tu as terminé le niveau Difficile, le plus avancé. Tu peux revoir ton bilan.'
       : 'Tu peux essayer le niveau ' + (level === 'guided' ? 'Normal' : 'Difficile') + '. Le bouton est dans le bilan.';
-    return 'Tu as confirmé les deux tâches dans ton cahier. Mission terminée !\nLe mode étude est ouvert : tu peux tout revoir librement.\n' + ending;
+    return 'Tu as confirmé les deux tâches dans ton cahier. Mission terminée !\nLe mode étude est ouvert : tu peux tout revoir librement.\n' + ending + '\nPour garder une copie, ouvre « Ma sauvegarde », en haut de la page.';
   }
   get('prof-help').addEventListener('click', () => {
     send('Je suis bloqué.', 'student');
@@ -300,6 +300,7 @@
         'Étape 2 : l’espace va grandir.\nCompte les cases entre A et B. Puis appuie sur « Lire ». Tu les recompteras à l’arrivée.',
         'Étape 3 : appuie sur « Lire », puis « Arrêter l’expansion ».\nObserve ce qui continue d’avancer.'
       ];
+      if (!teacher) intros[1] = 'Salut ! Moi, c’est Piu.\nTa partie se garde toute seule. Reviens sur cet appareil avec le même navigateur.\nTu réponds sur l’écran. Le cahier, c’est pour la fin.\nAppuie sur « Lire ». Observe la lumière et les deux crêtes.';
       if (window.echoLevel() === 'challenge') intros[2] = 'Étape 2 : fais deux voyages avec la même couleur et deux distances différentes.\nCommence par « Lire ».';
       const text = (transitionText ? transitionText + '\n' : '') + intros[next];
       send(text, 'prof', {kind: 'context', mood: transitionText ? 'proud' : next === 1 ? 'hello' : 'working'});
@@ -483,10 +484,11 @@
     }
   });
   try {
-    const saved = JSON.parse(sessionStorage.getItem(storageKey));
+    const saved = JSON.parse(localStorage.getItem(storageKey) || sessionStorage.getItem(storageKey));
     if (Array.isArray(saved)) messages = saved.filter(item => item && ['prof', 'student'].includes(item.sender) && typeof item.text === 'string').slice(-80);
   } catch { /* Start a fresh conversation. */ }
   messages.forEach(bubble);
+  save();
   react(messages.findLast(message => message.sender === 'prof')?.mood || 'hello');
   latest();
   // Campaign restoration reveals the chat after this script has restored it.

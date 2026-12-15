@@ -19,7 +19,7 @@
       number.setAttribute('aria-hidden', 'true');
       term.prepend(number);
       definition.append(term);
-      for (const meaning of entry.querySelectorAll(compact ? 'dd[lang="ca"]' : 'dd')) definition.append(meaning.cloneNode(true));
+      definition.append(entry.querySelector('dd[lang="ca"]').cloneNode(true));
       row.append(definition);
       list.append(row);
     }
@@ -55,17 +55,34 @@
   const dialog = el('reading-dialog');
   const large = el('large-type');
   const key = 'marcbook-echo-reading-v1';
+  let references = new Map();
+  const activeReferences = new Map();
   try {
-    const saved = JSON.parse(sessionStorage.getItem(key));
+    const saved = JSON.parse(localStorage.getItem(key) || sessionStorage.getItem(key));
     large.checked = saved?.large === true;
+    if (Array.isArray(saved?.references)) references = new Map(saved.references.filter(pair => Array.isArray(pair) && words.has(pair[0]) && typeof pair[1] === 'string'));
   } catch { /* Reading options work without browser storage. */ }
   function apply() {
     document.documentElement.classList.toggle('large-type', large.checked);
   }
   apply();
+  function saveReading() {
+    try { localStorage.setItem(key, JSON.stringify(window.echoReadingSnapshot())); } catch { /* The glossary also works without storage. */ }
+  }
+  window.echoReadingSnapshot = () => ({large: large.checked, references: [...references]});
+  window.restoreEchoReading = saved => {
+    large.checked = saved?.large === true;
+    apply();
+    references = new Map(Array.isArray(saved?.references) ? saved.references.filter(pair => Array.isArray(pair) && words.has(pair[0]) && typeof pair[1] === 'string') : []);
+    activeReferences.clear();
+    for (const button of document.querySelectorAll('.science-term')) button.replaceWith(button.textContent);
+    linkTerms(document.querySelector('main'));
+    saveReading();
+  };
+  window.resetEchoWordReferences = () => window.restoreEchoReading({large: large.checked});
   large.addEventListener('change', () => {
     apply();
-    try { sessionStorage.setItem(key, JSON.stringify({large: large.checked})); } catch {}
+    saveReading();
   });
   el('reading-open').addEventListener('click', () => {
     document.dispatchEvent(new Event('echo-reading-open'));
@@ -79,20 +96,23 @@
   // Match the whole expression before looking for a word such as « onde ».
   const variants = [...forms.keys()].sort((a, b) => b.length - a.length);
   const termPattern = new RegExp('(?<![\\p{L}\\p{N}])(?:' + variants.join('|') + ')(?![\\p{L}\\p{N}])', 'giu');
-  const excluded = 'button, a, label, select, summary, svg, dialog, nav, .word-help, [lang="ca"], .observation-figure';
+  const excluded = 'button, a, label, select, summary, svg, dialog, nav, .word-help, [lang="ca"], .observation-figure, [hidden], details:not([open])';
   const termDialog = el('term-dialog');
   let source;
 
   function linkText(node) {
-    if (!node.parentElement || node.parentElement.closest(excluded)) return;
+    if (!node.parentElement || node.parentElement.closest(excluded) || !node.parentElement.checkVisibility()) return;
     const original = node.data;
     let end = 0;
     const result = document.createDocumentFragment();
     for (const match of original.matchAll(termPattern)) {
+      const term = forms.get(match[0].toLocaleLowerCase('fr'));
+      const place = (node.parentElement.closest('[id]')?.id || 'main') + ':' + original + ':' + match.index;
+      if ((references.has(term) && references.get(term) !== place) || activeReferences.get(term)?.isConnected) continue;
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'science-term';
-      button.dataset.term = forms.get(match[0].toLocaleLowerCase('fr'));
+      button.dataset.term = term;
       const inActivity = node.parentElement.closest('#echo-workspace');
       button.setAttribute('aria-controls', inActivity ? 'prof-lexicon' : 'term-dialog');
       if (!inActivity) button.setAttribute('aria-haspopup', 'dialog');
@@ -100,12 +120,15 @@
       button.dataset.number = numbers.get(button.dataset.term);
       button.setAttribute('aria-label', match[0] + ' · aide ' + button.dataset.number);
       button.textContent = match[0];
+      references.set(term, place);
+      activeReferences.set(term, button);
       result.append(original.slice(end, match.index), button);
       end = match.index + match[0].length;
     }
     if (end) {
       result.append(original.slice(end));
       node.replaceWith(result);
+      saveReading();
     }
   }
   function linkTerms(root) {
@@ -120,12 +143,14 @@
   // Observe rewritten instructions and feedback, away from the animated SVG and counters.
   const observer = new MutationObserver(records => {
     for (const record of records) {
-      for (const node of record.addedNodes) linkTerms(node);
+      if (record.type === 'attributes') linkTerms(record.target);
+      else for (const node of record.addedNodes) linkTerms(node);
     }
   });
-  for (const area of document.querySelectorAll('.guide, #prediction, #missions, #distance-game, #echo-evidence, #hue, #stop-question, #point-feedback, #prof-messages')) {
-    observer.observe(area, {childList: true, subtree: true});
+  for (const area of document.querySelectorAll('.guide, #prediction, #missions, #distance-game, #echo-evidence, #hue, #stop-question, #point-feedback, #prof-messages, #echo-brief')) {
+    observer.observe(area, {childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'open']});
   }
+  observer.observe(el('echo-workspace'), {attributes: true, attributeFilter: ['hidden']});
 
   function positionHelp() {
     if (!termDialog.open || !source) return;
@@ -193,7 +218,7 @@
       const row = rows.get(button.dataset.term);
       rows.forEach(item => item.classList.toggle('selected', item === row));
       function align() {
-        lexiconList.scrollTop = row.offsetTop - (lexiconList.clientHeight - row.offsetHeight) / 2;
+        lexiconList.scrollTop = row.offsetTop - Math.max(0, (lexiconList.clientHeight - row.offsetHeight) / 2);
       }
       align();
       row.focus({preventScroll: true});

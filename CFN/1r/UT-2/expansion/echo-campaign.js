@@ -1,4 +1,4 @@
-// Only completed investigations are kept. Reopening this tab resumes at the next station.
+// The mission and unfinished answers are saved as local JSON; free modes keep a separate view.
 (() => {
   const key = 'marcbook-operation-echo-v1';
   const studyKey = 'marcbook-echo-study-unlocked-v1';
@@ -46,6 +46,8 @@
   let page = 0;
   let practising = false;
   let studentView = null;
+  let restoring = false;
+  let saveTimer;
 
   function unlockStudy() {
     if (!game.earned.length && !(game.complete && notebookDone())) return;
@@ -54,33 +56,51 @@
   }
 
   function restore() {
+    let json;
+    try { json = localStorage.getItem(key); } catch { /* Try the previous tab-only save. */ }
+    if (!json) try { json = sessionStorage.getItem(key); } catch { /* Start in memory. */ }
+    if (!json) return;
     try {
-      const saved = JSON.parse(sessionStorage.getItem(key));
-      if (!saved || typeof saved.started !== 'boolean' || !Array.isArray(saved.evidence) || saved.evidence.length > 3) return;
-      if (!saved.evidence.every(proof => proof && Number.isFinite(proof.start) && Number.isFinite(proof.end))) return;
-      const level = Object.hasOwn(levels, saved.level) ? saved.level : 'normal';
-      const earned = Object.keys(levels).filter(id => saved.earned?.includes(id));
-      game = empty(level, earned);
-      if (!saved.started) return;
-      if ([2, 3, 4].includes(saved.settings?.distance) && [420, 450, 530, 580, 610, 650].includes(saved.settings?.color)) {
-        initialDistance = saved.settings.distance;
-        initialNm = saved.settings.color;
-        el('initial-color').value = String(initialNm);
-        el('initial-distance').value = String(initialDistance);
-      }
-      game.started = true;
-      game.evidence = saved.evidence;
-      game.notebook = {drawings: saved.notebook?.drawings === true, transfer: saved.notebook?.transfer === true};
-      game.complete = saved.complete === true && saved.evidence.length === 3;
-      if (game.complete && notebookDone() && !earned.includes(level)) earned.push(level);
-      game.flights = Array.isArray(saved.flights) ? saved.flights.filter(row =>
-        row && [2, 3, 4].includes(row.distance) && [420, 450, 530, 580, 610, 650].includes(row.start) && Number.isFinite(row.end)) : [];
-    } catch { /* The activity also works in a tab with storage disabled. */ }
+      const saved = JSON.parse(json);
+      game = window.echoProgressData.normaliseGame({...saved, level: saved.level || 'normal'});
+      initialDistance = game.settings.distance;
+      initialNm = game.settings.color;
+      el('initial-color').value = String(initialNm);
+      el('initial-distance').value = String(initialDistance);
+      if (game.complete && notebookDone() && !game.earned.includes(game.level)) game.earned.push(game.level);
+    } catch {
+      el('echo-save-status').textContent = 'La sauvegarde ne peut pas être lue. Tu peux ouvrir un fichier JSON.';
+    }
+  }
+  function flushSave() {
+    clearTimeout(saveTimer);
+    if (restoring || window.isEchoFreeMode()) return;
+    game.settings = {distance: Number(el('initial-distance').value), color: Number(el('initial-color').value)};
+    game.view = {page, practising,
+      flight: page > 0 && page < 4 ? window.echoFlightSnapshot() : null,
+      final: window.echoDistanceSnapshot()};
+    game.version = 2;
+    try {
+      localStorage.setItem(key, JSON.stringify(game));
+      if (el('echo-save-status').textContent !== 'Progression enregistrée sur cet appareil.') el('echo-save-status').textContent = 'Progression enregistrée sur cet appareil.';
+    } catch {
+      el('echo-save-status').textContent = 'Sauvegarde impossible ici. Télécharge ta partie avec « Ma sauvegarde ».';
+    }
   }
   function save() {
-    game.settings = {distance: Number(el('initial-distance').value), color: Number(el('initial-color').value)};
-    try { sessionStorage.setItem(key, JSON.stringify(game)); } catch { /* Keep playing in memory. */ }
+    if (restoring || window.isEchoFreeMode()) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushSave, 150);
   }
+  window.echoGameSnapshot = () => { flushSave(); return JSON.parse(JSON.stringify(game)); };
+  window.pauseEchoSaving = active => { restoring = active; window.echoImporting = active; clearTimeout(saveTimer); if (active) stopClock(); };
+  for (const type of ['input', 'change', 'click', 'submit']) document.addEventListener(type, event => {
+    if (event.target.closest('#echo-workspace, #echo-header, #level-choice')) save();
+  });
+  document.addEventListener('echo-teacher-open', flushSave);
+  window.addEventListener('pagehide', flushSave);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); });
+  setInterval(() => { if (playing) flushSave(); }, 1000);
   function canOpen(n) {
     return n >= 1 && n <= stations.length &&
       (window.isEchoFreeMode() || (game.started && n <= game.evidence.length + 1));
@@ -172,6 +192,7 @@
       destination.scrollIntoView({block: 'start'});
       if (n === 0) el('level-choice').querySelector('input').focus({preventScroll: true});
     }
+    save();
   }
   const dialog = el('echo-reset-dialog');
   function enterStudy(n = 1, review = false) {
@@ -182,6 +203,7 @@
       message: el('echo-transmission').textContent,
       flight: page > 0 && page < 4 ? window.captureEchoFlight() : null
     };
+    flushSave();
     studying = true;
     studyFlights = game.flights.slice();
     window.echoTutor.setStudyMode(true);
@@ -299,6 +321,7 @@
   }
   function startLevel(level) {
     if (!Object.hasOwn(levels, level)) return;
+    const newMission = game.started;
     window.echoTutor.reset();
     game = empty(level, game.earned);
     game.started = true;
@@ -306,6 +329,7 @@
     resetSettings();
     save();
     open(1, 'Niveau ' + levels[level] + '. Étape 1. Observe la lumière.');
+    if (newMission) window.resetEchoWordReferences();
   }
   for (const id of ['initial-color', 'initial-distance']) {
     el(id).addEventListener('change', () => {
@@ -346,11 +370,18 @@
     el('level-choice').reset();
     save();
     open(0);
+    window.resetEchoWordReferences();
   });
   window.startEchoCampaign = () => {
+    restoring = true;
     restore();
     unlockStudy();
-    open(game.started ? game.evidence.length + 1 : 0, '', false);
+    const view = game.view;
+    if (view?.final) window.restoreEchoDistance(view.final);
+    const destination = view ? view.page : game.started ? game.evidence.length + 1 : 0;
+    open(destination, '', false, {practising: view?.practising, flight: view?.flight ? () => window.restoreEchoFlight(view.flight) : null});
+    restoring = false;
+    flushSave();
     let studyPage;
     try { studyPage = Number(sessionStorage.getItem(studyPageKey)); } catch { /* Start on the mission if storage is disabled. */ }
     if ([1, 2, 3, 4].includes(studyPage)) enterStudy(studyPage, studyPage === 4);

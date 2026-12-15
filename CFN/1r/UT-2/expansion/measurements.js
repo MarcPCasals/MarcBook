@@ -129,19 +129,17 @@
   teacherObservation.addEventListener('change', () => {
     if (window.isEchoTeacherMode() && !review.hidden) showQuestion(teacherObservation.selectedIndex);
   });
+  window.echoReviewSnapshot = () => ({index: reviewIndex, feedback: feedback.textContent, target: feedback.dataset.tutorTarget, label: feedback.dataset.tutorLabel});
+  window.restoreEchoReview = saved => {
+    if (!saved || review.hidden || ![0, 1, 2].includes(saved.index)) return;
+    showQuestion(saved.index);
+    setText(feedback, typeof saved.feedback === 'string' ? saved.feedback.slice(0, 1600) : '');
+    feedback.dataset.tutorTarget = ['#space-figure', '#stop-record'].includes(saved.target) ? saved.target : '';
+    feedback.dataset.tutorLabel = typeof saved.label === 'string' ? saved.label.slice(0, 100) : '';
+  };
   window.captureEchoReview = () => {
-    const index = reviewIndex;
-    const message = feedback.textContent;
-    const target = feedback.dataset.tutorTarget;
-    const label = feedback.dataset.tutorLabel;
-    return () => {
-      if (!review.hidden) {
-        showQuestion(index);
-        feedback.dataset.tutorTarget = target;
-        feedback.dataset.tutorLabel = label;
-        setText(feedback, message);
-      }
-    };
+    const saved = window.echoReviewSnapshot();
+    return () => window.restoreEchoReview(saved);
   };
 
   window.drawMeasurements = ({step, initialNm, nm, scale, freezeNm, arrived, initialSpacing, firstX, runId}) => {

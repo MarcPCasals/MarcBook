@@ -305,32 +305,36 @@ function resize() {
   waveWidth = get('wave').getBoundingClientRect().width;
   draw();
 }
+window.echoFlightSnapshot = () => ({
+  step, time, initialNm, initialDistance, freezeTime, stopReviewed,
+  pressed: targetPairs.map(item => get(item.target).getAttribute('aria-pressed') === 'true'),
+  guideExpanded: get('drawing-help').open,
+  wordsExpanded: get('stage-words').open,
+  extensionOpen: get('space-extension').open,
+  mission: window.echoMissionSnapshot(), review: window.echoReviewSnapshot()
+});
+window.restoreEchoFlight = saved => {
+  if (!saved || ![1, 2, 3].includes(saved.step)) return;
+  initialNm = [420, 450, 530, 580, 610, 650].includes(saved.initialNm) ? saved.initialNm : 450;
+  initialDistance = [2, 3, 4].includes(saved.initialDistance) ? saved.initialDistance : 4;
+  get('initial-color').value = String(initialNm);
+  get('initial-distance').value = String(initialDistance);
+  selectStep(saved.step);
+  freezeTime = Number.isFinite(saved.freezeTime) ? Math.max(0, Math.min(saved.freezeTime, tripDuration())) : null;
+  time = Number.isFinite(saved.time) ? Math.max(0, Math.min(saved.time, flightLimit())) : time;
+  stopReviewed = saved.stopReviewed === true && time >= arrivalTime();
+  targetPairs.forEach((item, i) => get(item.target).setAttribute('aria-pressed', saved.pressed?.[i] === true ? 'true' : 'false'));
+  get('drawing-help').open = saved.guideExpanded === true;
+  get('stage-words').open = saved.wordsExpanded === true;
+  draw();
+  updateControls();
+  get('space-extension').open = saved.extensionOpen === true;
+  window.restoreEchoReview(saved.review);
+  window.restoreEchoMission(saved.mission);
+};
 window.captureEchoFlight = () => {
-  const saved = {step, time, initialNm, freezeTime, stopReviewed};
-  const pressed = targetPairs.map(item => get(item.target).getAttribute('aria-pressed'));
-  const pointFeedback = get('point-feedback').textContent;
-  const guideExpanded = get('drawing-help').open;
-  const wordsExpanded = get('stage-words').open;
-  const extensionOpen = get('space-extension').open;
-  const restoreMission = window.captureEchoMission();
-  const restoreReview = window.captureEchoReview();
-  return () => {
-    initialNm = saved.initialNm;
-    get('initial-color').value = String(initialNm);
-    selectStep(saved.step);
-    time = saved.time;
-    freezeTime = saved.freezeTime;
-    stopReviewed = saved.stopReviewed;
-    targetPairs.forEach((item, i) => get(item.target).setAttribute('aria-pressed', pressed[i]));
-    get('point-feedback').textContent = pointFeedback;
-    get('drawing-help').open = guideExpanded;
-    get('stage-words').open = wordsExpanded;
-    draw();
-    updateControls();
-    get('space-extension').open = extensionOpen;
-    restoreReview();
-    restoreMission();
-  };
+  const saved = window.echoFlightSnapshot();
+  return () => window.restoreEchoFlight(saved);
 };
 
 get('teacher-arrival').addEventListener('click', () => {

@@ -236,30 +236,33 @@
     if (flight.canPredict) recordPrediction(event.target);
   });
 
+  window.echoMissionSnapshot = () => ({
+    guess: prediction,
+    expanded: get('mission-prediction').open,
+    vocabularyOpen: get('mission-vocabulary').querySelector('details').open,
+    reading: get('mission-nm').value,
+    answers: Array.from(get('mission-evidence').querySelectorAll('input[type="radio"]:checked'), input => [input.name, input.value]),
+    feedback: get('mission-feedback').textContent,
+    feedbackTarget: get('mission-feedback').dataset.tutorTarget,
+    feedbackLabel: get('mission-feedback').dataset.tutorLabel
+  });
+  window.restoreEchoMission = saved => {
+    if (!saved) return;
+    const guess = Array.from(get('mission-guesses').querySelectorAll('input')).find(input => input.value === saved.guess);
+    if (guess) { guess.checked = true; recordPrediction(guess); }
+    get('mission-prediction').open = saved.expanded === true;
+    get('mission-vocabulary').querySelector('details').open = saved.vocabularyOpen === true;
+    get('mission-nm').value = typeof saved.reading === 'string' ? saved.reading.slice(0, 20) : '';
+    for (const input of get('mission-evidence').querySelectorAll('input[type="radio"]')) {
+      input.checked = saved.answers?.some(pair => pair[0] === input.name && pair[1] === input.value) === true;
+    }
+    get('mission-feedback').textContent = typeof saved.feedback === 'string' ? saved.feedback.slice(0, 1600) : '';
+    get('mission-feedback').dataset.tutorTarget = ['#reading', '#space-figure', '#wave-figure', '#relation-help', '#stop-record'].includes(saved.feedbackTarget) ? saved.feedbackTarget : '';
+    get('mission-feedback').dataset.tutorLabel = typeof saved.feedbackLabel === 'string' ? saved.feedbackLabel.slice(0, 100) : '';
+  };
   window.captureEchoMission = () => {
-    const guess = prediction;
-    const expanded = get('mission-prediction').open;
-    const vocabularyOpen = get('mission-vocabulary').querySelector('details').open;
-    const reading = get('mission-nm').value;
-    const answers = Array.from(get('mission-evidence').querySelectorAll('input[type="radio"]:checked'),
-      input => [input.name, input.value]);
-    const feedback = get('mission-feedback').textContent;
-    const feedbackTarget = get('mission-feedback').dataset.tutorTarget;
-    const feedbackLabel = get('mission-feedback').dataset.tutorLabel;
-    return () => {
-      if (guess) {
-        const input = get('mission-guesses').querySelector(`input[value="${guess}"]`);
-        input.checked = true;
-        recordPrediction(input);
-      }
-      get('mission-prediction').open = expanded;
-      get('mission-vocabulary').querySelector('details').open = vocabularyOpen;
-      get('mission-nm').value = reading;
-      for (const [name, value] of answers) get('mission-evidence').elements.namedItem(name).value = value;
-      get('mission-feedback').dataset.tutorTarget = feedbackTarget;
-      get('mission-feedback').dataset.tutorLabel = feedbackLabel;
-      get('mission-feedback').textContent = feedback;
-    };
+    const saved = window.echoMissionSnapshot();
+    return () => window.restoreEchoMission(saved);
   };
 
   window.updateMission = next => {
