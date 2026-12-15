@@ -210,7 +210,7 @@
         ? {text: trials[state.step].observe, link: 'Voir le voyage', target: '#space-figure'}
         : {text: state.step === 2 && state.canPredict ? 'Compte les cases entre A et B. Puis appuie sur « Lire ».' : 'Appuie sur « Lire » pour faire avancer la lumière.', link: 'Aller au bouton « Lire »', target: '#toggle'};
     }
-    if (window.isEchoTeacherMode()) return null;
+    if (window.isEchoFreeMode()) return null;
     if (state.step === 2 && window.echoLevel() === 'challenge' && !window.echoHasComparison(state.initialNm)) return {
       text: 'Mesure gardée. Garde cette couleur. Choisis une autre distance, puis appuie sur « Lire ».',
       link: 'Choisir une autre distance', target: '#initial-distance'

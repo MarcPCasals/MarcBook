@@ -106,7 +106,7 @@
           ${references.map(ref => `<span class="echo-tick" style="left:${100 * ref.distance / upper.distance}%">${ref.distance}<small>${ref.name}</small></span>`).join('')}
         </div>
       </figure>
-      <div id="echo-level-finish" hidden><p id="echo-level-message"></p><button type="button" id="echo-next-level"></button> <a class="mission-link" href="#echo-notebook-title">Revoir le travail de cahier</a></div>
+      <div id="echo-level-finish" hidden><p id="echo-level-message"></p><button type="button" id="echo-study-final">Ouvrir le mode étude</button> <button type="button" id="echo-next-level"></button> <a class="mission-link" href="#echo-notebook-title">Revoir le travail de cahier</a></div>
       <div class="echo-bilan">
         <section aria-labelledby="echo-lessons"><h3 id="echo-lessons">Ce que tu as observé</h3>
           <ul class="instruction-points">
@@ -168,7 +168,8 @@
     get('catalogue').querySelector('legend').textContent = level === 'challenge'
       ? 'Coche les deux galaxies dont les mesures sont les plus proches de 675 nm, une de chaque côté.'
       : 'La mesure d’Écho est de 675 nm.';
-    get('title').textContent = stage === 3 ? 'Écho localisée · Termine ton cahier' : 'Défi final · Où est Écho ?';
+    get('title').textContent = window.isEchoStudyMode?.() ? 'Mode étude · Le défi d’Écho' : stage === 3 ? 'Écho localisée · Termine ton cahier' : 'Défi final · Où est Écho ?';
+    get('notebook-checks').hidden = window.isEchoStudyMode?.() === true;
     for (const [index, panel] of panels.entries()) panel.hidden = index !== stage;
     for (const [index, button] of shortcuts.entries()) {
       if (index === stage) button.setAttribute('aria-current', 'step');
@@ -180,7 +181,7 @@
   }
   for (const button of shortcuts) {
     button.addEventListener('click', () => {
-      if (!window.isEchoTeacherMode?.() || teacherNav.hidden || game.hidden) return;
+      if (!window.isEchoFreeMode?.() || teacherNav.hidden || game.hidden) return;
       showStage(Number(button.dataset.finalStage));
       headings[stage].focus();
     });
@@ -252,8 +253,8 @@
     if (!studentDraft) game.dispatchEvent(new CustomEvent('echo-final-restarted', {bubbles: true}));
     headings[0].focus();
   });
-  window.setDistanceTeacherMode = active => {
-    if (active === Boolean(studentDraft) || (active && !window.isEchoTeacherMode?.())) return;
+  window.setDistanceFreeMode = active => {
+    if (active === Boolean(studentDraft) || (active && !window.isEchoFreeMode?.())) return;
     if (retryDialog.open) retryDialog.close('cancel');
     retryDialog.returnValue = '';
     teacherNav.hidden = !active;
@@ -277,16 +278,16 @@
     feedback.textContent = studentDraft.feedback;
     studentDraft = null;
   };
-  window.openDistanceGame = ({completed = false} = {}) => {
+  window.openDistanceGame = ({completed = false, review = false} = {}) => {
     const restoredFeedback = feedback.textContent;
-    showStage(completed && !studentDraft ? 3 : stage);
+    showStage(review || (completed && !studentDraft) ? 3 : stage);
     feedback.textContent = restoredFeedback;
     game.hidden = false;
-    if (stage === 3 && get('notebook-drawings').checked && get('notebook-transfer').checked) get('title').textContent = 'Mission accomplie · Le bilan d’Écho';
+    if (!window.isEchoStudyMode?.() && stage === 3 && get('notebook-drawings').checked && get('notebook-transfer').checked) get('title').textContent = 'Mission accomplie · Le bilan d’Écho';
     headings[stage].focus();
   };
   window.showEchoNotebook = (notebook, done) => {
-    if (window.isEchoTeacherMode?.()) return;
+    if (window.isEchoFreeMode?.()) return;
     get('notebook-drawings').checked = notebook.drawings;
     get('notebook-transfer').checked = notebook.transfer;
     if (stage === 3) get('title').textContent = done ? 'Mission accomplie · Le bilan d’Écho' : 'Écho localisée · Termine ton cahier';

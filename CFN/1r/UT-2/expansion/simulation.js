@@ -196,7 +196,7 @@ function updateControls() {
   const waiting = step === 3 && freezeTime === null && time >= predictionTime();
   const label = playing ? 'Pause' : 'Lire';
   get('toggle').disabled = finished || waiting;
-  get('teacher-arrival').hidden = !window.isEchoTeacherMode();
+  get('teacher-arrival').hidden = !window.isEchoFreeMode();
   get('teacher-arrival').disabled = finished;
   get('toggle').setAttribute('aria-label', label);
   get('play-text').textContent = label;
@@ -209,7 +209,7 @@ function updateControls() {
     get('space-extension').dataset.arrivalCells = 2 * initialDistance / referenceDistance * positionAt(time).scale;
     window.recordEchoFlight(initialDistance, initialNm, nm);
   }
-  const needsComparison = step === 2 && finished && !window.isEchoTeacherMode()
+  const needsComparison = step === 2 && finished && !window.isEchoFreeMode()
     && window.echoLevel() === 'challenge' && !window.echoHasComparison(initialNm);
   get('point-wave').hidden = get('point-space').hidden = step !== 2 || !finished || needsComparison;
   get('space-extension').hidden = !(step === 2 && finished);
@@ -334,7 +334,7 @@ window.captureEchoFlight = () => {
 };
 
 get('teacher-arrival').addEventListener('click', () => {
-  if (!window.isEchoTeacherMode() || get('echo-lab').hidden) return;
+  if (!window.isEchoFreeMode() || get('echo-lab').hidden) return;
   stopClock();
   if (step === 3 && freezeTime === null) freezeTime = predictionTime();
   time = arrivalTime();

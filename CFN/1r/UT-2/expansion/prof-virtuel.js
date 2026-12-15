@@ -10,6 +10,8 @@
   let action = null;
   let teacher = false;
   let studentConversation;
+  let studying = false;
+  let studyConversation;
   let highlighted;
   let feedbackReady = false;
   let entryReady = false;
@@ -17,7 +19,7 @@
   let finalIntro = '';
 
   function save() {
-    if (teacher) return;
+    if (teacher || studying) return;
     try { sessionStorage.setItem(storageKey, JSON.stringify(messages)); } catch { /* Guidance also works without storage. */ }
   }
   const typing = get('prof-typing');
@@ -176,7 +178,7 @@
     const ending = level === 'challenge'
       ? 'Tu as terminé le niveau Difficile, le plus avancé. Tu peux revoir ton bilan.'
       : 'Tu peux essayer le niveau ' + (level === 'guided' ? 'Normal' : 'Difficile') + '. Le bouton est dans le bilan.';
-    return 'Tu as confirmé les deux tâches dans ton cahier. Mission terminée !\n' + ending;
+    return 'Tu as confirmé les deux tâches dans ton cahier. Mission terminée !\nLe mode étude est ouvert : tu peux tout revoir librement.\n' + ending;
   }
   get('prof-help').addEventListener('click', () => {
     send('Je suis bloqué.', 'student');
@@ -185,6 +187,10 @@
   });
   get('prof-cahier').addEventListener('click', () => {
     send('Quand dois-je écrire dans mon cahier ?', 'student');
+    if (window.isEchoStudyMode()) {
+      send('En mode étude, il n’y a pas de nouveau travail obligatoire.\nRelis ton cahier et compare tes dessins avec le bilan. Tu peux refaire un dessin pour t’entraîner.');
+      return;
+    }
     if (phase === 'notebook' && get('echo-notebook-drawings').checked && get('echo-notebook-transfer').checked) {
       send(completionMessage(), 'prof', {mood: 'celebrate'});
       return;
@@ -239,6 +245,24 @@
   }, true);
 
   window.echoTutor = {
+    setStudyMode(active) {
+      if (active === studying) return;
+      if (active) {
+        studyConversation = {messages: messages.slice(), pending: [current, ...pending].filter(Boolean)};
+        studying = true;
+        this.reset();
+      } else {
+        cancelPending();
+        studying = false;
+        messages = studyConversation?.messages || [];
+        pending = studyConversation?.pending || [];
+        log.replaceChildren(typing);
+        messages.forEach(bubble);
+        react(messages.findLast(message => message.sender === 'prof')?.mood || 'hello');
+        latest();
+        save();
+      }
+    },
     reset() {
       cancelPending();
       messages = [];
@@ -263,6 +287,12 @@
       finalIntro = next === 4 ? transitionText : '';
       watchFeedback();
       get('prof-context').textContent = teacher ? 'Démonstration' : next === 4 ? 'Le défi d’Écho' : 'Étape ' + next + ' sur 3';
+      if (window.isEchoStudyMode()) {
+        get('prof-context').textContent = 'Mode étude · Accès libre';
+        transitionText = finalIntro = '';
+        if (next > 0 && next < 4) send('Tu peux réviser librement.\nChoisis une couleur et une distance, puis lance un essai avec « Lire ».\nPour changer d’étape, utilise les boutons en haut. « Revoir le bilan et le cahier » ouvre le résumé.', 'prof', {kind: 'context', mood: 'hello'});
+        return;
+      }
       if (!next || next === 4) { transitionText = ''; return; }
       const intros = [
         '',
@@ -277,6 +307,19 @@
     },
     flight(state, task) {
       if (!page || page === 4) return;
+      if (window.isEchoStudyMode()) {
+        const key = state.runId + ':study-' + (state.arrived ? 'arrived' : state.playing ? 'playing' : 'ready');
+        if (phase !== key) cancelPending();
+        if (state.arrived) once(key, 'Le voyage est terminé. Compare les dessins et la mesure en nm.\nTu peux répondre aux questions pour t’entraîner ou choisir une autre étape. Rien ne t’oblige à valider pour continuer.');
+        else if (state.playing) once(key, state.step === 3 && !state.frozen
+          ? 'Appuie sur « Arrêter l’expansion » pour observer ce qui continue d’avancer.\nTu peux aussi utiliser « Aller à l’arrivée ».'
+          : 'Observe les deux dessins. Tu peux faire une pause ou utiliser « Aller à l’arrivée ».');
+        phase = key;
+        entryReady = false;
+        setAction(state.arrived ? 'Revoir les questions' : 'Voir les boutons de l’essai', state.arrived ? '#mission-title' : '#toggle',
+          'Utilise « Lire » pour observer le voyage, ou « Aller à l’arrivée » pour voir directement les mesures et les questions. Les boutons du haut restent tous ouverts.');
+        return;
+      }
       const prefix = state.runId + ':';
       let key;
       let text;
@@ -351,6 +394,17 @@
     },
     finalStage(stage) {
       if (page !== 4) return;
+      if (window.isEchoStudyMode()) {
+        const key = 'study-final-' + stage;
+        if (phase !== key) cancelPending();
+        phase = key;
+        once(key, stage === 3
+          ? 'Voici la solution d’Écho et les idées à retenir.\nCompare-les avec ton cahier. Tu n’as pas besoin de cocher à nouveau les tâches.\nLes boutons « Signal », « Catalogue » et « Distance » te permettent de t’entraîner.'
+          : 'Tu peux refaire cette question pour t’entraîner.\nLes boutons « Signal », « Catalogue », « Distance » et « Bilan et cahier » restent tous ouverts.', {mood: 'thinking'});
+        const targets = ['#echo-shift-title', '#echo-catalogue-title', '#echo-estimate-title', '#echo-report-title'];
+        setAction(stage === 3 ? 'Relire le bilan' : 'Voir la question', targets[stage], 'Clique sur un bouton au-dessus du défi pour choisir une question ou le bilan. Tu peux changer quand tu veux.');
+        return;
+      }
       const messages = [
         ['Défi final : Écho a envoyé 450 nm. On reçoit 675 nm.\nCes mesures sont données pour Écho. Choisis l’explication, puis vérifie ta réponse.', 'Répondre sur le signal', '#echo-shift-title'],
         ['Tu arrives au catalogue.\nCherche deux mesures proches de 675 nm, une plus petite et une plus grande.\nCoche leurs galaxies, puis appuie sur « Vérifier mes deux galaxies ».', 'Voir le catalogue', '#echo-catalogue-title'],
@@ -388,13 +442,13 @@
       setAction(label, target, hints[stage]);
     },
     notebook(done, partial) {
+      if (window.isEchoStudyMode()) return;
       if (page !== 4 || phase !== 'notebook') return;
       const status = done ? 'done' : partial || 'empty';
       if (notebookStatus !== status && (notebookStatus || status !== 'empty')) cancelPending();
       if (done) {
         if (notebookStatus !== status) send(completionMessage(), 'prof', {mood: 'celebrate'});
-        if (window.echoLevel() === 'challenge') setAction('Revoir mon bilan', '#echo-report-title', 'Relis la solution d’Écho et ce que tu as appris. Tu as terminé le niveau le plus avancé.');
-        else setAction('Voir le niveau ' + (window.echoLevel() === 'guided' ? 'Normal' : 'Difficile'), '#echo-level-finish', 'Le bouton pour le niveau suivant se trouve dans le bilan.');
+        setAction('Voir le mode étude', '#echo-study-final', 'Le bouton « Ouvrir le mode étude » se trouve dans le bilan. Tu n’auras plus à débloquer les étapes pour réviser.');
       } else {
         if (partial && notebookStatus !== status) send(partial === 'drawings'
           ? 'Tes dessins sont cochés. Il reste la phrase dans ton cahier.\nOuvre « Revoir le catalogue » et cherche les mesures autour de 600 nm. Puis coche la deuxième tâche.'

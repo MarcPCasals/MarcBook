@@ -1,6 +1,8 @@
 // Only completed investigations are kept. Reopening this tab resumes at the next station.
 (() => {
   const key = 'marcbook-operation-echo-v1';
+  const studyKey = 'marcbook-echo-study-unlocked-v1';
+  const studyPageKey = 'marcbook-echo-study-page-v1';
   const el = id => document.getElementById(id);
   const stations = Array.from(document.querySelectorAll('.echo-route button'));
   const names = ['Sans expansion', 'Avec expansion', 'Arrêt de l’expansion'];
@@ -8,9 +10,16 @@
   const nextLevel = {guided: 'normal', normal: 'challenge'};
   const empty = (level = 'normal', earned = []) => ({started: false, level, earned, flights: [], evidence: [], complete: false, notebook: {drawings: false, transfer: false}});
   let demoFlights = [];
+  let studyFlights = [];
+  let studying = false;
+  let studyView = null;
+  let studyUnlocked = false;
+  try { studyUnlocked = localStorage.getItem(studyKey) === 'true'; } catch { /* Available in memory if storage is disabled. */ }
   const notebookDone = () => game.notebook.drawings && game.notebook.transfer;
+  window.isEchoStudyMode = () => studying && !window.isEchoTeacherMode();
+  window.isEchoFreeMode = () => studying || window.isEchoTeacherMode();
   window.echoLevel = () => window.isEchoTeacherMode() ? el('teacher-level').value : game.level;
-  const flights = () => window.isEchoTeacherMode() ? demoFlights : game.flights;
+  const flights = () => window.isEchoTeacherMode() ? demoFlights : studying ? studyFlights : game.flights;
   window.echoSavedFlights = () => flights().slice();
   window.echoHasComparison = nm => new Set(flights().filter(row => row.start === nm).map(row => row.distance)).size >= 2;
 
@@ -30,13 +39,19 @@
   window.recordEchoFlight = (distance, start, end) => {
     if (page !== 2 || flights().some(row => row.distance === distance && row.start === start)) return;
     flights().push({distance, start, end});
-    if (!window.isEchoTeacherMode()) save();
+    if (!window.isEchoFreeMode()) save();
     renderFlights();
   };
   let game = empty();
   let page = 0;
   let practising = false;
   let studentView = null;
+
+  function unlockStudy() {
+    if (!game.earned.length && !(game.complete && notebookDone())) return;
+    studyUnlocked = true;
+    try { localStorage.setItem(studyKey, 'true'); } catch { /* Keep the unlock for this tab. */ }
+  }
 
   function restore() {
     try {
@@ -68,21 +83,25 @@
   }
   function canOpen(n) {
     return n >= 1 && n <= stations.length &&
-      (window.isEchoTeacherMode() || (game.started && n <= game.evidence.length + 1));
+      (window.isEchoFreeMode() || (game.started && n <= game.evidence.length + 1));
   }
   function refreshRoute() {
     const count = game.evidence.length;
     const teacher = window.isEchoTeacherMode();
-    el('echo-brief').hidden = teacher || game.started;
-    el('echo-header').hidden = !teacher && !game.started;
-    el('echo-journal').hidden = teacher;
+    const free = window.isEchoFreeMode();
+    el('echo-brief').hidden = free || game.started;
+    el('echo-header').hidden = !free && !game.started;
+    el('echo-study-open').hidden = teacher || studying || !studyUnlocked;
+    el('echo-study-panel').hidden = !window.isEchoStudyMode();
+    el('echo-reset').hidden = studying && !teacher;
+    el('echo-journal').hidden = free;
     el('teacher-level-control').hidden = !teacher;
-    el('level-name').textContent = 'Niveau ' + levels[window.echoLevel()];
+    el('level-name').textContent = (window.isEchoStudyMode() ? 'Mode étude · ' : '') + 'Niveau ' + levels[window.echoLevel()];
     const history = game.earned.map(id => levels[id]).join(' · ');
     el('level-history').hidden = !history;
     el('level-history').textContent = 'Niveaux réussis : ' + history;
     const next = nextLevel[game.level];
-    el('echo-level-finish').hidden = teacher || !game.complete || !notebookDone();
+    el('echo-level-finish').hidden = free || !game.complete || !notebookDone();
     el('echo-workspace').hidden = page === 0;
     window.showEchoNotebook(game.notebook, !teacher && notebookDone());
     el('echo-next-level').hidden = !next;
@@ -96,14 +115,14 @@
     el('distance-game').hidden = page !== 4;
     for (const [index, button] of stations.entries()) {
       const n = index + 1;
-      const passed = !teacher && (n === 4 ? game.complete : n <= count);
+      const passed = !free && (n === 4 ? game.complete : n <= count);
       button.disabled = !canOpen(n);
       button.classList.toggle('echo-passed', passed);
       if (page === n) button.setAttribute('aria-current', 'step');
       else button.removeAttribute('aria-current');
-      let status = teacher ? 'Accès libre' : 'À faire';
+      let status = free ? 'Accès libre' : 'À faire';
       if (button.disabled) status = 'Fermée';
-      if (!teacher && !game.started && n === 1) status = 'Départ';
+      if (!free && !game.started && n === 1) status = 'Départ';
       if (page === n) status = 'En cours';
       if (passed) status = n === 4 ? 'Écho trouvée' : 'Réussie';
       button.querySelector('small').textContent = status;
@@ -130,6 +149,9 @@
   function open(n, announce = '', focus = true, resume = null) {
     if (n !== 0 && !canOpen(n)) return;
     page = n;
+    if (studying && !window.isEchoTeacherMode()) {
+      try { sessionStorage.setItem(studyPageKey, String(n)); } catch { /* Navigation also works without storage. */ }
+    }
     practising = resume?.practising ?? false;
     stopClock();
     el('space-extension').open = false;
@@ -138,7 +160,7 @@
     el('echo-transmission').textContent = announce;
     window.echoTutor.enterPage(n);
     if (n === 4) {
-      window.openDistanceGame({completed: !window.isEchoTeacherMode() && game.complete});
+      window.openDistanceGame({completed: !window.isEchoFreeMode() && game.complete, review: resume?.review === true});
       window.echoTutor.notebook(notebookDone(), game.notebook.drawings ? 'drawings' : game.notebook.transfer ? 'transfer' : '');
     } else if (n > 0) {
       if (resume?.flight) resume.flight();
@@ -152,6 +174,38 @@
     }
   }
   const dialog = el('echo-reset-dialog');
+  function enterStudy(n = 1, review = false) {
+    if (!studyUnlocked || studying || window.isEchoTeacherMode()) return;
+    studyView = {
+      page, practising, color: initialNm, distance: initialDistance,
+      journalOpen: el('echo-journal').open,
+      message: el('echo-transmission').textContent,
+      flight: page > 0 && page < 4 ? window.captureEchoFlight() : null
+    };
+    studying = true;
+    studyFlights = game.flights.slice();
+    window.echoTutor.setStudyMode(true);
+    window.setDistanceFreeMode(true);
+    open(n, '', true, {review});
+  }
+  function exitStudy() {
+    if (!studying || window.isEchoTeacherMode()) return;
+    studying = false;
+    try { sessionStorage.removeItem(studyPageKey); } catch { /* Keep playing in memory. */ }
+    window.echoTutor.setStudyMode(false);
+    window.setDistanceFreeMode(false);
+    const resume = studyView;
+    studyView = null;
+    initialDistance = resume.distance;
+    el('initial-distance').value = String(initialDistance);
+    initialNm = resume.color;
+    el('initial-color').value = String(initialNm);
+    open(resume.page, resume.message, true, resume);
+  }
+  el('echo-study-open').addEventListener('click', () => enterStudy());
+  el('echo-study-final').addEventListener('click', () => enterStudy());
+  el('echo-study-exit').addEventListener('click', exitStudy);
+  el('echo-study-bilan').addEventListener('click', () => open(4, '', true, {review: true}));
   document.addEventListener('echo-teacher-change', () => {
     if (dialog.open) dialog.close('cancel');
     dialog.returnValue = '';
@@ -166,12 +220,12 @@
       };
       el('teacher-level').value = game.level;
       demoFlights = [];
-      window.setDistanceTeacherMode(true);
+      window.setDistanceFreeMode(true);
       open(page || 1, 'Choisissez une étape ou la carte d’Écho.');
     } else if (studentView) {
       const resume = studentView;
       studentView = null;
-      window.setDistanceTeacherMode(false);
+      window.setDistanceFreeMode(studying);
       initialDistance = resume.distance;
       el('initial-distance').value = String(initialDistance);
       initialNm = resume.color;
@@ -179,18 +233,18 @@
       open(resume.page, resume.message, false, resume);
     }
   });
-  window.echoStagePassed = n => !window.isEchoTeacherMode() && n <= game.evidence.length && !practising;
+  window.echoStagePassed = n => !window.isEchoFreeMode() && n <= game.evidence.length && !practising;
   window.replayEchoStage = () => {
     if (page < 1 || page > 3) return;
-    practising = !window.isEchoTeacherMode() && page <= game.evidence.length;
+    practising = !window.isEchoFreeMode() && page <= game.evidence.length;
     selectStep(page);
-    el('echo-transmission').textContent = window.isEchoTeacherMode() ? 'Démonstration reprise au début de cette étape.' : 'Tu recommences cette étape. Tu gardes tes preuves.';
+    el('echo-transmission').textContent = window.isEchoStudyMode() ? 'Nouvel essai pour réviser. Ta mission reste enregistrée.' : window.isEchoTeacherMode() ? 'Démonstration reprise au début de cette étape.' : 'Tu recommences cette étape. Tu gardes tes preuves.';
     el('step-title').focus();
   };
-  window.continueEchoGame = () => open(game.evidence.length + 1);
+  window.continueEchoGame = () => open(window.isEchoFreeMode() ? page + 1 : game.evidence.length + 1);
   window.passEchoStage = (n, outcome) => {
     if (page !== n) return;
-    if (window.isEchoTeacherMode()) {
+    if (window.isEchoFreeMode()) {
       open(n + 1, 'Réponse correcte.');
       return;
     }
@@ -209,24 +263,26 @@
     open(n + 1, 'Étape réussie !' + revised + ' ' + next);
   };
   window.addEventListener('echo-final-restarted', () => {
-    if (window.isEchoTeacherMode() || page !== 4 || game.evidence.length !== 3) return;
+    if (window.isEchoFreeMode() || page !== 4 || game.evidence.length !== 3) return;
     game.complete = false;
     save();
     refreshRoute();
     el('echo-transmission').textContent = 'Tu recommences le défi final. Tu gardes tes trois preuves.';
   });
   window.addEventListener('echo-complete', () => {
-    if (window.isEchoTeacherMode() || page !== 4 || game.evidence.length !== 3 || game.complete) return;
+    if (window.isEchoFreeMode() || page !== 4 || game.evidence.length !== 3 || game.complete) return;
     game.complete = true;
     if (notebookDone() && !game.earned.includes(game.level)) game.earned.push(game.level);
+    unlockStudy();
     save();
     refreshRoute();
     el('echo-transmission').textContent = 'Tu as trouvé Écho ! Termine la mission dans ton cahier.';
   });
   document.addEventListener('echo-notebook-change', event => {
-    if (window.isEchoTeacherMode() || page !== 4 || !game.complete) return;
+    if (window.isEchoFreeMode() || page !== 4 || !game.complete) return;
     game.notebook = event.detail;
     if (notebookDone() && !game.earned.includes(game.level)) game.earned.push(game.level);
+    unlockStudy();
     save();
     refreshRoute();
     window.echoTutor.notebook(notebookDone(), game.notebook.drawings ? 'drawings' : game.notebook.transfer ? 'transfer' : '');
@@ -253,7 +309,7 @@
   }
   for (const id of ['initial-color', 'initial-distance']) {
     el(id).addEventListener('change', () => {
-      if (!window.isEchoTeacherMode()) save();
+      if (!window.isEchoFreeMode()) save();
     });
   }
   el('level-choice').addEventListener('submit', event => {
@@ -261,7 +317,7 @@
     startLevel(new FormData(event.currentTarget).get('level'));
   });
   el('echo-next-level').addEventListener('click', () => {
-    if (game.complete && notebookDone() && !window.isEchoTeacherMode()) startLevel(nextLevel[game.level]);
+    if (game.complete && notebookDone() && !window.isEchoFreeMode()) startLevel(nextLevel[game.level]);
   });
   el('teacher-level').addEventListener('change', () => {
     if (window.isEchoTeacherMode()) open(page);
@@ -293,6 +349,10 @@
   });
   window.startEchoCampaign = () => {
     restore();
+    unlockStudy();
     open(game.started ? game.evidence.length + 1 : 0, '', false);
+    let studyPage;
+    try { studyPage = Number(sessionStorage.getItem(studyPageKey)); } catch { /* Start on the mission if storage is disabled. */ }
+    if ([1, 2, 3, 4].includes(studyPage)) enterStudy(studyPage, studyPage === 4);
   };
 })();
