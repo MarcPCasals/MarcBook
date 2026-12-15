@@ -969,6 +969,7 @@ function startTyping(){
   if(pending[0]!==item)return;
   stopTyping();pending.shift();
   if(relevant(item)){
+   if(item.id.startsWith('saving-'))item.text=savingNote()+' '+context.task;
    if(item.once){s.seen??={};s.seen[item.id]=true}
    compactText=item.text;
    const stamp=new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
@@ -1122,9 +1123,16 @@ function place(n){
  if(paper())return n===1?'Carnet · p. 1 · premier avis':n===5?'Carnet · p. 2 · tableau':n===6?'Carnet · p. 2 · en bas':n===7?'Carnet · p. 3 · cartes':'Relis p. 1 · écris p. 3';
  return n===5?'À l’écran · cases sous les textes':'À l’écran · dans l’activité'
 }
+function savingNote(){
+ if(!stored)return 'Le site ne peut pas enregistrer ton travail. Avant de fermer, clique sur « Télécharger ma copie ».';
+ return paper()?'Je garde automatiquement ta progression et tes cases cochées ici. Tes réponses restent sur papier.':'J’enregistre automatiquement tes réponses sur cet appareil, même si tu n’as pas fini ta phrase.'
+}
 function helpForStep(hint,ca){
  const n=s.n;
- if(n===0&&s.mode)return [paper()?'Lis le journal ici. Ensuite, ouvre ton carnet à la page 1 pour écrire.':'Utilise « Mon parcours » pour garder une copie. À la fin, télécharge ton texte.',paper()?'Llegeix el diari a la pantalla. Després obre el carnet per la pàgina 1.':'Escriu a la pantalla i descarrega el text al final.'];
+ if(n===0&&s.mode){
+  if(!stored)return [savingNote(),'La feina no es desa. Abans de tancar, clica « Télécharger ma copie ».'];
+  return ['Pour continuer plus tard, ouvre cette page avec le même profil sur le même appareil. Clique sur « Reprendre ici ».',paper()?'Deso automàticament el progrés i les caselles marcades en aquest dispositiu. Guarda el carnet amb les respostes.':'Deso automàticament les respostes en aquest dispositiu, fins i tot a mitja frase.']
+ }
  if(n===1&&s.first)return ['',paper()?'Ja tens el primer parer al carnet. Continua cap al diari.':'Ja has desat el primer parer. Continua cap al diari.'];
  if(n===2){
   if(s.verified)return ['','Ja tens els tres errors. Continua amb AEMRC.'];
@@ -1176,11 +1184,11 @@ function coach(task,where,hint,ca){
  if(resume){
   $('#quick').hidden=true;$('#place').hidden=true;
   react('return');
-  say('Bon retour ! Clique sur « Reprendre ici » pour continuer ton activité.');
+  say('Bon retour ! J’ai retrouvé ta progression. Clique sur « Reprendre ici » pour continuer.');
   return;
  }
  const a=s.n;
- if(a===0)task=s.mode?(s.hi?'Garde le même support et reviens à ton premier avis.':paper()?'Clique sur « Commencer ». Lis le journal ici. Garde le carnet fermé pendant la lecture.':'On travaille à l’écran ! Clique sur « Commencer ».'): 'Choisis où tu veux écrire. Dans ton carnet ou sur l’écran ? Une seule fois, ça suffit !';
+ if(a===0)task=s.mode?(s.hi?'Garde le même support et reviens à ton premier avis.':paper()?'Clique sur « Commencer ». Lis le journal, carnet fermé.':'Clique sur « Commencer ».'): 'Choisis où tu veux écrire. Dans ton carnet ou sur l’écran ? Une seule fois, ça suffit !';
  if(a===1)task=s.first?'Relis le journal et ton premier avis.':paper()?'Lis les 3 paragraphes ici. Ouvre la page 1 et cache le tableau. Entoure ton avis. Écris ta raison ou ta question. Puis coche la case ici.':'Lis les trois paragraphes. Clique sur les mots violets pour les traduire. Puis donne ton avis sous l’article.';
  if(a===2&&!s.verified)task=s.guided?'Niveau facile. Clique sur les trois phrases soulignées. Pour revenir au niveau normal, utilise le bouton sous mes messages.':'Clique sur une phrase fausse par paragraphe. Le bouton « Passer au niveau facile » souligne les phrases à choisir.';
  if(a===2&&s.checked&&!s.verified){
@@ -1224,7 +1232,11 @@ function coach(task,where,hint,ca){
   }
   if(a===0&&!s.mode)once('welcomePiu','Salut ! Moi, c’est Piu. Je vais t’aider à vérifier les infos du journal.');
 
-  say(task,'task');
+  // If Commencer cancels the first cue, include it when the journal opens.
+  const noteId='saving-'+s.mode;
+  const explain=s.mode&&((a===0&&!s.hi)||(a===1&&!s.first&&s.hi===1))&&!s.seen?.[noteId];
+  if(explain)say(savingNote()+' '+task,noteId,true);
+  else say(task,'task');
   showLatest();
  }
  updatePanel();
