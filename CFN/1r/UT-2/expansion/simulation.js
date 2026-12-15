@@ -236,6 +236,7 @@ function stopClock() {
 function pause() {
   stopClock();
   updateControls();
+  window.echoSaveNow?.();
 }
 function flightLimit() {
   return step === 3 && freezeTime === null ? predictionTime() : arrivalTime();

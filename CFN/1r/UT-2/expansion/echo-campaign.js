@@ -93,9 +93,10 @@
     saveTimer = setTimeout(flushSave, 150);
   }
   window.echoGameSnapshot = () => { flushSave(); return JSON.parse(JSON.stringify(game)); };
+  window.echoSaveNow = flushSave;
   window.pauseEchoSaving = active => { restoring = active; window.echoImporting = active; clearTimeout(saveTimer); if (active) stopClock(); };
   for (const type of ['input', 'change', 'click', 'submit']) document.addEventListener(type, event => {
-    if (event.target.closest('#echo-workspace, #echo-header, #level-choice')) save();
+    if (event.target.closest('#echo-workspace, #echo-header, #level-choice')) flushSave();
   });
   document.addEventListener('echo-teacher-open', flushSave);
   window.addEventListener('pagehide', flushSave);
@@ -192,7 +193,7 @@
       destination.scrollIntoView({block: 'start'});
       if (n === 0) el('level-choice').querySelector('input').focus({preventScroll: true});
     }
-    save();
+    flushSave();
   }
   const dialog = el('echo-reset-dialog');
   function enterStudy(n = 1, review = false) {
