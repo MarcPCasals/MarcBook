@@ -1,11 +1,44 @@
 (() => {
   const el = id => document.getElementById(id);
   const words = new Map(Array.from(el('word-list').children, entry => [entry.dataset.word, entry]));
-  function showWords(help, keys) {
-    const list = document.createElement('dl');
-    for (const key of keys) list.append(words.get(key).cloneNode(true));
-    help.replaceChildren(help.querySelector('summary'), list);
+  const numbers = new Map([...words.keys()].map((key, index) => [key, index + 1]));
+  function numberedWords(keys, compact = false) {
+    const list = document.createElement('ol');
+    list.className = 'numbered-lexicon';
+    for (const key of keys) {
+      const entry = words.get(key);
+      const row = document.createElement('li');
+      row.value = numbers.get(key);
+      row.dataset.word = key;
+      const definition = document.createElement('dl');
+      const term = entry.querySelector('dt').cloneNode(true);
+      term.lang = 'fr';
+      const number = document.createElement('span');
+      number.className = 'lexicon-number';
+      number.textContent = row.value;
+      number.setAttribute('aria-hidden', 'true');
+      term.prepend(number);
+      definition.append(term);
+      for (const meaning of entry.querySelectorAll(compact ? 'dd[lang="ca"]' : 'dd')) definition.append(meaning.cloneNode(true));
+      row.append(definition);
+      list.append(row);
+    }
+    return list;
   }
+  function showWords(help, keys) {
+    help.replaceChildren(help.querySelector('summary'), numberedWords(keys));
+  }
+  const fullList = numberedWords([...words.keys()]);
+  fullList.id = 'word-list';
+  el('word-list').replaceWith(fullList);
+  const lexicon = el('prof-lexicon');
+  const lexiconList = numberedWords([...words.keys()], true);
+  lexicon.append(lexiconList);
+  const rows = new Map(Array.from(lexiconList.children, row => {
+    row.tabIndex = -1;
+    row.id = 'lexicon-' + row.dataset.word;
+    return [row.dataset.word, row];
+  }));
   for (const help of document.querySelectorAll('[data-words]')) {
     showWords(help, help.dataset.words.split(' '));
   }
@@ -60,8 +93,12 @@
       button.type = 'button';
       button.className = 'science-term';
       button.dataset.term = forms.get(match[0].toLocaleLowerCase('fr'));
-      button.setAttribute('aria-haspopup', 'dialog');
-      button.setAttribute('aria-controls', 'term-dialog');
+      const inActivity = node.parentElement.closest('#echo-workspace');
+      button.setAttribute('aria-controls', inActivity ? 'prof-lexicon' : 'term-dialog');
+      if (!inActivity) button.setAttribute('aria-haspopup', 'dialog');
+      // Keep the counters' text unchanged; the visual reference is added in CSS.
+      button.dataset.number = numbers.get(button.dataset.term);
+      button.setAttribute('aria-label', match[0] + ' · aide ' + button.dataset.number);
       button.textContent = match[0];
       result.append(original.slice(end, match.index), button);
       end = match.index + match[0].length;
@@ -101,12 +138,70 @@
     termDialog.style.left = left + 'px';
     termDialog.style.top = Math.max(gap, Math.min(top, lowerEdge)) + 'px';
   }
+  let lexiconPaused = false;
+  let followLatest = false;
+  const chatLog = el('prof-messages');
+  function rememberChatPosition() {
+    followLatest = chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight < 55;
+  }
+  lexicon.querySelector('summary').addEventListener('click', () => {
+    if (!lexicon.open) rememberChatPosition();
+  });
+  function pauseForLexicon() {
+    if (lexiconPaused) return;
+    lexiconPaused = true;
+    document.dispatchEvent(new Event('echo-word-open'));
+  }
+  function closeLexicon(returnFocus = false) {
+    if (!lexicon.open && !lexiconPaused) return;
+    lexicon.open = false;
+    rows.forEach(row => row.classList.remove('selected'));
+    if (lexiconPaused) {
+      lexiconPaused = false;
+      document.dispatchEvent(new Event('echo-word-close'));
+    }
+    if (returnFocus && source?.isConnected) {
+      source.focus({preventScroll: true});
+      if (matchMedia('(max-width:700px)').matches) source.scrollIntoView({block: 'center'});
+    }
+    source = null;
+  }
+  lexicon.addEventListener('toggle', () => {
+    if (lexicon.open) {
+      pauseForLexicon();
+      if (followLatest) chatLog.scrollTop = chatLog.scrollHeight;
+    }
+    else if (lexiconPaused) closeLexicon(true);
+  });
+  el('prof-action').addEventListener('click', () => closeLexicon(), true);
+  new MutationObserver(() => closeLexicon()).observe(el('prof-context'), {childList: true});
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && lexicon.open && !termDialog.open && !dialog.open) {
+      event.preventDefault();
+      closeLexicon(true);
+    }
+  });
   document.addEventListener('click', event => {
     const button = event.target.closest('.science-term');
     if (!button) return;
     source = button;
     const entry = words.get(button.dataset.term);
-    el('term-title').textContent = entry.querySelector('dt').textContent;
+    if (button.getAttribute('aria-controls') === 'prof-lexicon' && !el('echo-workspace').hidden) {
+      if (!lexicon.open) rememberChatPosition();
+      pauseForLexicon();
+      lexicon.open = true;
+      const row = rows.get(button.dataset.term);
+      rows.forEach(item => item.classList.toggle('selected', item === row));
+      function align() {
+        lexiconList.scrollTop = row.offsetTop - (lexiconList.clientHeight - row.offsetHeight) / 2;
+      }
+      align();
+      row.focus({preventScroll: true});
+      if (matchMedia('(max-width:700px)').matches) lexicon.scrollIntoView({block: 'center'});
+      requestAnimationFrame(align);
+      return;
+    }
+    el('term-title').textContent = numbers.get(button.dataset.term) + ' · ' + entry.querySelector('dt').textContent;
     const meaning = entry.querySelector('dd[lang="ca"]');
     el('term-meaning').replaceChildren(...Array.from(meaning.childNodes, node => node.cloneNode(true)));
     document.dispatchEvent(new Event('echo-word-open'));
