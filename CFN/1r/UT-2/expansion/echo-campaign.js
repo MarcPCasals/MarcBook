@@ -5,6 +5,7 @@
   const studyPageKey = 'marcbook-echo-study-page-v1';
   const el = id => document.getElementById(id);
   const stations = Array.from(document.querySelectorAll('.echo-route button'));
+  const plan = el('echo-plan');
   const names = ['Sans expansion', 'Avec expansion', 'Arrêt de l’expansion'];
   const levels = {guided: 'Facile', normal: 'Normal', challenge: 'Difficile'};
   const nextLevel = {guided: 'normal', normal: 'challenge'};
@@ -112,6 +113,7 @@
     const free = window.isEchoFreeMode();
     el('echo-brief').hidden = free || game.started;
     el('echo-header').hidden = !free && !game.started;
+    document.querySelector('.echo-route').hidden = el('echo-header').hidden;
     el('echo-study-open').hidden = teacher || studying || !studyUnlocked;
     el('echo-study-panel').hidden = !window.isEchoStudyMode();
     el('echo-reset').hidden = studying && !teacher;
@@ -329,9 +331,25 @@
     window.resetDistanceGame();
     resetSettings();
     save();
-    open(1, 'Niveau ' + levels[level] + '. Étape 1. Observe la lumière.');
+    open(1);
     if (newMission) window.resetEchoWordReferences();
   }
+  function showPlan(level, starting) {
+    if (playing) pause();
+    el('plan-level').textContent = 'Piu · Niveau ' + levels[level];
+    el('plan-comparison').textContent = level === 'challenge'
+      ? 'Compare deux voyages avec la même couleur et deux distances différentes.'
+      : 'Compte les cases entre A et B avant et après le voyage.';
+    el('plan-cancel').hidden = !starting;
+    el('plan-continue').textContent = starting ? 'Commencer l’étape 1' : 'Retour à mon activité';
+    plan.returnValue = '';
+    plan.addEventListener('close', () => {
+      if (starting && plan.returnValue === 'continue') startLevel(level);
+    }, {once: true});
+    plan.showModal();
+    plan.scrollTop = 0;
+  }
+  el('echo-plan-open').addEventListener('click', () => showPlan(window.echoLevel(), false));
   for (const id of ['initial-color', 'initial-distance']) {
     el(id).addEventListener('change', () => {
       if (!window.isEchoFreeMode()) save();
@@ -339,7 +357,7 @@
   }
   el('level-choice').addEventListener('submit', event => {
     event.preventDefault();
-    startLevel(new FormData(event.currentTarget).get('level'));
+    showPlan(new FormData(event.currentTarget).get('level'), true);
   });
   el('echo-next-level').addEventListener('click', () => {
     if (game.complete && notebookDone() && !window.isEchoFreeMode()) startLevel(nextLevel[game.level]);

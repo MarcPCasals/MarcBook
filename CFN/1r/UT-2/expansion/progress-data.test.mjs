@@ -29,6 +29,12 @@ test('The final challenge and the two notebook confirmations survive export and 
   assert.equal(saved.view.final.min, '5');
   assert.equal(saved.view.final.max, '8');
 });
+test('The additional model definition does not displace the last glossary reference', () => {
+  const references = Array.from({length: 15}, (_, index) => ['term-' + index, 'guide:phrase:' + index]);
+  references[1] = ['modele', 'echo-brief:trois modèles:6'];
+  const saved = parseBackup(JSON.stringify(makeBackup(base(), [], {references})));
+  assert.deepEqual(saved.reading.references, references);
+});
 test('Bad files are rejected before they can replace progress', () => {
   for (const json of ['bad JSON', '{}', '{"format":"other","version":2}', JSON.stringify({format:'marcbook-operation-echo',version:9})]) assert.throws(() => parseBackup(json));
   assert.throws(() => normaliseGame({...base(), evidence: [{start: 450, end: NaN}]}));

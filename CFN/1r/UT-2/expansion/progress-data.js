@@ -46,7 +46,7 @@
   function makeBackup(game, piu = [], reading = {}) {
     return {format, version: 2, savedAt: new Date().toISOString(), game: normaliseGame(game),
       piu: Array.isArray(piu) ? piu.slice(-80).filter(item => object(item) && ['prof', 'student'].includes(item.sender)).map(item => ({sender: item.sender, text: text(item.text, 2500), mood: text(item.mood, 30), at: text(item.at, 40)})) : [],
-      reading: {large: reading.large === true, references: Array.isArray(reading.references) ? reading.references.slice(0, 14).filter(row => Array.isArray(row) && row.length === 2 && row.every(item => typeof item === 'string')).map(([key, place]) => [text(key, 30), text(place)]) : []}};
+      reading: {large: reading.large === true, references: Array.isArray(reading.references) ? reading.references.slice(0, 30).filter(row => Array.isArray(row) && row.length === 2 && row.every(item => typeof item === 'string')).map(([key, place]) => [text(key, 30), text(place)]) : []}};
   }
   function parseBackup(json) {
     if (typeof json !== 'string' || json.length > 524288) throw new Error('Fichier trop grand');

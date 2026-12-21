@@ -10,9 +10,11 @@ function tripDuration() {
   return Math.expm1(Math.log(expansionFactor) * initialDistance / referenceDistance) / expansionRate;
 }
 function predictionTime() { return tripDuration() * .6; }
+// The third experiment starts mid-flight, before the planned stop.
+function initialTime() { return step === 3 ? tripDuration() * .4 : 0; }
 const steps = [
   {
-    title: 'La lumière avance, sans expansion',
+    title: 'Un Univers sans expansion',
     instructions: [
       'Appuie sur « Lire ».',
       'En haut, suis la petite onde entre les galaxies.',
@@ -21,7 +23,7 @@ const steps = [
     ]
   },
   {
-    title: 'La lumière avance et l’espace s’agrandit',
+    title: 'Un Univers en expansion',
     instructions: [
       'Au départ, compte les cases entre A et B.',
       'Appuie sur « Lire ».',
@@ -252,9 +254,14 @@ function frame(stamp) {
 }
 function play() {
   if (playing) return;
+  const starting = time === initialTime();
   playing = true;
   previousFrame = null;
   updateControls();
+  // A direct click on Lire should frame both drawings, just like Piu's shortcut.
+  if (starting && get('wave').getBoundingClientRect().bottom > innerHeight) {
+    get('toggle').closest('.flight-tools').scrollIntoView({block: 'start'});
+  }
   frameId = requestAnimationFrame(frame);
 }
 function selectStep(next) {
@@ -262,9 +269,7 @@ function selectStep(next) {
   stopReviewed = false;
   step = next;
   runId++;
-  // Start the thought experiment mid-flight, leaving a visible wavelength
-  // increase already in place and ample travel after the prediction.
-  time = step === 3 ? tripDuration() * .4 : 0;
+  time = initialTime();
   freezeTime = null;
   get('result').textContent = '';
   get('point-feedback').textContent = '';

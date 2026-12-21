@@ -6,7 +6,8 @@
   const trials = {
     1: {
       title: 'Mesurer la longueur d’onde',
-      scene: 'Dans ce premier essai, l’espace garde la même taille. Tu peux commencer avec la lumière bleue.',
+      scene: 'Dans ce premier modèle, la distance entre les galaxies reste la même. Tu pourras comparer cet essai avec le suivant.',
+      inquiry: 'Le voyage seul peut-il changer la distance entre deux crêtes ?',
       forecast: 'À l’arrivée, la longueur d’onde sera…',
       predictions: [['smaller', 'plus petite'], ['same', 'la même'], ['larger', 'plus grande']],
       expected: () => 'same',
@@ -26,7 +27,8 @@
     },
     2: {
       title: 'Observer les cases et choisir le bon appareil',
-      scene: 'L’espace grandit entre les galaxies. Choisis la distance au départ. Tu peux refaire un essai avec la même couleur.',
+      scene: 'Dans ce deuxième modèle, l’espace grandit entre les galaxies.',
+      inquiry: 'Compare avec le premier voyage. Que se passe-t-il entre les deux crêtes ?',
       forecast: 'À ton avis, quel appareil peut détecter la lumière à l’arrivée ?',
       predictions: [['visible', 'La caméra pour la lumière visible'], ['infrared', 'Le capteur infrarouge']],
       expected: state => state.infrared ? 'infrared' : 'visible',
@@ -46,7 +48,8 @@
     },
     3: {
       title: 'Chercher la distance d’Écho',
-      scene: 'Imagine que l’espace arrête de grandir pendant le voyage de la lumière.',
+      scene: 'Dans ce troisième modèle, tu peux arrêter l’expansion pendant le voyage.',
+      inquiry: 'Que fait la lumière après l’arrêt de l’expansion ?',
       forecast: 'À ton avis, quelle valeur en nm vas-tu lire à l’arrivée ?',
       predictions: [['initial', 'La valeur de départ'], ['frozen', 'La valeur au moment de l’arrêt'], ['larger', 'Une valeur plus grande qu’à l’arrêt']],
       expected: () => 'frozen',
@@ -152,6 +155,7 @@
     get('mission-prediction').querySelector('summary').firstChild.nodeValue = flight.step === 3 ? 'Mon idée avant l’arrêt ' : 'Mon idée avant le voyage ';
     get('mission-prediction').querySelector('summary span').textContent = '(si tu veux)';
     get('mission-scene').textContent = trial.scene;
+    get('mission-inquiry').textContent = trial.inquiry;
     get('mission-question').textContent = trial.forecast;
     setOptions('mission-guesses', 'mission-guess', trial.predictions);
     get('mission-title').textContent = `Épreuve ${flight.step} · ${trial.title}`;

@@ -296,12 +296,13 @@
       if (!next || next === 4) { transitionText = ''; return; }
       const intros = [
         '',
-        'Salut ! Moi, c’est Piu.\nTu réponds sur l’écran. Garde ton cahier pour le bilan final.\nAppuie sur « Lire ». Observe la lumière et les deux crêtes.',
-        'Étape 2 : l’espace va grandir.\nCompte les cases entre A et B. Puis appuie sur « Lire ». Tu les recompteras à l’arrivée.',
-        'Étape 3 : appuie sur « Lire », puis « Arrêter l’expansion ».\nObserve ce qui continue d’avancer.'
+        'On commence sans expansion.\nLis le nombre en nm au départ. Puis appuie sur « Lire ».',
+        'On change de modèle. Cette fois, l’espace grandit.\nCompte les cases entre A et B. Appuie sur « Lire ». Compte-les à nouveau à l’arrivée.',
+        'Et si on arrêtait l’expansion en plein voyage ?\nAppuie sur « Lire », puis sur « Arrêter l’expansion ». Observe la lumière.'
       ];
-      if (!teacher) intros[1] = 'Salut ! Moi, c’est Piu.\nTa partie se garde toute seule. Reviens sur cet appareil avec le même navigateur.\nTu réponds sur l’écran. Le cahier, c’est pour la fin.\nAppuie sur « Lire ». Observe la lumière et les deux crêtes.';
-      if (window.echoLevel() === 'challenge') intros[2] = 'Étape 2 : fais deux voyages avec la même couleur et deux distances différentes.\nCommence par « Lire ».';
+      if (window.echoLevel() === 'guided') intros[1] = 'On commence sans expansion.\nLe rond et le losange marquent deux crêtes. Lis le nombre en nm. Appuie sur « Lire ».';
+      if (!teacher) intros[1] = 'Salut, c’est Piu !\nTa partie se garde toute seule sur cet appareil, dans ce navigateur.\n' + intros[1];
+      if (window.echoLevel() === 'challenge') intros[2] = 'Cette fois, l’espace grandit.\nFais deux voyages avec la même couleur et deux distances différentes. Commence par « Lire ».';
       const text = (transitionText ? transitionText + '\n' : '') + intros[next];
       send(text, 'prof', {kind: 'context', mood: transitionText ? 'proud' : next === 1 ? 'hello' : 'working'});
       transitionText = '';
@@ -360,13 +361,14 @@
       } else if (state.playing) {
         key = state.frozen ? 'frozen' : 'playing';
         text = state.frozen
-          ? 'L’expansion est arrêtée. La lumière continue son voyage.\nRegarde si la mesure en nm change encore. Attends son arrivée.'
+          ? 'L’expansion est arrêtée.\nObserve la petite onde. Regarde si la mesure en nm change encore.'
           : 'Le voyage est lancé.\nSuis la petite onde en haut. En bas, compare la séparation entre les deux crêtes. Tu peux faire une pause pour observer.';
       } else if (state.canPredict) {
         key = 'ready';
         // The entry message already contains the next action. Do not repeat it.
         if (entryReady) seen.add(prefix + key);
-        if (window.echoLevel() === 'guided' && state.step !== 3) once(prefix + 'guided', get('guided-tip').querySelector('p').textContent, {kind: 'context', mood: 'thinking'});
+        // The first guided hint is part of the greeting so it cannot scroll it away.
+        if (window.echoLevel() === 'guided' && state.step === 2) once(prefix + 'guided', get('guided-tip').querySelector('p').textContent, {kind: 'context', mood: 'thinking'});
         text = 'Appuie sur « Lire ».\nSi tu veux, fais d’abord une prédiction dans « Mon idée avant le voyage ».';
         if (state.step === 3) text = 'La lumière est déjà en chemin.\nAppuie sur « Lire », puis sur « Arrêter l’expansion ».';
       } else {
