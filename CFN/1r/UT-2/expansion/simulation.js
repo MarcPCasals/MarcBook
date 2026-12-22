@@ -128,7 +128,7 @@ function draw() {
   if (get('hue').textContent !== color.name) get('hue').textContent = color.name;
   const arrived = time >= arrivalTime();
   window.drawMeasurements({step, initialNm, nm, scale, freezeNm: frozenWavelength(), arrived, initialSpacing, firstX, runId});
-  if (step === 2 && arrived) positionTargets(firstX, spacing);
+  if (step === 2) positionTargets(firstX, spacing);
 }
 
 function frozenWavelength() {
@@ -164,6 +164,10 @@ for (const pair of targetPairs) {
     if (target.hidden) return;
     if (event.target !== target) {
       get('point-feedback').textContent = pair.hint;
+      return;
+    }
+    if (time < arrivalTime()) {
+      if (pair.target === 'point-space') window.echoInspectStart();
       return;
     }
     target.setAttribute('aria-pressed', 'true');
@@ -213,7 +217,9 @@ function updateControls() {
   }
   const needsComparison = step === 2 && finished && !window.isEchoFreeMode()
     && window.echoLevel() === 'challenge' && !window.echoHasComparison(initialNm);
-  get('point-wave').hidden = get('point-space').hidden = step !== 2 || !finished || needsComparison;
+  get('point-space').hidden = step !== 2 || !finished || needsComparison;
+  get('point-wave').hidden = get('point-space').hidden || (window.echoFirstVisit(step) &&
+    window.echoLevel() !== 'challenge' && get('point-space').getAttribute('aria-pressed') !== 'true');
   get('space-extension').hidden = !(step === 2 && finished);
   if (step === 1 && finished) {
     get('result').textContent = `À l’arrivée, l’écart entre les crêtes est de ${nm} nm.`;
@@ -225,7 +231,7 @@ function updateControls() {
   }
   get('wave').setAttribute('aria-label', 'Deux crêtes voisines. Longueur d’onde mesurée : ' + nm + ' nanomètres.');
   const canPredict = !playing && !finished && (step === 3 ? freezeTime === null : time === 0);
-  window.updateMission({step, initialDistance, initialNm, nm, runId, playing, waiting, arrived: finished, frozen: freezeTime !== null,
+  window.updateMission({step, initialDistance, initialNm, nm, runId, playing, waiting, arrived: finished, frozen: freezeTime !== null, atStart: time === initialTime() && !playing && freezeTime === null,
     freezeNm: frozenWavelength(), infrared: nm > 700,
     canPredict, stagePassed: window.echoStagePassed(step), pointsFound: pointsFound(), stopReviewed});
 }
@@ -264,7 +270,7 @@ function play() {
   }
   frameId = requestAnimationFrame(frame);
 }
-function selectStep(next) {
+function selectStep(next, restoring = false) {
   stopClock();
   stopReviewed = false;
   step = next;
@@ -304,8 +310,10 @@ function selectStep(next) {
   }));
   get('step-count').textContent = 'Étape ' + step + ' sur 3';
   get('scenario').hidden = get('freeze').hidden = step !== 3;
-  resize();
-  updateControls();
+  if (!restoring) {
+    resize();
+    updateControls();
+  }
 }
 function resize() {
   waveWidth = get('wave').getBoundingClientRect().width;
@@ -325,18 +333,19 @@ window.restoreEchoFlight = saved => {
   initialDistance = [2, 3, 4].includes(saved.initialDistance) ? saved.initialDistance : 4;
   get('initial-color').value = String(initialNm);
   get('initial-distance').value = String(initialDistance);
-  selectStep(saved.step);
+  selectStep(saved.step, true);
   freezeTime = Number.isFinite(saved.freezeTime) ? Math.max(0, Math.min(saved.freezeTime, tripDuration())) : null;
   time = Number.isFinite(saved.time) ? Math.max(0, Math.min(saved.time, flightLimit())) : time;
   stopReviewed = saved.stopReviewed === true && time >= arrivalTime();
   targetPairs.forEach((item, i) => get(item.target).setAttribute('aria-pressed', saved.pressed?.[i] === true ? 'true' : 'false'));
   get('drawing-help').open = saved.guideExpanded === true;
   get('stage-words').open = saved.wordsExpanded === true;
-  draw();
+  window.restoreEchoMission(saved.mission);
+  resize();
   updateControls();
+  resize();
   get('space-extension').open = saved.extensionOpen === true;
   window.restoreEchoReview(saved.review);
-  window.restoreEchoMission(saved.mission);
 };
 window.captureEchoFlight = () => {
   const saved = window.echoFlightSnapshot();
@@ -353,12 +362,16 @@ get('teacher-arrival').addEventListener('click', () => {
   get('mission-title').focus();
 });
 get('initial-color').addEventListener('change', event => {
+  if (window.echoFirstVisit(step)) window.keepEchoPrediction();
   initialNm = Number(event.target.value);
-  selectStep(step);
+  if (window.echoStagePassed(step)) window.replayEchoStage();
+  else selectStep(step);
 });
 get('initial-distance').addEventListener('change', event => {
+  if (window.echoFirstVisit(step)) window.keepEchoPrediction();
   initialDistance = Number(event.target.value);
-  selectStep(step);
+  if (window.echoStagePassed(step)) window.replayEchoStage();
+  else selectStep(step);
 });
 get('restart').addEventListener('click', window.replayEchoStage);
 get('toggle').addEventListener('click', () => {

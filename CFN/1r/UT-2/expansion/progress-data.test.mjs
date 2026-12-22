@@ -10,6 +10,36 @@ test('Old tab-only progress migrates without losing proofs or completed levels',
   assert.deepEqual(saved.evidence, [{start: 450, end: 450, distance: 4}]);
   assert.deepEqual(saved.earned, ['guided']);
 });
+test('Introduction and plan resume at the level selected before the first flight', () => {
+  const game = {...base(), started: false, intro: 2, chosen: 'guided', planOpen: true};
+  const saved = parseBackup(JSON.stringify(makeBackup(game))).game;
+  assert.equal(saved.intro, 2);
+  assert.equal(saved.chosen, 'guided');
+  assert.equal(saved.planOpen, true);
+  const old = normaliseGame(base());
+  assert.equal(old.intro, 0);
+  assert.equal(old.chosen, null);
+});
+test('Revisiting a proof keeps the active experiment, its observation and unanswered question', () => {
+  const trip = {step: 2, initialDistance: 3, initialNm: 530, pressed: [true, true],
+    mission: {guess: 'unsure', observed: true, question: 2, reading: '71', answers: [['mission-cell-count', 'more'], ['mission-cell-width', 'same']]}};
+  const game = {...base(), evidence: [{start: 450, end: 450}], visits: [null, trip, {step: 3}], view: {page: 1}};
+  const saved = parseBackup(JSON.stringify(makeBackup(game))).game;
+  assert.equal(saved.view.page, 1);
+  assert.equal(saved.visits[1].mission.guess, 'unsure');
+  assert.equal(saved.visits[1].mission.observed, true);
+  assert.equal(saved.visits[1].mission.question, 2);
+  assert.equal(saved.visits[1].mission.reading, '71');
+  assert.deepEqual(saved.visits[1].mission.answers, trip.mission.answers);
+  assert.equal(saved.visits[2], null);
+});
+test('The comparison is saved separately from the signal answer', () => {
+  const game = {...base(), evidence: [{start: 450, end: 450}, {start: 450, end: 675}, {start: 450, end: 580}],
+    view: {page: 4, final: {stage: 0, compared: true, checked: []}}};
+  const saved = parseBackup(JSON.stringify(makeBackup(game))).game;
+  assert.equal(saved.view.final.compared, true);
+  assert.deepEqual(saved.view.final.checked, []);
+});
 test('A JSON round trip keeps an unfinished measurement, prediction and selected answer', () => {
   const game = {...base(), view: {page: 1, flight: {step: 1, time: 4.625, initialNm: 530, initialDistance: 2, freezeTime: null,
     mission: {reading: '530', guess: 'same', answers: [['mission-proof', 'stationary-gap']]}}}};

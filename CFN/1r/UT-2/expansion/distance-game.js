@@ -20,6 +20,9 @@
       <button type="button" data-final-stage="2" aria-controls="echo-estimate">3 · Distance</button>
       <button type="button" data-final-stage="3" aria-controls="echo-report">Bilan et cahier</button>
     </div>
+    <details id="echo-notes" hidden><summary>Revoir mes preuves et mes réponses</summary>
+      <ul id="echo-notes-list"></ul>
+    </details>
     <form id="echo-shift">
       <h3 id="echo-shift-title" tabindex="-1">1 sur 3 · Compare les trois modèles</h3>
       <p>Dans les trois modèles, la lumière avance. Que devient l’écart entre les crêtes ?</p>
@@ -28,7 +31,16 @@
         <li><strong>2 · Avec expansion</strong>Départ → arrivée<span id="echo-proof-second"></span></li>
         <li><strong>3 · Après l’arrêt</strong>Arrêt → arrivée<span id="echo-proof-stop"></span></li>
       </ol>
-      <h3>Le signal d’Écho</h3>
+      <div id="echo-compare" hidden>
+        <p><strong>Dans quel modèle le nombre en nm augmente-t-il entre les deux mesures affichées ?</strong></p>
+        <div role="group" aria-label="Choisis un modèle">
+          <button type="button" data-proof="1">Modèle 1</button>
+          <button type="button" data-proof="2">Modèle 2</button>
+          <button type="button" data-proof="3">Modèle 3</button>
+        </div>
+      </div>
+      <div id="echo-signal">
+      <h3 id="echo-signal-title" tabindex="-1">Le signal d’Écho</h3>
       <ol class="instruction-points echo-signal">
         <li>Lis la mesure au <strong>départ</strong>. <span>${signal.emitted} nm · bleu</span></li>
         <li>Compare avec la mesure à <strong>l’arrivée</strong>. <span>${signal.received} nm · rouge</span></li>
@@ -43,6 +55,7 @@
       </fieldset>
       <p id="echo-final-tip" hidden>Un coup de pouce · Repense aux deux dessins de l’étape 2. Qu’est-ce qui a grandi en même temps que l’écart entre les crêtes ?</p>
       <button id="echo-check-shift">Vérifier ma réponse</button>
+      </div>
     </form>
 
     <form id="echo-refs" hidden>
@@ -139,7 +152,14 @@
             <li><strong>Au départ.</strong> Dessine une onde avec deux crêtes.</li>
             <li><strong>À l’arrivée.</strong> Dessine la même onde après l’expansion.</li>
             <li>Sur chaque dessin, trace une flèche d’une crête à l’autre. Écris « longueur d’onde » sous la flèche.</li>
-            <li><strong>Une nouvelle galaxie.</strong> Sa raie passe de ${signal.emitted} nm à <strong>600 nm</strong>. Ouvre « Revoir le catalogue ».</li>
+          </ol>
+          <div id="echo-notebook-checks">
+            <label><input type="checkbox" id="echo-notebook-drawings"> J’ai fait les deux dessins et leurs flèches dans mon cahier.</label>
+          </div>
+          <div id="echo-transfer">
+          <h3 id="echo-transfer-title" tabindex="-1">Une nouvelle galaxie</h3>
+          <ol class="instruction-points">
+            <li>Sa raie passe de ${signal.emitted} nm à <strong>600 nm</strong>. Ouvre « Revoir le catalogue ».</li>
             <li>Dans ton cahier, complète la phrase avec les nombres du tableau.</li>
           </ol>
           <p class="echo-sentence">« 600 nm est entre … nm et … nm. Ma galaxie est donc entre … et … milliards d’années-lumière. »</p>
@@ -149,10 +169,9 @@
               <tbody>${references.map(ref => `<tr><th scope="row">${ref.name}</th><td>${ref.received} nm</td><td>${ref.distance}</td></tr>`).join('')}</tbody>
             </table>
           </details>
-          <div id="echo-notebook-checks">
-            <p>Coche chaque tâche quand tu l’as faite dans ton cahier.</p>
-            <label><input type="checkbox" id="echo-notebook-drawings"> J’ai fait les deux dessins et leurs flèches dans mon cahier.</label>
+          <div id="echo-transfer-check">
             <label><input type="checkbox" id="echo-notebook-transfer"> J’ai complété la phrase pour la nouvelle galaxie dans mon cahier.</label>
+          </div>
           </div>
         </section>
       </div>
@@ -175,6 +194,31 @@
   const shortcuts = Array.from(teacherNav.querySelectorAll('button'));
   let stage = 0;
   let studentDraft = null;
+  let compared = false;
+
+  function notebookTasks() {
+    const free = window.isEchoFreeMode?.();
+    get('notebook-checks').hidden = get('transfer-check').hidden = window.isEchoStudyMode?.() === true;
+    get('transfer').hidden = !free && !get('notebook-drawings').checked && !get('notebook-transfer').checked;
+  }
+
+  function previousAnswers() {
+    const proofs = window.echoProofs?.() || [];
+    get('notes').hidden = stage === 0 || proofs.length !== 3;
+    if (get('notes').hidden) return;
+    const lines = [
+      'Sans expansion · ' + proofs[0].start + ' → ' + proofs[0].end + ' nm.',
+      'Avec expansion · ' + proofs[1].start + ' → ' + proofs[1].end + ' nm.',
+      'De l’arrêt à l’arrivée · ' + proofs[2].end + ' → ' + proofs[2].end + ' nm.',
+      'Écho · ' + signal.emitted + ' → ' + signal.received + ' nm. L’espace a grandi pendant le voyage.'
+    ];
+    if (stage >= 2) lines.push('Catalogue · ' + lower.name + ' (' + lower.received + ' nm) et ' + upper.name + ' (' + upper.received + ' nm).');
+    get('notes-list').replaceChildren(...lines.map(text => {
+      const li = document.createElement('li');
+      li.textContent = text;
+      return li;
+    }));
+  }
 
   function compareModels() {
     const [first, second, stop] = window.echoProofs?.() ?? [];
@@ -242,15 +286,35 @@
     if (stage === 0 || stage === 2) compareModels();
     const needsExplanation = stage === 3 && showExplanation();
     get('title').textContent = window.isEchoStudyMode?.() ? 'Mode étude · Le défi d’Écho' : stage === 3 ? 'Écho localisée · Ton bilan' : 'Défi final · Où est Écho ?';
-    get('notebook-checks').hidden = window.isEchoStudyMode?.() === true;
+    notebookTasks();
+    previousAnswers();
+    const compare = stage === 0 && !compared && level !== 'challenge' && window.echoProofs?.().length === 3;
+    get('compare').hidden = !compare;
+    get('signal').hidden = Boolean(compare);
+    get('signal').querySelector('fieldset').disabled = Boolean(compare);
+    get('retry-final').hidden = stage === 0 && !window.isEchoFreeMode?.();
     for (const [index, panel] of panels.entries()) panel.hidden = index !== stage;
     for (const [index, button] of shortcuts.entries()) {
       if (index === stage) button.setAttribute('aria-current', 'step');
       else button.removeAttribute('aria-current');
     }
     feedback.textContent = '';
-    window.echoTutor.finalStage(stage, needsExplanation);
+    if (compare) {
+      window.echoTutor.guide('compare-proofs', 'Voici tes 3 preuves. Dans quelle carte le nombre en nm augmente-t-il ?\nClique sur le bouton de ce modèle.', 'Comparer les 3 preuves', '#echo-shift-title',
+        'Compare les nombres avant et après chaque flèche. Pour le modèle 3, compare seulement l’arrêt et l’arrivée.', 'thinking');
+    } else window.echoTutor.finalStage(stage, needsExplanation);
   }
+  get('compare').addEventListener('click', event => {
+    const model = event.target.closest('button')?.dataset.proof;
+    if (!model || stage !== 0 || get('compare').hidden) return;
+    if (model !== '2') {
+      feedback.textContent = 'Dans cette carte, les deux nombres sont égaux. Cherche la carte où le deuxième nombre est plus grand.';
+      return;
+    }
+    compared = true;
+    showStage(0);
+    window.echoReveal(get('signal'));
+  });
   for (const button of shortcuts) {
     button.addEventListener('click', () => {
       if (!window.isEchoFreeMode?.() || teacherNav.hidden || game.hidden) return;
@@ -260,11 +324,12 @@
   }
   function advance() {
     showStage(stage + 1);
-    headings[stage].focus();
+    headings[stage].focus({preventScroll: true});
+    headings[stage].scrollIntoView({block: 'start'});
   }
   get('shift').addEventListener('submit', event => {
     event.preventDefault();
-    if (stage !== 0 || game.hidden) return;
+    if (stage !== 0 || game.hidden || get('signal').hidden) return;
     if (!get('shift-longer').checked) {
       feedback.textContent = get('shift-travel').checked
         ? 'Repense à l’étape 3. Après l’arrêt, la lumière avance encore. Que devient sa longueur d’onde ?'
@@ -309,6 +374,7 @@
   });
 
   function clearFinal() {
+    compared = false;
     for (const form of game.querySelectorAll('form')) form.reset();
     get('notebook-drawings').checked = get('notebook-transfer').checked = false;
     for (const help of game.querySelectorAll('details')) help.open = false;
@@ -333,7 +399,7 @@
     get('retry-note').hidden = active;
     if (active) {
       studentDraft = {
-        stage, feedback: feedback.textContent,
+        stage, compared, feedback: feedback.textContent,
         min: get('min').value, max: get('max').value,
         checked: Array.from(game.querySelectorAll('input:checked')),
         openHelp: Array.from(game.querySelectorAll('details[open]'))
@@ -346,6 +412,7 @@
     for (const help of studentDraft.openHelp) help.open = true;
     get('min').value = studentDraft.min;
     get('max').value = studentDraft.max;
+    compared = studentDraft.compared;
     showStage(studentDraft.stage);
     feedback.textContent = studentDraft.feedback;
     studentDraft = null;
@@ -360,6 +427,7 @@
   };
   window.echoDistanceSnapshot = () => ({
     stage: studentDraft?.stage ?? stage,
+    compared: studentDraft?.compared ?? compared,
     min: studentDraft?.min ?? get('min').value,
     max: studentDraft?.max ?? get('max').value,
     checked: (studentDraft?.checked ?? Array.from(game.querySelectorAll('input:checked'))).map(input => [input.id, input.name, input.value])
@@ -372,19 +440,23 @@
     for (const input of game.querySelectorAll('input')) {
       input.checked = saved.checked?.some(row => row[0] === input.id && row[1] === input.name && row[2] === input.value) === true;
     }
+    compared = saved.compared === true || Boolean(get('shift').querySelector('input:checked'));
     showStage(saved.stage);
   };
   window.showEchoNotebook = (notebook, done) => {
     if (window.isEchoFreeMode?.()) return;
     get('notebook-drawings').checked = notebook.drawings;
     get('notebook-transfer').checked = notebook.transfer;
+    notebookTasks();
     if (stage === 3) get('title').textContent = done ? 'Mission accomplie · Le bilan d’Écho' : 'Écho localisée · Ton bilan';
   };
   for (const id of ['notebook-drawings', 'notebook-transfer']) {
     get(id).addEventListener('change', () => {
+      notebookTasks();
       document.dispatchEvent(new CustomEvent('echo-notebook-change', {detail: {
         drawings: get('notebook-drawings').checked, transfer: get('notebook-transfer').checked
       }}));
+      if (id === 'notebook-drawings' && get(id).checked && !get('notebook-transfer').checked) window.echoReveal(get('transfer'));
     });
   }
   window.resetDistanceGame = () => {

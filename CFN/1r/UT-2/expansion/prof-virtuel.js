@@ -15,7 +15,6 @@
   let highlighted;
   let feedbackReady = false;
   let entryReady = false;
-  let transitionText = '';
 
   function save() {
     if (teacher || studying || window.echoImporting) return;
@@ -149,9 +148,22 @@
     get('prof-action').textContent = label;
     get('prof-action').disabled = !target;
     get('prof-location').textContent = target === '#echo-reason-title' ? 'À expliquer à voix haute'
-      : target === '#echo-notebook-title' ? 'À faire dans ton cahier' : 'À faire sur cet écran';
+      : ['#echo-notebook-title', '#echo-transfer-title'].includes(target) ? 'À faire dans ton cahier' : 'À faire sur cet écran';
   }
+  window.echoReveal = (element, focus = true) => {
+    if (!element || !element.checkVisibility()) return;
+    element.classList.remove('echo-reveal');
+    const rect = element.getBoundingClientRect();
+    element.classList.add('echo-reveal');
+    if (rect.top < 8 || rect.bottom > innerHeight - 10) {
+      element.scrollIntoView({block: rect.height > innerHeight * .7 ? 'start' : 'center'});
+    }
+    if (!focus) return;
+    if (!element.matches('button, input, select, a, summary, [tabindex]')) element.tabIndex = -1;
+    element.focus({preventScroll: true});
+  };
   function pointTo(target) {
+    if (target === '#mission-guesses') get('mission-prediction').open = true;
     const element = typeof target === 'string' ? document.querySelector(target) : target;
     if (!element || !element.checkVisibility()) return;
     highlighted?.classList.remove('prof-target');
@@ -160,7 +172,7 @@
     highlighted = element;
     const showExperiment = ['toggle', 'freeze', 'space-figure'].includes(element.id);
     const scrollTarget = showExperiment ? element.closest('.instrument').querySelector('.flight-tools') : element;
-    const alignTop = showExperiment || element.matches('#mission-title, #echo-shift-title, #echo-catalogue-title, #echo-estimate-title, #echo-reason-title, #echo-notebook-title, #echo-report-title');
+    const alignTop = showExperiment || element.matches('#mission-title, #echo-shift-title, #echo-catalogue-title, #echo-estimate-title, #echo-reason-title, #echo-notebook-title, #echo-report-title, #echo-transfer-title, #echo-signal-title');
     scrollTarget.scrollIntoView({block: alignTop ? 'start' : 'center', behavior: 'instant'});
     if (!element.matches('button, input, select, a, [tabindex]')) element.tabIndex = -1;
     element.focus({preventScroll: true});
@@ -234,7 +246,9 @@
         if (id === 'stop-feedback' && (!text || text.startsWith('Oui.') || text.startsWith('La lumière a avancé.'))) return;
         if (element.checkVisibility()) {
           const observation = element.dataset.tutorTarget;
-          feedback(text, observation || target, element.dataset.tutorLabel || 'Revoir ma réponse', observation ? target : null);
+          const currentQuestion = id === 'mission-feedback' && document.querySelector('#mission-questions > li:not([hidden]):not(.answered)');
+          const retry = currentQuestion || target;
+          feedback(text, observation || retry, element.dataset.tutorLabel || 'Revoir ma réponse', observation ? retry : null);
         }
       }).observe(element, {childList: true, subtree: true, attributes: true, attributeFilter: ['data-tutor-revision']});
     }
@@ -273,7 +287,6 @@
       seen.clear();
       notebookStatus = '';
       entryReady = false;
-      transitionText = '';
       react('hello');
       phase = '';
       page = 0;
@@ -292,23 +305,28 @@
       get('prof-context').textContent = teacher ? 'Démonstration' : next === 4 ? 'Le défi d’Écho' : 'Étape ' + next + ' sur 3';
       if (window.isEchoStudyMode()) {
         get('prof-context').textContent = 'Mode étude · Accès libre';
-        transitionText = '';
         if (next > 0 && next < 4) send('Tu peux réviser librement.\nChoisis une couleur et une distance, puis lance un essai avec « Lire ».\nPour changer d’étape, utilise les boutons en haut. « Revoir le bilan et le cahier » ouvre le résumé.', 'prof', {kind: 'context', mood: 'hello'});
         return;
       }
-      if (!next || next === 4) { transitionText = ''; return; }
+      if (!next || next === 4 || !teacher) return;
       const intros = [
         '',
         'Sans expansion, le voyage suffit-il à changer la lumière ?\nLis le nombre en nm. Appuie sur « Lire ». Compare à l’arrivée.',
         'Cette fois, l’espace grandit.\nCompte les cases entre A et B. Appuie sur « Lire ». Compte à nouveau à l’arrivée.',
         'Est-ce le voyage ou l’expansion qui écarte les crêtes ?\nAppuie sur « Lire », puis sur « Arrêter l’expansion ». Que fait la lumière ?'
       ];
-      if (!teacher) intros[1] = 'Salut, c’est Piu ! Ta partie se garde toute seule ici, dans ce navigateur.\n' + intros[1];
       if (window.echoLevel() === 'guided') intros[2] = 'L’espace grandit. Lis « Entre A et B ». Compte aussi les parties de case.\nAppuie sur « Lire ». Compare à l’arrivée.';
       if (window.echoLevel() === 'challenge') intros[2] = 'Cette fois, l’espace grandit.\nFais deux voyages avec la même couleur et deux distances différentes. Commence par « Lire ».';
-      const text = (transitionText ? transitionText + '\n' : '') + intros[next];
-      send(text, 'prof', {kind: 'context', mood: transitionText ? 'proud' : next === 1 ? 'hello' : 'working'});
-      transitionText = '';
+      send(intros[next], 'prof', {kind: 'context', mood: next === 1 ? 'hello' : 'working'});
+    },
+    guide(key, text, label, target, hint, mood = 'working') {
+      if (!page || phase === key) return;
+      cancelPending();
+      phase = key;
+      entryReady = false;
+      highlighted?.classList.remove('prof-target');
+      send(text, 'prof', {mood});
+      setAction(label, target, hint || text);
     },
     flight(state, task) {
       if (!page || page === 4) return;
@@ -369,7 +387,7 @@
       } else if (state.canPredict) {
         key = 'ready';
         // The entry message already contains the next action. Do not repeat it.
-        if (entryReady) seen.add(prefix + key);
+        if (entryReady && teacher) seen.add(prefix + key);
         text = 'Appuie sur « Lire ».\nSi tu veux, fais d’abord une prédiction dans « Mon idée avant le voyage ».';
         if (state.step === 3) text = 'La lumière est déjà en chemin.\nAppuie sur « Lire », puis sur « Arrêter l’expansion ».';
       } else {
@@ -384,12 +402,6 @@
       entryReady = false;
       phase = key;
       setAction(label, target, hint);
-    },
-    stagePassed(stage, proof) {
-      // Campaign entry follows immediately. Send conclusion and next action
-      // together, so one checkpoint produces one message.
-      transitionText = stage === 1 ? 'Sans expansion, la lumière avance. La mesure reste à ' + proof.end + ' nm.'
-        : stage === 2 ? 'Les crêtes se sont écartées, de ' + proof.start + ' à ' + proof.end + ' nm.' : '';
     },
     finalStage(stage, needsExplanation = false) {
       if (page !== 4) return;
@@ -411,13 +423,13 @@
         ['Compare les 3 modèles. Quand les crêtes se sont-elles écartées ? Et après l’arrêt ?\nPour Écho, on passe de 450 à 675 nm. Choisis une explication et vérifie.', 'Comparer les 3 modèles', '#echo-shift-title'],
         ['Compare la même raie. Plus la galaxie est loin, plus le nombre en nm est grand à l’arrivée.\nCoche les galaxies juste avant et juste après 675 nm. Vérifie.', 'Voir le catalogue', '#echo-catalogue-title'],
         [departure + '\nPour Écho, on cherche la distance à l’arrivée.\nÉcris les deux distances du tableau. Puis place Écho sur la carte.', 'Voir les distances', '#echo-estimate-title'],
-        ['Dans ton cahier, fais les deux dessins avec les flèches.\nPuis complète la phrase pour la nouvelle galaxie.\nCoche chaque tâche à l’écran quand tu l’as faite.', 'Voir le travail de cahier', '#echo-notebook-title']
+        ['Prends ton cahier. Dessine l’onde au départ, puis à l’arrivée. Ajoute les flèches.\nCoche la case sous les dessins pour découvrir la nouvelle galaxie.', 'Voir les dessins à faire', '#echo-notebook-title']
       ];
       const hints = [
         'Repense aux essais. Que devenait la séparation entre les crêtes quand l’espace grandissait ? Compare avec l’essai où tu as arrêté l’expansion.',
         'Lis la colonne « Mesure à l’arrivée ». Cherche la valeur juste plus petite que 675 nm. Coche sa galaxie. Puis cherche la valeur juste plus grande et coche aussi sa galaxie.',
         'Lis la colonne « Distance ». Écris uniquement les nombres dans les cases « Petite valeur » et « Grande valeur ».',
-        'Commence par les deux dessins. Sur le second, montre des crêtes plus espacées. Pour la phrase, ouvre « Revoir le catalogue ». Cherche les mesures juste avant et juste après 600 nm.'
+        'Dessine deux crêtes. Sur le second dessin, espace-les davantage. Ajoute les flèches, puis coche la case sur ton écran.'
       ];
       const level = window.echoLevel();
       if (level === 'guided') {
@@ -429,6 +441,9 @@
         messages[2][0] = departure + '\nIci, estime la distance à l’arrivée. Écris les deux limites. Réponds à la question sur les couleurs, puis place Écho.';
         messages[2][1] = 'Répondre au défi';
         hints[2] = 'Pour les distances, utilise le tableau.\nPour la question en plus, repense à tes deux voyages avec la même couleur de départ. Quelle donnée permettait de comparer les signaux ?';
+      }
+      if (stage === 0 && get('echo-compare').hidden && level !== 'challenge' && experiment) {
+        messages[0] = ['Dans le modèle 2, les crêtes se sont écartées. Et après l’arrêt, dans le modèle 3 ?\nPour Écho, on passe de 450 à 675 nm. Choisis une explication et vérifie.', 'Voir le signal d’Écho', '#echo-signal-title'];
       }
       if (needsExplanation) {
         messages[3] = ['Écho est entre 5 et 8 milliards d’années-lumière à l’arrivée !\n« Le voyage seul étire la lumière. » Quel essai montre le contraire ?\nExplique à voix haute. Puis clique sur ton essai.', 'Voir la question orale', '#echo-reason-title'];
@@ -467,7 +482,8 @@
           transfer: 'Il reste les deux dessins. Dessine deux crêtes au départ, puis deux crêtes plus espacées à l’arrivée. Ajoute une flèche entre les crêtes et écris « longueur d’onde ».'
         };
         const hint = remainingHints[partial] || 'Commence par les deux dessins et leurs flèches. Pour la phrase, ouvre « Revoir le catalogue » et compare les mesures avec 600 nm.';
-        setAction('Terminer mon cahier', '#echo-notebook-title', hint);
+        setAction(partial === 'drawings' ? 'Voir la nouvelle galaxie' : 'Voir les dessins à faire',
+          partial === 'drawings' ? '#echo-transfer-title' : '#echo-notebook-title', hint);
       }
       notebookStatus = status;
     }

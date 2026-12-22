@@ -12,6 +12,7 @@
   function mission(value = {}) {
     if (!object(value)) value = {};
     return {guess: text(value.guess, 128), reading: text(value.reading, 20), expanded: value.expanded === true,
+      observed: value.observed === true, question: integer(value.question, 0, 3),
       vocabularyOpen: value.vocabularyOpen === true, answers: pairs(value.answers), feedback: text(value.feedback),
       feedbackTarget: text(value.feedbackTarget, 80), feedbackLabel: text(value.feedbackLabel, 100)};
   }
@@ -29,6 +30,12 @@
     if (!object(saved) || typeof saved.started !== 'boolean' || !levels.includes(saved.level) || !Array.isArray(saved.evidence) || saved.evidence.length > 3 || !saved.evidence.every(proof)) throw new Error('Partie invalide');
     const evidence = saved.evidence.map(row => ({start: row.start, end: row.end, distance: [2, 3, 4].includes(row.distance) ? row.distance : 4}));
     const game = {version: 2, started: saved.started, level: saved.level,
+      intro: integer(saved.intro, 0, 2), chosen: levels.includes(saved.chosen) ? saved.chosen : null,
+      planOpen: saved.planOpen === true,
+      visits: [1, 2, 3].map(n => {
+        const trip = flight(saved.visits?.[n - 1]);
+        return trip?.step === n && n <= evidence.length + 1 ? trip : null;
+      }),
       earned: levels.filter(id => Array.isArray(saved.earned) && saved.earned.includes(id)), evidence,
       complete: saved.complete === true && evidence.length === 3,
       oralModel: evidence.length === 3 && [1, 3].includes(saved.oralModel) ? saved.oralModel : null,
@@ -40,7 +47,8 @@
       const trip = flight(saved.view.flight);
       game.view = {page, practising: saved.view.practising === true,
         flight: trip?.step === page ? trip : null,
-        final: object(saved.view.final) ? {stage: integer(saved.view.final.stage, 0, 3), min: text(saved.view.final.min, 20), max: text(saved.view.final.max, 20), checked: pairs(saved.view.final.checked, 3)} : null};
+        final: object(saved.view.final) ? {stage: integer(saved.view.final.stage, 0, 3), compared: saved.view.final.compared === true,
+          min: text(saved.view.final.min, 20), max: text(saved.view.final.max, 20), checked: pairs(saved.view.final.checked, 3)} : null};
     }
     return game;
   }

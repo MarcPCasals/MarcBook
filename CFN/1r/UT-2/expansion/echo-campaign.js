@@ -9,7 +9,7 @@
   const names = ['Sans expansion', 'Avec expansion', 'Arrêt de l’expansion'];
   const levels = {guided: 'Facile', normal: 'Normal', challenge: 'Difficile'};
   const nextLevel = {guided: 'normal', normal: 'challenge'};
-  const empty = (level = 'normal', earned = []) => ({started: false, level, earned, flights: [], evidence: [], complete: false, oralModel: null, notebook: {drawings: false, transfer: false}});
+  const empty = (level = 'normal', earned = []) => ({started: false, level, earned, flights: [], evidence: [], visits: [], intro: 0, chosen: null, complete: false, oralModel: null, notebook: {drawings: false, transfer: false}});
   let demoFlights = [];
   let studyFlights = [];
   let studying = false;
@@ -45,6 +45,7 @@
   };
   let game = empty();
   window.echoProofs = () => window.isEchoFreeMode() ? [] : game.evidence.map(row => ({...row}));
+  window.echoFirstVisit = n => !window.isEchoFreeMode() && game.started && n === game.evidence.length + 1;
   window.echoOralModel = () => window.isEchoFreeMode() ? null : game.oralModel;
   let page = 0;
   let practising = false;
@@ -82,6 +83,8 @@
     game.view = {page, practising,
       flight: page > 0 && page < 4 ? window.echoFlightSnapshot() : null,
       final: window.echoDistanceSnapshot()};
+    if (game.view.flight && !practising) game.visits[page - 1] = game.view.flight;
+    game.planOpen = !game.started && plan.open;
     game.version = 2;
     try {
       localStorage.setItem(key, JSON.stringify(game));
@@ -109,11 +112,45 @@
     return n >= 1 && n <= stations.length &&
       (window.isEchoFreeMode() || (game.started && n <= game.evidence.length + 1));
   }
+  function showIntro() {
+    el('intro-goal').hidden = game.intro < 1;
+    el('intro-choices').hidden = game.intro !== 1;
+    el('intro-prep').hidden = el('level-choice').hidden = game.intro < 2;
+    el('echo-start').hidden = !game.chosen;
+    for (const input of el('level-choice').querySelectorAll('input')) input.checked = input.value === game.chosen;
+    el('intro-instruction').textContent = [
+      'Clique sur « galaxie » pour essayer l’aide en catalan. Puis ferme l’aide.',
+      'Lis la mission. Choisis ce que tu dois trouver.',
+      game.chosen ? 'Ouvre le plan de la mission.' : 'Prépare ton cahier. Choisis ton niveau.'
+    ][game.intro];
+  }
+  el('echo-brief').addEventListener('click', event => {
+    if (game.intro || !event.target.closest('[data-term="galaxie"]')) return;
+    game.intro = 1;
+    showIntro();
+    flushSave();
+    el('term-dialog').addEventListener('close', () => el('intro-title').focus(), {once: true});
+  });
+  el('intro-colour').addEventListener('click', () => {
+    el('intro-instruction').textContent = 'On a déjà reçu la lumière. Que manque-t-il sur la carte ? Essaie encore.';
+  });
+  el('intro-distance').addEventListener('click', () => {
+    game.intro = 2;
+    showIntro();
+    el('level-choice').querySelector('input').focus();
+    flushSave();
+  });
+  el('level-choice').addEventListener('change', event => {
+    game.chosen = event.target.value;
+    showIntro();
+    flushSave();
+  });
   function refreshRoute() {
     const count = game.evidence.length;
     const teacher = window.isEchoTeacherMode();
     const free = window.isEchoFreeMode();
     el('echo-brief').hidden = free || game.started;
+    if (!el('echo-brief').hidden) showIntro();
     el('echo-header').hidden = !free && !game.started;
     document.querySelector('.echo-route').hidden = el('echo-header').hidden;
     el('echo-study-open').hidden = teacher || studying || !studyUnlocked;
@@ -189,13 +226,14 @@
       window.echoTutor.notebook(notebookDone(), game.notebook.drawings ? 'drawings' : game.notebook.transfer ? 'transfer' : '');
     } else if (n > 0) {
       if (resume?.flight) resume.flight();
+      else if (!window.isEchoFreeMode() && game.visits[n - 1]) window.restoreEchoFlight(game.visits[n - 1]);
       else selectStep(n);
       if (focus) el('step-title').focus({preventScroll: true});
     }
     if (focus) {
       const destination = n === 0 ? el('echo-brief') : el('echo-workspace');
       destination.scrollIntoView({block: 'start'});
-      if (n === 0) el('level-choice').querySelector('input').focus({preventScroll: true});
+      if (n === 0) el('echo-brief').querySelector('button:not([hidden])')?.focus({preventScroll: true});
     }
     flushSave();
   }
@@ -268,8 +306,8 @@
     el('echo-transmission').textContent = window.isEchoStudyMode() ? 'Nouvel essai pour réviser. Ta mission reste enregistrée.' : window.isEchoTeacherMode() ? 'Démonstration reprise au début de cette étape.' : 'Tu recommences cette étape. Tu gardes tes preuves.';
     el('step-title').focus();
   };
-  window.continueEchoGame = () => open(window.isEchoFreeMode() ? page + 1 : game.evidence.length + 1);
-  window.passEchoStage = (n, outcome) => {
+  window.continueEchoGame = () => open(page + 1);
+  window.passEchoStage = n => {
     if (page !== n) return;
     if (window.isEchoFreeMode()) {
       open(n + 1, 'Réponse correcte.');
@@ -278,16 +316,16 @@
     if (!practising && game.evidence.length + 1 !== n) return;
     const proof = evidenceForCurrentFlight(n);
     if (!proof) return;
-    window.echoTutor.stagePassed(n, proof);
     if (practising) {
       open(n + 1, 'Étape réussie à nouveau !');
       return;
     }
     game.evidence.push(proof);
-    save();
-    const next = n < 3 ? 'Tu passes à l’étape ' + (n + 1) + '.' : 'La carte d’Écho est ouverte.';
-    const revised = outcome?.revised ? ' Ta mesure t’a aidé à changer de réponse.' : '';
-    open(n + 1, 'Étape réussie !' + revised + ' ' + next);
+    refreshRoute();
+    el('echo-transmission').textContent = 'Étape réussie ! Tu as gagné une preuve.';
+    updateControls();
+    flushSave();
+    window.echoReveal(el('mission-proof-card'));
   };
   window.addEventListener('echo-final-restarted', () => {
     if (window.isEchoFreeMode() || page !== 4 || game.evidence.length !== 3) return;
@@ -355,9 +393,11 @@
     plan.returnValue = '';
     plan.addEventListener('close', () => {
       if (starting && plan.returnValue === 'continue') startLevel(level);
+      else if (starting) flushSave();
     }, {once: true});
     plan.showModal();
     plan.scrollTop = 0;
+    if (starting) flushSave();
   }
   el('echo-plan-open').addEventListener('click', () => showPlan(window.echoLevel(), false));
   for (const id of ['initial-color', 'initial-distance']) {
@@ -367,7 +407,7 @@
   }
   el('level-choice').addEventListener('submit', event => {
     event.preventDefault();
-    showPlan(new FormData(event.currentTarget).get('level'), true);
+    if (game.intro === 2 && game.chosen) showPlan(game.chosen, true);
   });
   el('echo-next-level').addEventListener('click', () => {
     if (game.complete && notebookDone() && !window.isEchoFreeMode()) startLevel(nextLevel[game.level]);
@@ -409,6 +449,7 @@
     if (view?.final) window.restoreEchoDistance(view.final);
     const destination = view ? view.page : game.started ? game.evidence.length + 1 : 0;
     open(destination, '', false, {practising: view?.practising, flight: view?.flight ? () => window.restoreEchoFlight(view.flight) : null});
+    if (!game.started && game.planOpen && game.chosen) showPlan(game.chosen, true);
     restoring = false;
     flushSave();
     let studyPage;

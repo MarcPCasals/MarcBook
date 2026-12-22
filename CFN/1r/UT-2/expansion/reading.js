@@ -108,7 +108,9 @@
     for (const match of original.matchAll(termPattern)) {
       const term = forms.get(match[0].toLocaleLowerCase('fr'));
       const place = (node.parentElement.closest('[id]')?.id || 'main') + ':' + original + ':' + match.index;
-      if ((references.has(term) && references.get(term) !== place) || activeReferences.get(term)?.isConnected) continue;
+      // The first glossary action must also work with word references from older backups.
+      const welcome = term === 'galaxie' && node.parentElement.closest('#echo-brief');
+      if ((!welcome && references.has(term) && references.get(term) !== place) || activeReferences.get(term)?.isConnected) continue;
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'science-term';
