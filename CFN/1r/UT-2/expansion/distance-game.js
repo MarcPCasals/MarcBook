@@ -20,10 +20,15 @@
       <button type="button" data-final-stage="2" aria-controls="echo-estimate">3 · Distance</button>
       <button type="button" data-final-stage="3" aria-controls="echo-report">Bilan et cahier</button>
     </div>
-    <p id="echo-final-brief">Tu as tes trois preuves. Maintenant, utilise la lumière d’Écho pour trouver sa place sur la carte.</p>
-
     <form id="echo-shift">
-      <h3 id="echo-shift-title" tabindex="-1">1 sur 3 · Le signal d’Écho</h3>
+      <h3 id="echo-shift-title" tabindex="-1">1 sur 3 · Compare les trois modèles</h3>
+      <p>Dans les trois modèles, la lumière avance. Que devient l’écart entre les crêtes ?</p>
+      <ol class="echo-proofs">
+        <li><strong>1 · Sans expansion</strong>Départ → arrivée<span id="echo-proof-first"></span></li>
+        <li><strong>2 · Avec expansion</strong>Départ → arrivée<span id="echo-proof-second"></span></li>
+        <li><strong>3 · Après l’arrêt</strong>Arrêt → arrivée<span id="echo-proof-stop"></span></li>
+      </ol>
+      <h3>Le signal d’Écho</h3>
       <ol class="instruction-points echo-signal">
         <li>Lis la mesure au <strong>départ</strong>. <span>${signal.emitted} nm · bleu</span></li>
         <li>Compare avec la mesure à <strong>l’arrivée</strong>. <span>${signal.received} nm · rouge</span></li>
@@ -43,7 +48,8 @@
     <form id="echo-refs" hidden>
       <h3 id="echo-catalogue-title" tabindex="-1">2 sur 3 · Compare les galaxies</h3>
       <div id="echo-catalogue">
-        <p>Tu compares la même raie pour toutes les galaxies. Au départ, elle est toujours à ${signal.emitted} nm.</p>
+        <p>Les nm mesurent l’écart entre les crêtes. Pour situer Écho, compare sa lumière à celle des galaxies du catalogue.</p>
+        <p>Compare la même raie. Au départ, elle est toujours à ${signal.emitted} nm.</p>
         <details class="echo-word word-help" data-words="raie spectre"><summary>Raie, spectre · <span lang="ca">Ajuda en català</span></summary></details>
         <fieldset>
           <legend>La mesure d’Écho est de <strong>${signal.received} nm</strong>.</legend>
@@ -63,7 +69,8 @@
 
     <form id="echo-estimate" hidden>
       <h3 id="echo-estimate-title" tabindex="-1">3 sur 3 · La distance d’Écho</h3>
-      <p>Ces galaxies envoient la même raie au départ. Plus la galaxie est loin, plus cette raie arrive avec une grande longueur d’onde.</p>
+      <p id="echo-departure"></p>
+      <p>L’espace a grandi pendant le voyage. Le catalogue donne les distances <strong>à l’arrivée</strong>. Pour la même raie, plus la galaxie est loin, plus la longueur d’onde reçue est grande.</p>
       <table>
         <caption>Distances au moment où la lumière arrive (arrondies)</caption>
         <thead><tr><th scope="col">Galaxie</th><th scope="col">Mesure reçue</th><th scope="col">Distance <small>(milliards d’années-lumière)</small></th></tr></thead>
@@ -94,10 +101,9 @@
 
     <p id="echo-feedback" role="status"></p>
     <div id="echo-report" hidden>
-      <h3 id="echo-report-title" tabindex="-1">Écho est entre ${lower.distance} et ${upper.distance} milliards d’années-lumière de l’observatoire.</h3>
+      <h3 id="echo-report-title" tabindex="-1">À l’arrivée, Écho est entre ${lower.distance} et ${upper.distance} milliards d’années-lumière de l’observatoire.</h3>
       <p>Pour Écho, la longueur d’onde passe de <strong>${signal.emitted} nm</strong> au départ à <strong>${signal.received} nm</strong> à l’arrivée.</p>
       <p>${signal.received} nm est entre ${lower.received} nm (${lower.name}) et ${upper.received} nm (${upper.name}). Sur la carte du jeu, Écho est donc plus loin que ${lower.name} et plus proche que ${upper.name}.</p>
-      <p>Cette distance est celle du jeu au moment où la lumière arrive à l’observatoire.</p>
       <figure class="echo-map" aria-label="Carte des distances dans le jeu">
         <figcaption>Distance en milliards d’années-lumière</figcaption>
         <div class="echo-axis">
@@ -108,7 +114,19 @@
       </figure>
       <div id="echo-level-finish" hidden><p id="echo-level-message"></p><button type="button" id="echo-study-final">Ouvrir le mode étude</button> <button type="button" id="echo-next-level"></button> <a class="mission-link" href="#echo-notebook-title">Revoir le travail de cahier</a></div>
       <div class="echo-bilan">
-        <section aria-labelledby="echo-lessons"><h3 id="echo-lessons">Ce que tu as observé</h3>
+        <section id="echo-reason" aria-labelledby="echo-reason-title">
+          <h3 id="echo-reason-title" tabindex="-1">À toi de l’expliquer à voix haute</h3>
+          <p>Un élève dit « La lumière s’étire juste parce qu’elle voyage longtemps. »</p>
+          <p id="echo-oral-question"><strong>Quel essai lui montrerais-tu ?</strong> Explique ce que tu as vu. Puis clique sur cet essai.</p>
+          <p id="echo-oral-tip" hidden>Tu peux commencer par « Dans l’essai …, la lumière … et les crêtes … »</p>
+          <div id="echo-models" role="group" aria-label="L’essai que j’ai expliqué">
+            <button type="button" data-model="1">1 · Sans expansion</button>
+            <button type="button" data-model="2">2 · Avec expansion</button>
+            <button type="button" data-model="3">3 · Arrêt de l’expansion</button>
+          </div>
+          <p id="echo-oral-feedback" role="status"></p>
+        </section>
+        <section id="echo-summary" aria-labelledby="echo-lessons"><h3 id="echo-lessons">Ce que tu as observé</h3>
           <ul class="instruction-points">
             <li><strong>Sans expansion</strong>, la lumière avance. La distance entre deux crêtes reste la même.</li>
             <li><strong>Avec l’expansion</strong>, l’espace grandit entre les galaxies. Les crêtes s’écartent. La longueur d’onde augmente. C’est le décalage vers le rouge.</li>
@@ -116,7 +134,7 @@
           </ul>
           <details class="echo-word word-help" data-words="decalage longueur"><summary>Décalage vers le rouge · <span lang="ca">Ajuda en català</span></summary></details>
         </section>
-        <section class="echo-notebook" aria-labelledby="echo-notebook-title"><h3 id="echo-notebook-title" tabindex="-1">Dans ton cahier</h3>
+        <section id="echo-notebook" class="echo-notebook" aria-labelledby="echo-notebook-title"><h3 id="echo-notebook-title" tabindex="-1">Dans ton cahier</h3>
           <ol class="instruction-points">
             <li><strong>Au départ.</strong> Dessine une onde avec deux crêtes.</li>
             <li><strong>À l’arrivée.</strong> Dessine la même onde après l’expansion.</li>
@@ -158,6 +176,59 @@
   let stage = 0;
   let studentDraft = null;
 
+  function compareModels() {
+    const [first, second, stop] = window.echoProofs?.() ?? [];
+    const measure = (from, to) => from + ' → ' + to + ' nm';
+    get('proof-first').textContent = first ? measure(first.start, first.end) : 'Même écart';
+    get('proof-second').textContent = second ? measure(second.start, second.end) : 'Écart plus grand';
+    // Compare only the part of the flight after expansion stopped.
+    get('proof-stop').textContent = stop ? measure(stop.end, stop.end) : 'Même écart';
+    get('departure').textContent = second
+      ? 'Dans ton essai 2, les galaxies étaient à ' + second.distance + ' milliards d’années-lumière l’une de l’autre au départ.'
+      : 'Dans les essais, tu choisis la distance au départ.';
+  }
+
+  function showExplanation() {
+    const free = window.isEchoFreeMode();
+    const model = window.echoOralModel();
+    // Keep the notebook open for pupils who had already started it in an earlier version.
+    const needed = !free && !model && !get('notebook-drawings').checked && !get('notebook-transfer').checked;
+    get('reason-title').textContent = model ? 'L’essai que tu as choisi' : 'À toi de l’expliquer à voix haute';
+    get('oral-tip').hidden = Boolean(model) || window.echoLevel() !== 'guided';
+    get('oral-question').hidden = get('models').hidden = !needed && !free;
+    get('summary').hidden = get('notebook').hidden = needed;
+    get('oral-feedback').textContent = model ? explanationFor(model) : free
+      ? 'Les essais 1 et 3 permettent de le vérifier. Dans les deux cas, la lumière avance sans que les crêtes s’écartent pendant la partie sans expansion.' : '';
+    get('reason').hidden = !needed && !model && !free;
+    return needed;
+  }
+
+  function explanationFor(model) {
+    const proof = window.echoProofs()[model - 1];
+    const when = model === 1 ? 'Sans expansion' : 'Après l’arrêt de l’expansion';
+    const value = proof ? ' à ' + proof.end + ' nm' : ' identique';
+    return 'Essai ' + model + ' · ' + when + ', la lumière avance. L’écart entre les crêtes reste' + value + '. Le voyage seul ne suffit pas.';
+  }
+
+  get('models').addEventListener('click', event => {
+    const model = Number(event.target.closest('button')?.dataset.model);
+    if (!model || stage !== 3 || game.hidden) return;
+    if (model === 2) {
+      const hint = 'Dans l’essai 2, la lumière voyage et l’espace grandit en même temps. Cherche un essai où la lumière avance sans expansion. Essaie encore.';
+      get('oral-feedback').textContent = hint;
+      window.echoTutor.retryExplanation(hint);
+      return;
+    }
+    if (window.isEchoFreeMode()) {
+      get('oral-feedback').textContent = explanationFor(model);
+      return;
+    }
+    document.dispatchEvent(new CustomEvent('echo-oral-choice', {detail: model}));
+    if (showExplanation()) return;
+    get('reason-title').focus({preventScroll: true});
+    window.echoTutor.finalStage(3);
+  });
+
   function showStage(next) {
     stage = next;
     const level = window.echoLevel?.() ?? 'normal';
@@ -168,16 +239,17 @@
     get('catalogue').querySelector('legend').textContent = level === 'challenge'
       ? 'Coche les deux galaxies dont les mesures sont les plus proches de 675 nm, une de chaque côté.'
       : 'La mesure d’Écho est de 675 nm.';
-    get('title').textContent = window.isEchoStudyMode?.() ? 'Mode étude · Le défi d’Écho' : stage === 3 ? 'Écho localisée · Termine ton cahier' : 'Défi final · Où est Écho ?';
+    if (stage === 0 || stage === 2) compareModels();
+    const needsExplanation = stage === 3 && showExplanation();
+    get('title').textContent = window.isEchoStudyMode?.() ? 'Mode étude · Le défi d’Écho' : stage === 3 ? 'Écho localisée · Ton bilan' : 'Défi final · Où est Écho ?';
     get('notebook-checks').hidden = window.isEchoStudyMode?.() === true;
     for (const [index, panel] of panels.entries()) panel.hidden = index !== stage;
     for (const [index, button] of shortcuts.entries()) {
       if (index === stage) button.setAttribute('aria-current', 'step');
       else button.removeAttribute('aria-current');
     }
-    get('final-brief').hidden = stage > 0;
     feedback.textContent = '';
-    window.echoTutor.finalStage(stage);
+    window.echoTutor.finalStage(stage, needsExplanation);
   }
   for (const button of shortcuts) {
     button.addEventListener('click', () => {
@@ -306,7 +378,7 @@
     if (window.isEchoFreeMode?.()) return;
     get('notebook-drawings').checked = notebook.drawings;
     get('notebook-transfer').checked = notebook.transfer;
-    if (stage === 3) get('title').textContent = done ? 'Mission accomplie · Le bilan d’Écho' : 'Écho localisée · Termine ton cahier';
+    if (stage === 3) get('title').textContent = done ? 'Mission accomplie · Le bilan d’Écho' : 'Écho localisée · Ton bilan';
   };
   for (const id of ['notebook-drawings', 'notebook-transfer']) {
     get(id).addEventListener('change', () => {

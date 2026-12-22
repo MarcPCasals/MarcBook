@@ -98,9 +98,15 @@
           </fieldset>
         </li>
         <li id="distance-relation" hidden>
-          <p>Deux galaxies envoient la même lumière. L’Univers est en expansion.</p>
-          <details id="relation-help"><summary>Comparer deux mesures</summary><ul id="relation-values"></ul></details>
-          <fieldset disabled><legend>Pour quelle galaxie la longueur d’onde est-elle la plus grande à l’arrivée ?</legend>
+          <p>Dans le modèle 2, l’Univers est en expansion. Compare deux galaxies qui envoient la même lumière.</p>
+          <details id="relation-help">
+            <summary>Comparer deux mesures</summary>
+            <table>
+              <thead><tr><th scope="col">Distance au départ <small>(milliards d’années-lumière)</small></th><th scope="col">Lumière au départ</th><th scope="col">Lumière à l’arrivée</th></tr></thead>
+              <tbody id="relation-values"></tbody>
+            </table>
+          </details>
+          <fieldset disabled><legend>Quelle galaxie donne la plus grande longueur d’onde à l’arrivée ?</legend>
           <div class="mission-choices">
             <label><input type="radio" required name="relation" value="near"> La galaxie la plus proche au départ.</label>
             <label><input type="radio" required name="relation" value="far"> La galaxie la plus loin au départ.</label>
@@ -114,7 +120,8 @@
         </li>
         <li>
           <div id="mission-vocabulary" hidden>
-            <p>Une raie est un trait dans le spectre de la lumière. Chaque trait indique une longueur d’onde.</p>
+            <p>Une raie est un trait dans le spectre de la lumière. Sa position indique une longueur d’onde en nm.</p>
+            <p>Tu connais la distance des autres galaxies. Celle d’Écho manque.</p>
             <details class="word-help" data-words="spectre raie"><summary>Spectre, raie · <span lang="ca">Ajuda en català</span></summary></details>
           </div>
           <fieldset><legend id="evidence-question"></legend>
@@ -179,13 +186,13 @@
       const pair = rows.find(row => rows.some(other => other.start === row.start && other.distance !== row.distance));
       const examples = pair ? rows.filter(row => row.start === pair.start).sort((a, b) => a.distance - b.distance)
         : [2, 4].map(distance => ({distance, start: 450, end: Math.round(450 * expansionFactor ** (distance / referenceDistance))}));
-      get('relation-help').querySelector('summary').textContent = pair ? 'Revoir mes mesures' : 'Voir deux essais du modèle';
+      get('relation-help').querySelector('summary').textContent = pair ? 'Mes mesures du modèle 2' : 'Deux essais du modèle 2';
       get('relation-values').replaceChildren(...examples.map(row => {
-        const li = document.createElement('li');
-        li.textContent = row.distance + ' milliards d’années-lumière au départ · ' + row.start + ' nm au départ → ' + row.end + ' nm à l’arrivée.';
-        return li;
+        const tr = document.createElement('tr');
+        for (const value of [row.distance, row.start + ' nm', row.end + ' nm']) tr.insertCell().textContent = value;
+        return tr;
       }));
-      get('relation-help').open = window.echoLevel() === 'guided';
+      get('relation-help').open = true;
     }
     get('mission-nm').disabled = !trial.reading;
     get('mission-reading-step').hidden = !trial.reading;

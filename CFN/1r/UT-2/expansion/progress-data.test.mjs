@@ -29,6 +29,19 @@ test('The final challenge and the two notebook confirmations survive export and 
   assert.equal(saved.view.final.min, '5');
   assert.equal(saved.view.final.max, '8');
 });
+test('The oral example is kept with the three proofs, including the actual departure distance', () => {
+  const game = {...base(), complete: true, evidence: [
+    {start: 450, end: 450}, {start: 530, end: 649, distance: 2}, {start: 450, end: 585}
+  ]};
+  for (const oralModel of [1, 3]) {
+    const saved = parseBackup(JSON.stringify(makeBackup({...game, oralModel}))).game;
+    assert.equal(saved.oralModel, oralModel);
+    assert.equal(saved.evidence[1].distance, 2);
+  }
+  assert.equal(normaliseGame(game).oralModel, null);
+  assert.equal(normaliseGame({...game, oralModel: 2}).oralModel, null);
+  assert.equal(normaliseGame({...base(), oralModel: 1}).oralModel, null);
+});
 test('The additional model definition does not displace the last glossary reference', () => {
   const references = Array.from({length: 15}, (_, index) => ['term-' + index, 'guide:phrase:' + index]);
   references[1] = ['modele', 'echo-brief:trois modèles:6'];

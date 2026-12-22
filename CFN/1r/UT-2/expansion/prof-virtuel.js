@@ -16,7 +16,6 @@
   let feedbackReady = false;
   let entryReady = false;
   let transitionText = '';
-  let finalIntro = '';
 
   function save() {
     if (teacher || studying || window.echoImporting) return;
@@ -149,7 +148,8 @@
     action = {label, target, hint, returnTarget};
     get('prof-action').textContent = label;
     get('prof-action').disabled = !target;
-    get('prof-location').textContent = page === 4 && target === '#echo-notebook-title' ? 'À faire dans ton cahier' : 'À faire sur cet écran';
+    get('prof-location').textContent = target === '#echo-reason-title' ? 'À expliquer à voix haute'
+      : target === '#echo-notebook-title' ? 'À faire dans ton cahier' : 'À faire sur cet écran';
   }
   function pointTo(target) {
     const element = typeof target === 'string' ? document.querySelector(target) : target;
@@ -160,7 +160,7 @@
     highlighted = element;
     const showExperiment = ['toggle', 'freeze', 'space-figure'].includes(element.id);
     const scrollTarget = showExperiment ? element.closest('.instrument').querySelector('.flight-tools') : element;
-    const alignTop = showExperiment || element.matches('#mission-title, #echo-shift-title, #echo-catalogue-title, #echo-notebook-title, #echo-report-title');
+    const alignTop = showExperiment || element.matches('#mission-title, #echo-shift-title, #echo-catalogue-title, #echo-estimate-title, #echo-reason-title, #echo-notebook-title, #echo-report-title');
     scrollTarget.scrollIntoView({block: alignTop ? 'start' : 'center', behavior: 'instant'});
     if (!element.matches('button, input, select, a, [tabindex]')) element.tabIndex = -1;
     element.focus({preventScroll: true});
@@ -193,6 +193,10 @@
     }
     if (phase === 'notebook' && get('echo-notebook-drawings').checked && get('echo-notebook-transfer').checked) {
       send(completionMessage(), 'prof', {mood: 'celebrate'});
+      return;
+    }
+    if (phase === 'reason') {
+      send('D’abord, explique ton idée à voix haute. Choisis ton essai à l’écran. Ensuite, je te montrerai le travail dans ton cahier.');
       return;
     }
     send(phase === 'notebook'
@@ -269,7 +273,7 @@
       seen.clear();
       notebookStatus = '';
       entryReady = false;
-      transitionText = finalIntro = '';
+      transitionText = '';
       react('hello');
       phase = '';
       page = 0;
@@ -284,24 +288,23 @@
       notebookStatus = '';
       seen.clear();
       entryReady = next > 0 && next < 4;
-      finalIntro = next === 4 ? transitionText : '';
       watchFeedback();
       get('prof-context').textContent = teacher ? 'Démonstration' : next === 4 ? 'Le défi d’Écho' : 'Étape ' + next + ' sur 3';
       if (window.isEchoStudyMode()) {
         get('prof-context').textContent = 'Mode étude · Accès libre';
-        transitionText = finalIntro = '';
+        transitionText = '';
         if (next > 0 && next < 4) send('Tu peux réviser librement.\nChoisis une couleur et une distance, puis lance un essai avec « Lire ».\nPour changer d’étape, utilise les boutons en haut. « Revoir le bilan et le cahier » ouvre le résumé.', 'prof', {kind: 'context', mood: 'hello'});
         return;
       }
       if (!next || next === 4) { transitionText = ''; return; }
       const intros = [
         '',
-        'On commence sans expansion.\nLis le nombre en nm au départ. Puis appuie sur « Lire ».',
-        'On change de modèle. Cette fois, l’espace grandit.\nCompte les cases entre A et B. Appuie sur « Lire ». Compte-les à nouveau à l’arrivée.',
-        'Et si on arrêtait l’expansion en plein voyage ?\nAppuie sur « Lire », puis sur « Arrêter l’expansion ». Observe la lumière.'
+        'Sans expansion, le voyage suffit-il à changer la lumière ?\nLis le nombre en nm. Appuie sur « Lire ». Compare à l’arrivée.',
+        'Cette fois, l’espace grandit.\nCompte les cases entre A et B. Appuie sur « Lire ». Compte à nouveau à l’arrivée.',
+        'Est-ce le voyage ou l’expansion qui écarte les crêtes ?\nAppuie sur « Lire », puis sur « Arrêter l’expansion ». Que fait la lumière ?'
       ];
-      if (window.echoLevel() === 'guided') intros[1] = 'On commence sans expansion.\nLe rond et le losange marquent deux crêtes. Lis le nombre en nm. Appuie sur « Lire ».';
-      if (!teacher) intros[1] = 'Salut, c’est Piu !\nTa partie se garde toute seule sur cet appareil, dans ce navigateur.\n' + intros[1];
+      if (!teacher) intros[1] = 'Salut, c’est Piu ! Ta partie se garde toute seule ici, dans ce navigateur.\n' + intros[1];
+      if (window.echoLevel() === 'guided') intros[2] = 'L’espace grandit. Lis « Entre A et B ». Compte aussi les parties de case.\nAppuie sur « Lire ». Compare à l’arrivée.';
       if (window.echoLevel() === 'challenge') intros[2] = 'Cette fois, l’espace grandit.\nFais deux voyages avec la même couleur et deux distances différentes. Commence par « Lire ».';
       const text = (transitionText ? transitionText + '\n' : '') + intros[next];
       send(text, 'prof', {kind: 'context', mood: transitionText ? 'proud' : next === 1 ? 'hello' : 'working'});
@@ -345,14 +348,14 @@
             : 'La lumière est arrivée.\nLis les trois mesures. Réponds aux deux petites questions sous les mesures. Clique sur une réponse à la fois.';
         } else {
           text = state.step === 3
-            ? 'Les deux observations sont validées.\nIl reste deux choix à faire dans « Épreuve 3 » avant d’ouvrir le catalogue d’Écho.'
+            ? 'Après l’arrêt, la lumière avance. L’écart reste à ' + state.nm + ' nm.\nCompare les lignes du tableau. Même couleur au départ. Que change la distance ?\nRéponds aux 2 questions et vérifie.'
             : state.step === 2
               ? 'Réponds aux 4 questions sur l’écran.\nÉcris la mesure en nm à la question 3.\nDescends jusqu’à « Vérifier ma réponse ».'
               : 'Écris la mesure en nm dans la case.\nChoisis une réponse, puis appuie sur « Vérifier ma réponse ».';
           label = 'Ouvrir les questions';
           target = '#mission-title';
           hint = state.step === 3
-            ? 'Ouvre « ' + get('relation-help').querySelector('summary').textContent + ' ». Compare les deux lignes. Regarde la distance au départ et la mesure en nm à l’arrivée.'
+            ? 'Compare les distances au départ. Puis compare les nombres en nm à l’arrivée. Les nm mesurent l’écart entre deux crêtes. Comment trouver la distance d’Écho en années-lumière ?'
             : 'Lis le nombre près de « Les deux crêtes ». Écris les chiffres seuls dans la case, puis choisis une réponse à chaque question.';
         }
       } else if (state.step === 3 && !state.frozen && (state.playing || state.waiting)) {
@@ -361,14 +364,12 @@
       } else if (state.playing) {
         key = state.frozen ? 'frozen' : 'playing';
         text = state.frozen
-          ? 'L’expansion est arrêtée.\nObserve la petite onde. Regarde si la mesure en nm change encore.'
-          : 'Le voyage est lancé.\nSuis la petite onde en haut. En bas, compare la séparation entre les deux crêtes. Tu peux faire une pause pour observer.';
+          ? 'L’expansion est arrêtée.\nLa petite onde avance-t-elle encore ? Les crêtes continuent-elles à s’écarter ? Regarde le nombre en nm.'
+          : 'Suis la petite onde en haut.\nEn bas, le rond et le losange marquent deux crêtes. Regarde si leur écart change. Tu peux faire une pause.';
       } else if (state.canPredict) {
         key = 'ready';
         // The entry message already contains the next action. Do not repeat it.
         if (entryReady) seen.add(prefix + key);
-        // The first guided hint is part of the greeting so it cannot scroll it away.
-        if (window.echoLevel() === 'guided' && state.step === 2) once(prefix + 'guided', get('guided-tip').querySelector('p').textContent, {kind: 'context', mood: 'thinking'});
         text = 'Appuie sur « Lire ».\nSi tu veux, fais d’abord une prédiction dans « Mon idée avant le voyage ».';
         if (state.step === 3) text = 'La lumière est déjà en chemin.\nAppuie sur « Lire », puis sur « Arrêter l’expansion ».';
       } else {
@@ -385,17 +386,12 @@
       setAction(label, target, hint);
     },
     stagePassed(stage, proof) {
-      const conclusions = [
-        '',
-        'Bien vu : la lumière avance. La mesure reste à ' + proof.end + ' nm.',
-        'Bien vu : les crêtes s’écartent. La mesure passe de ' + proof.start + ' à ' + proof.end + ' nm.',
-        'Bien vu : après l’arrêt, la lumière avance. La mesure reste à ' + proof.end + ' nm.'
-      ];
       // Campaign entry follows immediately. Send conclusion and next action
       // together, so one checkpoint produces one message.
-      transitionText = conclusions[stage];
+      transitionText = stage === 1 ? 'Sans expansion, la lumière avance. La mesure reste à ' + proof.end + ' nm.'
+        : stage === 2 ? 'Les crêtes se sont écartées, de ' + proof.start + ' à ' + proof.end + ' nm.' : '';
     },
-    finalStage(stage) {
+    finalStage(stage, needsExplanation = false) {
       if (page !== 4) return;
       if (window.isEchoStudyMode()) {
         const key = 'study-final-' + stage;
@@ -408,11 +404,14 @@
         setAction(stage === 3 ? 'Relire le bilan' : 'Voir la question', targets[stage], 'Clique sur un bouton au-dessus du défi pour choisir une question ou le bilan. Tu peux changer quand tu veux.');
         return;
       }
+      const experiment = window.echoProofs()[1];
+      const departure = experiment ? 'Essai 2 · Au départ, la distance était de ' + experiment.distance + ' milliards d’années-lumière.'
+        : 'Dans les essais, tu choisis la distance au départ.';
       const messages = [
-        ['Défi final : Écho a envoyé 450 nm. On reçoit 675 nm.\nCes mesures sont données pour Écho. Choisis l’explication, puis vérifie ta réponse.', 'Répondre sur le signal', '#echo-shift-title'],
-        ['Tu arrives au catalogue.\nCherche deux mesures proches de 675 nm, une plus petite et une plus grande.\nCoche leurs galaxies, puis appuie sur « Vérifier mes deux galaxies ».', 'Voir le catalogue', '#echo-catalogue-title'],
-        ['Tu as choisi tes deux galaxies de comparaison.\nLis leurs distances dans le tableau. Écris un nombre dans chaque case. L’unité est déjà indiquée. Puis place Écho sur la carte.', 'Écrire les distances', '#echo-min'],
-        ['Tu as situé Écho ! Il reste un travail dans ton cahier.\nFais les deux dessins, puis complète la phrase pour une nouvelle galaxie.\nCoche les deux tâches sur l’écran quand tu les as faites dans ton cahier.', 'Voir le travail de cahier', '#echo-notebook-title']
+        ['Compare les 3 modèles. Quand les crêtes se sont-elles écartées ? Et après l’arrêt ?\nPour Écho, on passe de 450 à 675 nm. Choisis une explication et vérifie.', 'Comparer les 3 modèles', '#echo-shift-title'],
+        ['Compare la même raie. Plus la galaxie est loin, plus le nombre en nm est grand à l’arrivée.\nCoche les galaxies juste avant et juste après 675 nm. Vérifie.', 'Voir le catalogue', '#echo-catalogue-title'],
+        [departure + '\nPour Écho, on cherche la distance à l’arrivée.\nÉcris les deux distances du tableau. Puis place Écho sur la carte.', 'Voir les distances', '#echo-estimate-title'],
+        ['Dans ton cahier, fais les deux dessins avec les flèches.\nPuis complète la phrase pour la nouvelle galaxie.\nCoche chaque tâche à l’écran quand tu l’as faite.', 'Voir le travail de cahier', '#echo-notebook-title']
       ];
       const hints = [
         'Repense aux essais. Que devenait la séparation entre les crêtes quand l’espace grandissait ? Compare avec l’essai où tu as arrêté l’expansion.',
@@ -422,18 +421,21 @@
       ];
       const level = window.echoLevel();
       if (level === 'guided') {
-        messages[0][0] = 'Écho : 450 nm au départ, 675 nm à l’arrivée.\nLa mesure a grandi. Repense à l’espace dans l’étape 2.\nChoisis une explication, puis vérifie.';
-        messages[1][0] = 'Lis « Mesure à l’arrivée ».\nCoche la galaxie juste au-dessous de 675 nm, puis celle juste au-dessus.\nClique sur « Vérifier mes deux galaxies ».';
-        messages[2][0] = 'Dans la colonne « Distance », repère les deux nombres.\nÉcris le plus petit dans la première case et le plus grand dans la seconde.\nClique sur « Placer Écho sur la carte ».';
+        messages[0][0] = 'Lis les 3 preuves. Où le nombre en nm augmente-t-il ? Et après l’arrêt ?\nPour Écho, il passe de 450 à 675 nm. Choisis une explication et vérifie.';
+        messages[1][0] = 'On compare la même raie. Elle part à 450 nm.\nLis « Mesure à l’arrivée ». Coche la galaxie juste en dessous de 675 nm, puis celle juste au-dessus. Vérifie.';
+        messages[2][0] = departure + '\nIci, lis « Distance » à l’arrivée. Écris le petit nombre, puis le grand. Clique sur « Placer Écho sur la carte ».';
       } else if (level === 'challenge') {
-        messages[1][0] = 'Choisis les deux mesures les plus proches de 675 nm, une de chaque côté.\nCoche leurs galaxies, puis vérifie ton choix.';
-        messages[2][0] = 'Écris les deux limites de distance.\nRéponds aussi à la question sous les cases sur les couleurs de départ.\nPuis clique sur « Placer Écho sur la carte ».';
+        messages[1][0] = 'Compare la même raie. Choisis les mesures les plus proches de 675 nm, une de chaque côté.\nCoche leurs galaxies, puis vérifie ton choix.';
+        messages[2][0] = departure + '\nIci, estime la distance à l’arrivée. Écris les deux limites. Réponds à la question sur les couleurs, puis place Écho.';
         messages[2][1] = 'Répondre au défi';
         hints[2] = 'Pour les distances, utilise le tableau.\nPour la question en plus, repense à tes deux voyages avec la même couleur de départ. Quelle donnée permettait de comparer les signaux ?';
       }
-      const [instruction, label, target] = messages[stage];
-      const text = (stage === 0 && finalIntro ? finalIntro + '\n' : '') + instruction;
-      const nextPhase = stage === 3 ? 'notebook' : 'final-' + stage;
+      if (needsExplanation) {
+        messages[3] = ['Écho est entre 5 et 8 milliards d’années-lumière à l’arrivée !\n« Le voyage seul étire la lumière. » Quel essai montre le contraire ?\nExplique à voix haute. Puis clique sur ton essai.', 'Voir la question orale', '#echo-reason-title'];
+        hints[3] = 'Cherche un moment où la lumière avance sans expansion. Compare les deux mesures en nm. Que font les crêtes ?';
+      }
+      const [text, label, target] = messages[stage];
+      const nextPhase = needsExplanation ? 'reason' : stage === 3 ? 'notebook' : 'final-' + stage;
       if (phase !== nextPhase) {
         cancelPending();
         seen.delete(nextPhase);
@@ -441,8 +443,11 @@
       }
       phase = nextPhase;
       once(phase, text, {mood: stage === 3 ? 'proud' : stage > 0 ? 'pleased' : 'working'});
-      finalIntro = '';
       setAction(label, target, hints[stage]);
+    },
+    retryExplanation(text) {
+      if (phase !== 'reason') return;
+      send(text, 'prof', {mood: 'thinking', repeat: true});
     },
     notebook(done, partial) {
       if (window.isEchoStudyMode()) return;

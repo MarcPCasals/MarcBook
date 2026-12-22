@@ -31,6 +31,7 @@
     const game = {version: 2, started: saved.started, level: saved.level,
       earned: levels.filter(id => Array.isArray(saved.earned) && saved.earned.includes(id)), evidence,
       complete: saved.complete === true && evidence.length === 3,
+      oralModel: evidence.length === 3 && [1, 3].includes(saved.oralModel) ? saved.oralModel : null,
       notebook: {drawings: saved.notebook?.drawings === true, transfer: saved.notebook?.transfer === true},
       flights: Array.isArray(saved.flights) ? saved.flights.filter(row => proof(row) && [2, 3, 4].includes(row.distance)).slice(0, 18).map(row => ({distance: row.distance, start: row.start, end: row.end})) : [],
       settings: {color: colours.includes(saved.settings?.color) ? saved.settings.color : 450, distance: [2, 3, 4].includes(saved.settings?.distance) ? saved.settings.distance : 4}};

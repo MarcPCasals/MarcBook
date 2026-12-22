@@ -9,7 +9,7 @@
   const names = ['Sans expansion', 'Avec expansion', 'Arrêt de l’expansion'];
   const levels = {guided: 'Facile', normal: 'Normal', challenge: 'Difficile'};
   const nextLevel = {guided: 'normal', normal: 'challenge'};
-  const empty = (level = 'normal', earned = []) => ({started: false, level, earned, flights: [], evidence: [], complete: false, notebook: {drawings: false, transfer: false}});
+  const empty = (level = 'normal', earned = []) => ({started: false, level, earned, flights: [], evidence: [], complete: false, oralModel: null, notebook: {drawings: false, transfer: false}});
   let demoFlights = [];
   let studyFlights = [];
   let studying = false;
@@ -44,6 +44,8 @@
     renderFlights();
   };
   let game = empty();
+  window.echoProofs = () => window.isEchoFreeMode() ? [] : game.evidence.map(row => ({...row}));
+  window.echoOralModel = () => window.isEchoFreeMode() ? null : game.oralModel;
   let page = 0;
   let practising = false;
   let studentView = null;
@@ -301,7 +303,15 @@
     unlockStudy();
     save();
     refreshRoute();
-    el('echo-transmission').textContent = 'Tu as trouvé Écho ! Termine la mission dans ton cahier.';
+    el('echo-transmission').textContent = game.oralModel || game.notebook.drawings || game.notebook.transfer
+      ? 'Tu as retrouvé Écho ! Tu gardes ton travail de cahier.'
+      : 'Tu as trouvé Écho ! Explique ton idée à voix haute, puis passe au cahier.'
+  });
+  document.addEventListener('echo-oral-choice', event => {
+    if (window.isEchoFreeMode() || page !== 4 || !game.complete || ![1, 3].includes(event.detail)) return;
+    game.oralModel = event.detail;
+    el('echo-transmission').textContent = 'Tu as choisi un essai. Passe au cahier.';
+    flushSave();
   });
   document.addEventListener('echo-notebook-change', event => {
     if (window.isEchoFreeMode() || page !== 4 || !game.complete) return;
