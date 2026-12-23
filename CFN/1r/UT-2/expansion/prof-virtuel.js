@@ -446,7 +446,7 @@
         } else if (target === '#point-space') {
           text = 'Nous avons reçu la lumière ! Retrouve la bande du départ pour comparer le nombre de cases.\nClique sur une case entre A et B quand tu as fini de compter.';
         } else if (target === '#point-wave') {
-          text = 'Tu viens de comparer l’espace entre A et B. Voyons si les crêtes ont changé de la même façon.\nClique entre le rond et le losange sur le dessin de l’onde.';
+          text = 'Tu viens de comparer l’espace entre A et B. Voyons si les crêtes ont changé de la même façon.\nLe rond marque la crête 1. Le losange marque la crête 2. Clique entre ces deux crêtes sur le dessin de l’onde.';
         } else if (target === '#stop-prompt') {
           text = window.echoLevel() === 'guided'
             ? 'Pour vérifier ta prédiction, regarde les deux dernières mesures. Le nombre a-t-il changé après l’arrêt ?\nRéponds aux deux questions sous le tableau, une à la fois.'
@@ -470,7 +470,7 @@
         key = state.frozen ? 'frozen' : 'playing';
         text = state.frozen
           ? 'L’expansion est arrêtée. Je garde la mesure de cet instant.\nSuis la petite onde jusqu’à l’arrivée pour voir si les crêtes continuent à s’écarter.'
-          : 'Pendant que la petite onde rejoint notre observatoire, regarde le rond et le losange en bas.\nLeur écart change-t-il ? Tu peux appuyer sur « Pause » pour mieux voir.';
+          : 'Pendant que la petite onde rejoint notre observatoire, regarde les crêtes en bas. Le rond marque la crête 1. Le losange marque la crête 2.\nLeur écart change-t-il ? Tu peux appuyer sur « Pause » pour mieux voir.';
       } else if (state.canPredict) {
         key = 'ready';
         // The entry message already contains the next action. Do not repeat it.

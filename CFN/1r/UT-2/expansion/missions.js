@@ -415,7 +415,7 @@
       window.echoTutor.guide(key + 'predict', prompts[n] + '\n' + instruction,
         'Voir les choix', '#mission-guesses', 'Donne ton avis. Tu peux choisir « Je ne sais pas encore ». Tu vérifieras après le voyage.', n === 1 ? 'hello' : 'thinking');
     } else if (drawing) {
-      window.echoTutor.guide(key + 'drawings', 'La lumière attend. Avant de la faire partir, prenons le temps de lire les dessins.\nD’abord, lis le texte de « L’espace entre les galaxies » et repère la petite onde. Ensuite, lis le texte de « Les deux crêtes » et repère le rond, le losange et leur mesure.\nClique sur « J’ai regardé les deux dessins » quand tu es prêt.',
+      window.echoTutor.guide(key + 'drawings', 'La lumière attend. Avant de la faire partir, prenons le temps de lire les dessins.\nD’abord, lis le texte de « L’espace entre les galaxies » et repère la petite onde. Ensuite, regarde « Les deux crêtes ». Le rond marque la crête 1. Le losange marque la crête 2. Repère aussi la mesure entre elles.\nClique sur « J’ai regardé les deux dessins » quand tu es prêt.',
         'Regarder les dessins au repos', '#space-figure', 'Descends du premier dessin au second. Le bouton de confirmation se trouve sous les dessins.', 'thinking');
     } else if (inspect) {
       const note = n === 2
@@ -429,7 +429,7 @@
         ? 'Tu vas tester l’effet de l’arrêt de l’expansion. Pendant le voyage, clique sur « Arrêter l’expansion » quand tu veux intervenir. L’animation s’arrêtera pour te laisser regarder.\nLis cette consigne avant de commencer, puis clique sur « Lire ».'
         : n === 2
           ? 'Avant de partir, choisis ce que tu vas suivre. Regarde les cases entre A et B pendant que la lumière voyage. À l’arrivée, nous comparerons aussi les crêtes.\nTu peux utiliser « Pause », puis « Lire » pour reprendre. Quand tu es prêt à observer, clique sur « Lire ».'
-          : 'Au départ, tu lis ' + state.nm + ' nm. Pendant le voyage, regarde d’abord la petite onde en haut, puis le rond et le losange en bas. Leur écart change-t-il ?\nTu peux utiliser « Pause », puis « Lire » pour reprendre. Quand tu as lu cette consigne et repéré les dessins, clique sur « Lire ».';
+          : 'Au départ, tu lis ' + state.nm + ' nm. En haut, suis la petite onde.\nEn bas, le rond marque la crête 1. Le losange marque la crête 2. Regarde si l’écart entre ces deux crêtes change pendant le voyage.\nTu peux utiliser « Pause », puis « Lire » pour reprendre. Quand tu es prêt à observer, clique sur « Lire ».';
       window.echoTutor.guide(key + 'launch', observation, 'Aller au bouton « Lire »', '#toggle', observation, 'pleased');
     }
     return true;
@@ -457,6 +457,7 @@
       item.hidden = index < 0 || (one && index > question);
       const answered = one && index >= 0 && index < question;
       item.classList.toggle('answered', answered);
+      item.classList.toggle('mission-completed', answered || state.stagePassed);
       if (answered) markAnswered(item, i, state);
       else item.querySelector('.answer-valid')?.remove();
       item.querySelector('fieldset, input').disabled = item.hidden || state.stagePassed || (one && index < question);
@@ -547,6 +548,14 @@
     const preparing = preparation(next, first, challenge);
     const gate = nextObservation(next);
     const passed = next.stagePassed;
+    const muted = !window.isEchoFreeMode();
+    for (const [id, complete] of [
+      ['mission-context', contextRead],
+      ['prediction', Boolean(prediction)],
+      ['settings', !next.atStart || observed],
+      ['stage-instructions', drawingsRead],
+      ['experiment', passed || (next.arrived && !gate)]
+    ]) get(id).classList.toggle('mission-completed', muted && complete);
     const task = gate || {text: 'Le voyage est terminé. Réponds aux questions.', link: 'Aller aux questions', target: '#mission-title'};
     get('mission-observe').querySelector('span').textContent = task.text;
     get('flight-next').hidden = !next.arrived || passed;

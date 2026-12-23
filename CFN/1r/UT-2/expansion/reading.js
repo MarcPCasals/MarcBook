@@ -51,7 +51,7 @@
     showWords(help, help.dataset.words.split(' '));
   }
   const stageWords = [
-    ['onde', 'crete', 'longueur', 'nm'],
+    ['onde', 'crete', 'longueur', 'nm', 'losange'],
     ['expansion', 'ecart', 'infrarouge', 'capteur'],
     ['expansion', 'longueur', 'spectre', 'raie']
   ];
