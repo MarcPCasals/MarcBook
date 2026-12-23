@@ -105,7 +105,8 @@
     if (free) get('feedback').textContent = 'Réponse attendue · ' + (trial.answer === 'yes' ? 'Oui. ' : 'Non. ') + trial.explanation;
     else if (saved.answer && saved.answer !== trial.answer) explain(trial, selected, true);
     else window.echoTutor.guide('transfer-' + n, 'Nous avons gardé le résultat de ton essai. Pour savoir si nous pouvons l’utiliser dans une autre situation, je te propose un nouveau cas.\nLis le cadre sous ta preuve. Choisis « Oui » ou « Non », puis clique sur « Vérifier mon idée ».',
-      'Voir le nouveau cas', '#transfer-title', 'Nous gardons le même modèle et nous changeons une seule situation. Utilise ce que tu viens d’observer.', 'thinking');
+      'Voir le nouveau cas', '#transfer-title', 'Nous gardons le même modèle et nous changeons une seule situation. Utilise ce que tu viens d’observer.', 'thinking',
+      ['transfer-context', 'transfer-signal', 'transfer-form']);
     window.echoReveal(panel);
   };
   get('form').addEventListener('change', () => {

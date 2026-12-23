@@ -408,8 +408,8 @@
     const easy = window.echoLevel() === 'guided';
     const key = state.runId + ':';
     if (context) {
-      window.echoTutor.guide(key + 'context', 'Avant de préparer notre essai, lis le contexte à droite. Il présente la situation que nous allons tester et ce que nous voulons comparer.\nQuand tu as compris le but de cet essai, clique sur « J’ai lu le contexte de cet essai ».',
-        'Lire le contexte', '#mission-scene', 'Lis le paragraphe sous le titre, puis le but de notre essai. Le bouton de confirmation est juste en dessous.', 'hello');
+      window.echoTutor.guide(key + 'context', 'Avant de préparer notre essai, je vais te présenter la situation que nous allons tester et ce que nous voulons comparer.\nLis ce message, puis clique sur « Pas encore lu ». Le contexte apparaîtra à droite. Lis-le à ton rythme, puis clique sur « J’ai lu le contexte de cet essai ».',
+        'Lire le contexte', '#mission-scene', 'Marque d’abord mon message comme lu. Lis ensuite le contexte qui apparaît sous le titre.', 'hello', ['mission-context', 'mission-phase', 'mission-context-ready']);
     } else if (needsIdea) {
       const prompts = [
         '',
@@ -421,10 +421,10 @@
         : easy ? 'Ouvre « Mon idée ». Si tu hésites, choisis « Je ne sais pas encore ».'
         : 'Ouvre « Mon idée » pour choisir ce que tu penses observer.';
       window.echoTutor.guide(key + 'predict', prompts[n] + '\n' + instruction,
-        'Voir les choix', '#mission-guesses', 'Donne ton avis. Tu peux choisir « Je ne sais pas encore ». Tu vérifieras après le voyage.', n === 1 ? 'hello' : 'thinking');
+        'Voir les choix', '#mission-guesses', 'Donne ton avis. Tu peux choisir « Je ne sais pas encore ». Tu vérifieras après le voyage.', n === 1 ? 'hello' : 'thinking', ['prediction']);
     } else if (drawing) {
       window.echoTutor.guide(key + 'drawings', 'La lumière attend. Avant de la faire partir, prenons le temps de lire les dessins.\nD’abord, lis le texte de « L’espace entre les galaxies » et repère la petite onde. Ensuite, regarde « Les deux crêtes ». Le rond marque la crête 1. Le losange marque la crête 2. Repère aussi la mesure entre elles.\nClique sur « J’ai regardé les deux dessins » quand tu es prêt.',
-        'Regarder les dessins au repos', '#space-figure', 'Descends du premier dessin au second. Le bouton de confirmation se trouve sous les dessins.', 'thinking');
+        'Regarder les dessins au repos', '#space-figure', 'Descends du premier dessin au second. Le bouton de confirmation se trouve sous les dessins.', 'thinking', ['experiment', 'settings', 'stage-instructions', 'scenario']);
     } else if (inspect) {
       const note = n === 2
         ? 'Pour comparer le début et la fin du voyage, il nous faut une première mesure.\nCompte les cases entre A et B, puis clique sur la bande pour me montrer où tu as regardé.'
@@ -438,7 +438,7 @@
         : n === 2
           ? 'Avant de partir, choisis ce que tu vas suivre. Regarde les cases entre A et B pendant que la lumière voyage. À l’arrivée, nous comparerons aussi les crêtes.\nTu peux utiliser « Pause », puis « Lire » pour reprendre. Quand tu es prêt à observer, clique sur « Lire ».'
           : 'Au départ, tu lis ' + state.nm + ' nm. En haut, suis la petite onde.\nEn bas, le rond marque la crête 1. Le losange marque la crête 2. Regarde si l’écart entre ces deux crêtes change pendant le voyage.\nTu peux utiliser « Pause », puis « Lire » pour reprendre. Quand tu es prêt à observer, clique sur « Lire ».';
-      window.echoTutor.guide(key + 'launch', observation, 'Aller au bouton « Lire »', '#toggle', observation, 'pleased');
+      window.echoTutor.guide(key + 'launch', observation, 'Aller au bouton « Lire »', '#toggle', observation, 'pleased', ['flight-controls', 'flight-hint']);
     }
     return true;
   }
@@ -501,7 +501,8 @@
     ];
     const text = messages[current] + '\n' + (current === 3 ? 'Appuie sur « Vérifier ma réponse ».' : 'Choisis ta réponse, puis vérifie-la.');
     window.echoTutor.guide(state.runId + ':question-' + question, text, 'Voir la question ' + (question + 1),
-      question === 0 ? '#mission-title' : '#' + items[current].id, hints[current]);
+      question === 0 ? '#mission-title' : '#' + items[current].id, hints[current], 'working',
+      [items[current].id, 'mission-check', ...(question === 0 ? ['mission-reading-reference'] : [])]);
     return true;
   }
 

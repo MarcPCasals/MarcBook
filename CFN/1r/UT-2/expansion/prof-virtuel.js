@@ -16,6 +16,32 @@
   let highlighted;
   let feedbackReady = false;
   let entryReady = false;
+  let revealSequence = 0;
+  const reveals = new WeakMap();
+  function coverBeforeRead(ids) {
+    if (!ids?.length || window.isEchoFreeMode?.()) return null;
+    const record = {key: String(++revealSequence), elements: ids.map(get).filter(Boolean)};
+    for (const element of record.elements) element.dataset.piuBeforeRead = record.key;
+    return record;
+  }
+  function revealAfterRead(record) {
+    if (!record) return;
+    const revealed = [];
+    for (const element of record.elements) {
+      if (element.dataset.piuBeforeRead === record.key) {
+        delete element.dataset.piuBeforeRead;
+        revealed.push(element);
+      }
+    }
+    if (revealed.length) requestAnimationFrame(() => {
+      if (window.isEchoFreeMode?.()) return;
+      const first = revealed.find(element => element.checkVisibility());
+      if (first) window.echoReveal?.(first, false);
+    });
+  }
+  function revealAll() {
+    for (const element of document.querySelectorAll('[data-piu-before-read]')) delete element.dataset.piuBeforeRead;
+  }
 
   function save() {
     if (teacher || studying || window.echoImporting) return;
@@ -93,6 +119,7 @@
       }
       button.addEventListener('click', () => {
         message.unread = false;
+        revealAfterRead(reveals.get(message));
         renderReceipt();
         updateCount();
         save();
@@ -147,6 +174,7 @@
   }
   function append(message) {
     const delivered = {sender: message.sender, text: message.text, mood: message.mood, at: new Date().toISOString(), unread: message.sender === 'prof'};
+    if (message.reveal) reveals.set(delivered, message.reveal);
     messages.push(delivered);
     if (messages.length > 80) {
       messages.shift();
@@ -159,7 +187,10 @@
     save();
   }
   function cancelPending(test = () => true) {
-    const forget = message => { if (message.key) seen.delete(message.key); };
+    const forget = message => {
+      if (message.key) seen.delete(message.key);
+      revealAfterRead(message.reveal);
+    };
     if (current && test(current)) {
       clearTimeout(typingTimer);
       forget(current);
@@ -204,9 +235,19 @@
     }
     // New instructions replace commands for an action already performed.
     if (kind === 'guidance') cancelPending(message => message.kind === 'guidance');
+    const reveal = coverBeforeRead(options.beforeRead);
     const tail = pending.at(-1) || current || messages.at(-1);
-    if (!options.repeat && tail?.text === text && tail.sender === sender) { pump(); return; }
-    pending.push({sender, text, mood: options.mood || 'working', kind, key: options.key});
+    if (!options.repeat && tail?.text === text && tail.sender === sender) {
+      if (reveal) {
+        if (messages.includes(tail)) {
+          if (tail.unread) reveals.set(tail, reveal);
+          else revealAfterRead(reveal);
+        } else tail.reveal = reveal;
+      }
+      pump();
+      return;
+    }
+    pending.push({sender, text, mood: options.mood || 'working', kind, key: options.key, reveal});
     pump();
   }
   function once(key, text, options = {}) {
@@ -356,6 +397,7 @@
       }
     },
     reset() {
+      revealAll();
       cancelPending();
       messages = [];
       seen.clear();
@@ -367,6 +409,7 @@
       save();
     },
     enterPage(next) {
+      revealAll();
       cancelPending();
       page = next;
       phase = '';
@@ -391,13 +434,13 @@
       if (window.echoLevel() === 'challenge') intros[2] = 'Pour tester l’effet de la distance, organise deux voyages de même couleur à des distances différentes.\nAppuie sur « Lire » pour commencer.';
       send(intros[next], 'prof', {kind: 'context', mood: next === 1 ? 'hello' : 'working'});
     },
-    guide(key, text, label, target, hint, mood = 'working') {
+    guide(key, text, label, target, hint, mood = 'working', beforeRead = []) {
       if (!page || phase === key) return;
       cancelPending();
       phase = key;
       entryReady = false;
       highlighted?.classList.remove('prof-target');
-      send(text, 'prof', {mood});
+      send(text, 'prof', {mood, beforeRead});
       setAction(label, target, hint || text);
     },
     flight(state, task) {
@@ -485,7 +528,13 @@
       const mood = state.arrived && target === '#point-wave' ? 'pleased'
         : ['playing', 'pause', 'frozen'].includes(key) ? 'waiting' : 'working';
       if (phase === 'pause' && state.playing) send('Le voyage reprend là où tu l’as arrêté. Garde un œil sur la petite onde et sur la mesure en nm.', 'prof', {mood});
-      else once(prefix + key, text, {mood});
+      else once(prefix + key, text, {mood, beforeRead: state.arrived
+        ? target === '#mission-observation-check' ? ['mission-observation-check']
+          : target === '#mission-title' ? ['mission-evidence']
+          : target === '#stop-prompt' ? ['stop-question']
+          : target === '#point-space' ? ['point-space']
+          : target === '#point-wave' ? ['point-wave'] : []
+        : []});
       entryReady = false;
       phase = key;
       setAction(label, target, hint);
@@ -544,7 +593,9 @@
         if (nextPhase === 'notebook') notebookStatus = '';
       }
       phase = nextPhase;
-      once(phase, text, {mood: stage === 3 ? 'proud' : stage > 0 ? 'pleased' : 'working'});
+      const beforeRead = stage === 3 ? [needsExplanation ? 'echo-reason' : 'echo-notebook']
+        : [stage === 0 ? (get('echo-compare').hidden ? 'echo-signal' : 'echo-shift') : stage === 1 ? 'echo-refs' : 'echo-estimate'];
+      once(phase, text, {mood: stage === 3 ? 'proud' : stage > 0 ? 'pleased' : 'working', beforeRead});
       setAction(label, target, hints[stage]);
     },
     retryExplanation(text) {
@@ -562,7 +613,7 @@
       } else {
         if (partial && notebookStatus !== status) send(partial === 'drawings'
           ? 'Une autre galaxie nous envoie un signal ! Ouvre « Revoir le catalogue » pour situer ses 600 nm.\nComplète la phrase dans ton cahier. Puis vérifie la zone à l’écran avant de cocher la deuxième case.'
-          : 'Ta phrase est cochée. Il reste les deux dessins dans ton cahier.\nAjoute les flèches entre les crêtes. Puis coche la première tâche.', 'prof', {mood: 'pleased'});
+          : 'Ta phrase est cochée. Il reste les deux dessins dans ton cahier.\nAjoute les flèches entre les crêtes. Puis coche la première tâche.', 'prof', {mood: 'pleased', beforeRead: partial === 'drawings' ? ['echo-transfer'] : []});
         else if (notebookStatus && notebookStatus !== status) send('Les deux tâches sont à faire dans ton cahier. Coche-les sur l’écran quand tu les as terminées.');
         const remainingHints = {
           drawings: 'Il reste la phrase. Ouvre « Revoir le catalogue ». Cherche les mesures juste avant et juste après 600 nm. Utilise leurs distances pour compléter la phrase dans ton cahier.',
