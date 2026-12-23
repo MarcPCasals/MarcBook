@@ -100,8 +100,8 @@
           <li>Écris la plus petite dans la première case et la plus grande dans la seconde. Écris seulement les nombres.</li>
         </ol>
         <div class="echo-bounds">
-          <label>Petite valeur <input id="echo-min" type="number" min="0" step="any" required inputmode="decimal" aria-describedby="echo-distance-unit"></label>
-          <label>Grande valeur <input id="echo-max" type="number" min="0" step="any" required inputmode="decimal" aria-describedby="echo-distance-unit"></label>
+          <label>Petite valeur <input id="echo-min" type="number" step="any" required inputmode="decimal" aria-describedby="echo-distance-unit"></label>
+          <label>Grande valeur <input id="echo-max" type="number" step="any" required inputmode="decimal" aria-describedby="echo-distance-unit"></label>
         </div>
       </fieldset>
       <fieldset id="echo-hard-question" hidden disabled>
@@ -198,6 +198,10 @@
 
   const get = id => game.querySelector('#echo-' + id);
   const feedback = get('feedback');
+  function correct(detail, next, proceed = advance) {
+    window.echoAnswers.clear(feedback);
+    window.echoAnswers.correct(detail, next, proceed);
+  }
   const panels = [get('shift'), get('refs'), get('estimate'), get('report')];
   const headings = [get('shift-title'), get('catalogue-title'), get('estimate-title'), get('report-title')];
   const teacherNav = get('teacher-final-nav');
@@ -243,6 +247,7 @@
   }
 
   function showExplanation() {
+    window.echoAnswers.clear(get('oral-feedback'));
     const free = window.isEchoFreeMode();
     const model = window.echoOralModel();
     // Keep the notebook open for pupils who had already started it in an earlier version.
@@ -268,19 +273,23 @@
     const model = Number(event.target.closest('button')?.dataset.model);
     if (!model || stage !== 3 || game.hidden) return;
     if (model === 2) {
-      const hint = 'Dans l’essai 2, la lumière voyage et l’espace grandit en même temps. Cherche un essai où la lumière avance sans expansion. Essaie encore.';
-      get('oral-feedback').textContent = hint;
+      const hint = 'Dans l’essai 2, la lumière voyage et l’espace grandit en même temps. Cherche un essai où la lumière avance sans expansion.';
+      window.echoAnswers.wrong(get('oral-feedback'), hint, event.target.closest('button'));
       window.echoTutor.retryExplanation(hint);
       return;
     }
-    if (window.isEchoFreeMode()) {
-      get('oral-feedback').textContent = explanationFor(model);
-      return;
-    }
-    document.dispatchEvent(new CustomEvent('echo-oral-choice', {detail: model}));
-    if (showExplanation()) return;
-    get('reason-title').focus({preventScroll: true});
-    window.echoTutor.finalStage(3);
+    window.echoAnswers.clear(get('oral-feedback'));
+    const free = window.isEchoFreeMode();
+    correct('L’essai ' + model + ' te permet de répondre au visiteur. Tu peux t’appuyer sur tes mesures pour lui expliquer ton choix.', free ? 'Revoir cet essai' : 'Préparer mon cahier', () => {
+      if (free) {
+        get('oral-feedback').textContent = explanationFor(model);
+        return;
+      }
+      document.dispatchEvent(new CustomEvent('echo-oral-choice', {detail: model}));
+      if (showExplanation()) return;
+      window.echoReveal(get('reason-title'));
+      window.echoTutor.finalStage(3);
+    });
   });
 
   function showStage(next) {
@@ -308,7 +317,7 @@
       if (index === stage) button.setAttribute('aria-current', 'step');
       else button.removeAttribute('aria-current');
     }
-    feedback.textContent = '';
+    window.echoAnswers.clear(feedback);
     if (compare) {
       window.echoTutor.guide('compare-proofs', 'Voici tes 3 preuves. Pour retrouver le modèle qui nous aidera à placer Écho, compare les mesures.\nClique sur le modèle où la longueur d’onde augmente.', 'Comparer les 3 preuves', '#echo-shift-title',
         'Compare les nombres avant et après chaque flèche. Pour le modèle 3, compare seulement l’arrêt et l’arrivée.', 'thinking');
@@ -318,12 +327,14 @@
     const model = event.target.closest('button')?.dataset.proof;
     if (!model || stage !== 0 || get('compare').hidden) return;
     if (model !== '2') {
-      feedback.textContent = 'Dans cette carte, les deux nombres sont égaux. Cherche la carte où le deuxième nombre est plus grand.';
+      window.echoAnswers.wrong(feedback, 'Dans cette carte, les deux nombres sont égaux. Cherche la carte où le deuxième nombre est plus grand.', event.target.closest('button'));
       return;
     }
-    compared = true;
-    showStage(0);
-    window.echoReveal(get('signal'));
+    correct('Dans le modèle 2, la longueur d’onde a augmenté pendant le voyage. Voyons si le signal d’Écho lui ressemble.', 'Voir le signal d’Écho', () => {
+      compared = true;
+      showStage(0);
+      window.echoReveal(get('signal'));
+    });
   });
   for (const button of shortcuts) {
     button.addEventListener('click', () => {
@@ -341,46 +352,50 @@
     event.preventDefault();
     if (stage !== 0 || game.hidden || get('signal').hidden) return;
     if (!get('shift-longer').checked) {
-      feedback.textContent = get('shift-travel').checked
+      window.echoAnswers.wrong(feedback, get('shift-travel').checked
         ? 'Repense à l’étape 3. Après l’arrêt, la lumière avance encore. Que devient sa longueur d’onde ?'
-        : `Au départ, tu lis ${signal.emitted} nm. À l’arrivée, tu lis ${signal.received} nm. Compare ces nombres.`;
+        : `Au départ, tu lis ${signal.emitted} nm. À l’arrivée, tu lis ${signal.received} nm. Compare ces nombres.`, get('shift').querySelector('input:checked'));
       return;
     }
-    advance();
+    correct('Tu as reconnu l’effet de l’expansion. Nous pouvons maintenant comparer la lumière d’Écho à celle des autres galaxies.', 'Ouvrir le catalogue');
   });
+  game.addEventListener('input', () => window.echoAnswers.clear(feedback));
   get('refs').addEventListener('submit', event => {
     event.preventDefault();
     if (stage !== 1 || game.hidden) return;
     const chosen = [...get('refs').querySelectorAll('input:checked')].map(input => input.value);
     if (chosen.length !== 2) {
-      feedback.textContent = 'Pour situer Écho, il nous faut deux repères. Coche uniquement la galaxie qui vient juste avant 675 nm et celle qui vient juste après.';
+      window.echoAnswers.wrong(feedback, 'Pour situer Écho, il nous faut deux repères. Coche uniquement la galaxie qui vient juste avant 675 nm et celle qui vient juste après.');
       return;
     }
     if (!chosen.includes(upper.id)) {
-      feedback.textContent = 'Pour la deuxième galaxie, cherche la première mesure qui dépasse 675 nm.';
+      window.echoAnswers.wrong(feedback, 'Pour la deuxième galaxie, cherche la première mesure qui dépasse 675 nm.');
       return;
     }
     if (!chosen.includes(lower.id)) {
-      feedback.textContent = 'Deux mesures sont plus petites que 675 nm. Pour la première galaxie, garde celle qui est la plus proche de 675 nm.';
+      window.echoAnswers.wrong(feedback, 'Deux mesures sont plus petites que 675 nm. Pour la première galaxie, garde celle qui est la plus proche de 675 nm.');
       return;
     }
-    advance();
+    correct('Tu as trouvé les deux voisines d’Écho dans le catalogue. Les distances de Boréal et de Céleste vont nous aider à placer Écho sur la carte.', 'Estimer la distance');
   });
   get('estimate').addEventListener('submit', event => {
     event.preventDefault();
     if (stage !== 2 || game.hidden) return;
     if (get('min').valueAsNumber !== lower.distance || get('max').valueAsNumber !== upper.distance) {
-      feedback.textContent = get('min').valueAsNumber !== lower.distance
+      const checkMin = get('min').valueAsNumber !== lower.distance;
+      window.echoAnswers.wrong(feedback, checkMin
         ? 'Pour la petite valeur, lis la distance de Boréal dans le tableau.'
-        : 'Pour la grande valeur, lis la distance de Céleste dans le tableau.';
+        : 'Pour la grande valeur, lis la distance de Céleste dans le tableau.', get(checkMin ? 'min' : 'max'));
       return;
     }
     if (!get('hard-question').disabled && new FormData(event.currentTarget).get('hard-reason') !== 'no') {
-      feedback.textContent = 'Deux signaux peuvent arriver à 675 nm après des changements différents. Quelle mesure manque au départ ?';
+      window.echoAnswers.wrong(feedback, 'Deux signaux peuvent arriver à 675 nm après des changements différents. Quelle mesure manque au départ ?', get('hard-question').querySelector('input:checked'));
       return;
     }
-    advance();
-    if (!studentDraft) game.dispatchEvent(new CustomEvent('echo-complete', {bubbles: true}));
+    correct(`Tu as situé Écho entre ${lower.distance} et ${upper.distance} milliards d’années-lumière de notre observatoire. Notre carte est prête pour la visite !`, 'Voir la carte', () => {
+      advance();
+      if (!studentDraft) game.dispatchEvent(new CustomEvent('echo-complete', {bubbles: true}));
+    });
   });
 
   function clearFinal() {
@@ -409,7 +424,7 @@
     get('retry-note').hidden = active;
     if (active) {
       studentDraft = {
-        stage, compared, feedback: feedback.textContent,
+        stage, compared, feedback: window.echoAnswers.hint(feedback),
         min: get('min').value, max: get('max').value,
         checked: Array.from(game.querySelectorAll('input:checked')),
         openHelp: Array.from(game.querySelectorAll('details[open]'))
@@ -424,13 +439,13 @@
     get('max').value = studentDraft.max;
     compared = studentDraft.compared;
     showStage(studentDraft.stage);
-    feedback.textContent = studentDraft.feedback;
+    window.echoAnswers.wrong(feedback, studentDraft.feedback, null, false);
     studentDraft = null;
   };
   window.openDistanceGame = ({completed = false, review = false} = {}) => {
-    const restoredFeedback = feedback.textContent;
+    const restoredFeedback = window.echoAnswers.hint(feedback);
     showStage(review || (completed && !studentDraft) ? 3 : stage);
-    feedback.textContent = restoredFeedback;
+    window.echoAnswers.wrong(feedback, restoredFeedback, null, false);
     game.hidden = false;
     if (!window.isEchoStudyMode?.() && stage === 3 && get('notebook-drawings').checked && get('notebook-transfer').checked) get('title').textContent = 'Mission accomplie · Le bilan d’Écho';
     headings[stage].focus();

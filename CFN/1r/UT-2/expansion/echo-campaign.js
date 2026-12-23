@@ -115,7 +115,7 @@
       (window.isEchoFreeMode() || (game.started && n <= game.evidence.length + 1));
   }
   function showIntro() {
-    if (!game.intro) el('intro-retry').textContent = '';
+    window.echoAnswers.clear(el('intro-retry'));
     el('intro-goal').hidden = game.intro < 1;
     el('intro-choices').hidden = game.intro !== 1;
     el('intro-prep').hidden = el('level-choice').hidden = game.intro < 2;
@@ -138,15 +138,17 @@
     }, {once: true});
   });
   el('intro-colour').addEventListener('click', () => {
-    el('intro-retry').textContent = 'Le télescope nous a déjà donné la couleur de la lumière reçue. Que devons-nous encore trouver pour placer Écho sur la carte ?';
-    window.echoReveal(el('intro-retry'), false);
+    window.echoAnswers.wrong(el('intro-retry'), 'Le télescope nous a déjà donné la couleur de la lumière reçue. Que devons-nous encore trouver pour placer Écho sur la carte ?', el('intro-colour'));
   });
   el('intro-distance').addEventListener('click', () => {
+    window.echoAnswers.clear(el('intro-retry'));
     game.intro = 2;
-    showIntro();
-    el('intro-ready').focus({preventScroll: true});
-    window.echoReveal(el('intro-prep'), false);
     flushSave();
+    window.echoAnswers.correct('C’est bien la distance d’Écho que nous cherchons. Elle nous permettra de placer la galaxie sur notre carte pour la visite de demain.', 'Choisir mon niveau', () => {
+      showIntro();
+      el('intro-ready').focus({preventScroll: true});
+      window.echoReveal(el('intro-prep'), false);
+    });
   });
   el('level-choice').addEventListener('change', event => {
     game.chosen = event.target.value;
@@ -319,14 +321,14 @@
   window.passEchoStage = n => {
     if (page !== n) return;
     if (window.isEchoFreeMode()) {
-      open(n + 1, 'Réponse correcte.');
+      window.echoAnswers.correct('Tu as bien interprété les résultats de cet essai.', n === 3 ? 'Voir le défi final' : 'Passer à l’étape suivante', () => open(n + 1, 'Réponse correcte.'));
       return;
     }
     if (!practising && game.evidence.length + 1 !== n) return;
     const proof = evidenceForCurrentFlight(n);
     if (!proof) return;
     if (practising) {
-      open(n + 1, 'Étape réussie à nouveau !');
+      window.echoAnswers.correct('Tu as réussi cet essai à nouveau. Ta preuve reste dans le dossier.', n === 3 ? 'Voir le défi final' : 'Passer à l’étape suivante', () => open(n + 1, 'Étape réussie à nouveau !'));
       return;
     }
     game.evidence.push(proof);
@@ -335,6 +337,7 @@
     updateControls();
     flushSave();
     window.echoReveal(el('mission-proof-card'));
+    window.echoAnswers.celebrate(el('proof-success'));
   };
   window.addEventListener('echo-final-restarted', () => {
     if (window.isEchoFreeMode() || page !== 4 || game.evidence.length !== 3) return;

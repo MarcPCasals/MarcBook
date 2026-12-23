@@ -220,6 +220,9 @@
     send('Pour le moment, tu peux laisser ton cahier fermé. Je garde tes mesures pendant que tu réponds à l’écran.\nJe te dirai quand l’ouvrir pour préparer la visite.');
   });
 
+  get('answer-success').addEventListener('beforetoggle', event => {
+    if (event.newState === 'open') cancelPending();
+  });
   function feedback(text, target, label = 'Revoir ma réponse', returnTarget = null) {
     if (!page || !text) return;
     cancelPending();
@@ -243,11 +246,11 @@
       let previous = '';
       const element = get(id);
       new MutationObserver(() => {
-        const text = element.textContent;
+        const text = window.echoAnswers.hint(element);
         const update = (element.dataset.tutorRevision || '') + ':' + text;
         if (update === previous) return;
         previous = update;
-        if (id === 'stop-feedback' && (!text || text.startsWith('Oui.') || text.startsWith('La lumière a avancé.'))) return;
+        if (!element.querySelector('.answer-error')) return;
         if (element.checkVisibility()) {
           const observation = element.dataset.tutorTarget;
           const currentQuestion = id === 'mission-feedback' && document.querySelector('#mission-questions > li:not([hidden]):not(.answered)');

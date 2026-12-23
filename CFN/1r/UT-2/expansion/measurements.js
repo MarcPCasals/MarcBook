@@ -90,6 +90,7 @@
   ];
 
   function showQuestion(index) {
+    window.echoAnswers.clear(feedback);
     reviewIndex = index;
     teacherObservation.selectedIndex = index;
     answers.replaceChildren();
@@ -111,17 +112,19 @@
         if (choice !== question.correct) {
           feedback.dataset.tutorTarget = question.tutorTarget;
           feedback.dataset.tutorLabel = question.tutorLabel;
-          setText(feedback, question.hint);
+          window.echoAnswers.wrong(feedback, question.hint, button);
           return;
         }
-        if (index === 0) {
-          showQuestion(1);
-          setText(feedback, 'Oui. Après ton intervention, la lumière a continué son voyage jusqu’à nous.');
-        } else {
-          showQuestion(questions.length);
-          document.dispatchEvent(new CustomEvent('echo-stop-reviewed', {detail: reviewRun}));
-        }
-        prompt.focus({preventScroll: true});
+        window.echoAnswers.clear(feedback);
+        const result = index === 0
+          ? 'Après ton intervention, la lumière a continué son voyage jusqu’à nous.'
+          : `Entre l’arrêt et l’arrivée, la longueur d’onde est restée à ${reviewNm} nm.`;
+        window.echoAnswers.correct(result, index === 0 ? 'Question suivante' : 'Voir mes observations', () => {
+          showQuestion(index + 1);
+          if (index === 1) document.dispatchEvent(new CustomEvent('echo-stop-reviewed', {detail: reviewRun}));
+          else updateControls();
+          window.echoReveal(prompt);
+        });
       });
       answers.append(button);
     }
@@ -130,11 +133,13 @@
   teacherObservation.addEventListener('change', () => {
     if (window.isEchoTeacherMode() && !review.hidden) showQuestion(teacherObservation.selectedIndex);
   });
-  window.echoReviewSnapshot = () => ({index: reviewIndex, feedback: feedback.textContent, target: feedback.dataset.tutorTarget, label: feedback.dataset.tutorLabel});
+  window.echoReviewSnapshot = () => ({index: reviewIndex, feedback: window.echoAnswers.hint(feedback), target: feedback.dataset.tutorTarget, label: feedback.dataset.tutorLabel});
   window.restoreEchoReview = saved => {
     if (!saved || review.hidden || ![0, 1, 2].includes(saved.index)) return;
     showQuestion(saved.index);
-    setText(feedback, typeof saved.feedback === 'string' ? saved.feedback.slice(0, 1600) : '');
+    if (saved.target && saved.index < questions.length && typeof saved.feedback === 'string') {
+      window.echoAnswers.wrong(feedback, saved.feedback.slice(0, 1600), null, false);
+    }
     feedback.dataset.tutorTarget = ['#space-figure', '#stop-record'].includes(saved.target) ? saved.target : '';
     feedback.dataset.tutorLabel = typeof saved.label === 'string' ? saved.label.slice(0, 100) : '';
   };

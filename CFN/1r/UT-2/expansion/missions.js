@@ -124,7 +124,7 @@
         </li>
         <li id="mission-reading-step">
           <div id="mission-reading"><label id="mission-nm-label" for="mission-nm"></label>
-            <input type="number" inputmode="numeric" id="mission-nm" min="1" max="1000" step="1" required aria-describedby="mission-reading-help">
+            <input type="number" inputmode="numeric" id="mission-nm" step="any" required aria-describedby="mission-reading-help">
             <small id="mission-reading-help">Pour compléter notre dossier, recopie seulement les chiffres à côté de « Les deux crêtes ».</small>
           </div>
         </li>
@@ -149,6 +149,7 @@
     </form>
     <p id="mission-feedback" role="status"></p>
     <section id="mission-proof-card" hidden tabindex="-1">
+      <p id="proof-success" class="answer-valid"><span aria-hidden="true">✓</span> Bravo, tu as réussi cette épreuve !</p>
       <h3 id="proof-name"></h3>
       <p id="proof-idea"></p>
       <p id="proof-result"></p>
@@ -182,6 +183,7 @@
 
   function prepareTrial() {
     const trial = trials[flight.step];
+    for (const badge of get('mission-questions').querySelectorAll('.answer-valid')) badge.remove();
     prediction = null;
     observed = false;
     question = 0;
@@ -236,7 +238,7 @@
     get('mission-check').textContent = trial.next;
     get('mission-feedback').dataset.tutorTarget = '';
     get('mission-feedback').dataset.tutorLabel = '';
-    get('mission-feedback').textContent = '';
+    window.echoAnswers.clear(get('mission-feedback'));
     get('mission-recall').textContent = '';
   }
 
@@ -300,7 +302,7 @@
     vocabularyOpen: get('mission-vocabulary').querySelector('details').open,
     reading: get('mission-nm').value,
     answers: Array.from(get('mission-evidence').querySelectorAll('input[type="radio"]:checked'), input => [input.name, input.value]),
-    feedback: get('mission-feedback').textContent,
+    feedback: window.echoAnswers.hint(get('mission-feedback')),
     feedbackTarget: get('mission-feedback').dataset.tutorTarget,
     feedbackLabel: get('mission-feedback').dataset.tutorLabel
   });
@@ -319,7 +321,7 @@
     for (const input of get('mission-evidence').querySelectorAll('input[type="radio"]')) {
       input.checked = saved.answers?.some(pair => pair[0] === input.name && pair[1] === input.value) === true;
     }
-    get('mission-feedback').textContent = typeof saved.feedback === 'string' ? saved.feedback.slice(0, 1600) : '';
+    if (typeof saved.feedback === 'string') window.echoAnswers.wrong(get('mission-feedback'), saved.feedback.slice(0, 1600), null, false);
     get('mission-feedback').dataset.tutorTarget = ['#reading', '#space-figure', '#wave-figure', '#relation-help', '#stop-record', '#arrival-band'].includes(saved.feedbackTarget) ? saved.feedbackTarget : '';
     get('mission-feedback').dataset.tutorLabel = typeof saved.feedbackLabel === 'string' ? saved.feedbackLabel.slice(0, 100) : '';
   }
@@ -378,6 +380,19 @@
     return true;
   }
 
+  function markAnswered(item, index, state) {
+    if (item.querySelector('.answer-valid')) return;
+    const result = document.createElement('p');
+    result.className = 'answer-valid';
+    result.textContent = '✓ Très bien ! ' + [
+      'Entre A et B, tu as compté ' + get('cell-after').textContent,
+      'Chaque case a gardé la même largeur.',
+      'Avec la même couleur au départ, c’est la galaxie la plus éloignée qui donne la plus grande mesure à l’arrivée.',
+      'La mesure à l’arrivée est bien de ' + state.nm + ' nm.'
+    ][index];
+    item.append(result);
+  }
+
   function showQuestions(state, first, challenge) {
     const sequence = sequences[state.step];
     const one = first && !challenge;
@@ -385,7 +400,10 @@
     for (const [i, item] of items.entries()) {
       const index = sequence.indexOf(i);
       item.hidden = index < 0 || (one && index > question);
-      item.classList.toggle('answered', one && index >= 0 && index < question);
+      const answered = one && index >= 0 && index < question;
+      item.classList.toggle('answered', answered);
+      if (answered) markAnswered(item, i, state);
+      else item.querySelector('.answer-valid')?.remove();
       item.querySelector('fieldset, input').disabled = item.hidden || state.stagePassed || (one && index < question);
     }
     get('arrival-band').hidden = state.step !== 2;
@@ -493,43 +511,49 @@
   };
 
   get('mission-continue').addEventListener('click', () => window.continueEchoGame());
+  get('mission-evidence').addEventListener('input', () => window.echoAnswers.clear(get('mission-feedback')));
   get('mission-evidence').addEventListener('submit', event => {
     event.preventDefault();
     if (!flight.arrived || flight.stagePassed || nextObservation(flight)) return;
     const trial = trials[flight.step];
     const feedback = get('mission-feedback');
-    function showHint(text, target, label) {
+    const form = event.currentTarget;
+    function showHint(text, target, label, name) {
       feedback.dataset.tutorTarget = target || '';
       feedback.dataset.tutorLabel = label || '';
-      feedback.textContent = text;
+      const input = name === 'mission-nm' ? get(name) : form.querySelector('[name="' + name + '"]:checked');
+      window.echoAnswers.wrong(feedback, text, input);
+      input?.focus({preventScroll: true});
     }
     const answers = new FormData(event.currentTarget);
     if (answers.has('mission-cell-count') && answers.get('mission-cell-count') !== 'more') {
-      showHint('Tu as peut-être gardé le nombre de départ. Compte les cases entre A et B sur le dessin de l’arrivée.', '#space-figure', 'Revoir les cases entre A et B');
+      showHint('Tu as peut-être gardé le nombre de départ. Compte les cases entre A et B sur le dessin de l’arrivée.', '#space-figure', 'Revoir les cases entre A et B', 'mission-cell-count');
       return;
     }
     if (answers.has('mission-cell-width') && answers.get('mission-cell-width') !== 'same') {
-      showHint('Regarde une seule case. Compare sa largeur au départ et à l’arrivée.', '#space-figure', 'Revoir les cases entre A et B');
+      showHint('Regarde une seule case. Compare sa largeur au départ et à l’arrivée.', '#space-figure', 'Revoir les cases entre A et B', 'mission-cell-width');
       return;
     }
     if (!get('mission-nm').disabled && get('mission-nm').valueAsNumber !== flight.nm) {
-      showHint('Vérifie que tu as pris la mesure à l’arrivée. Elle apparaît à côté de « Les deux crêtes ». Recopie le nombre sans les lettres nm.', '#reading', 'Revoir la mesure en nm');
-      get('mission-nm').focus();
+      showHint('Vérifie que tu as pris la mesure à l’arrivée. Elle apparaît à côté de « Les deux crêtes ». Recopie le nombre sans les lettres nm.', '#reading', 'Revoir la mesure en nm', 'mission-nm');
       return;
     }
     if (answers.has('relation') && answers.get('relation') !== 'far') {
-      showHint('Compare les deux essais. Regarde la distance au départ et la mesure en nm à l’arrivée.', '#relation-help', 'Comparer les deux essais');
+      showHint('Compare les deux essais. Regarde la distance au départ et la mesure en nm à l’arrivée.', '#relation-help', 'Comparer les deux essais', 'relation');
       return;
     }
     if (answers.has('mission-proof') && answers.get('mission-proof') !== trial.answer(flight)) {
-      showHint(trial.hint, trial.tutorTarget, trial.tutorLabel);
+      showHint(trial.hint, trial.tutorTarget, trial.tutorLabel, 'mission-proof');
       return;
     }
-    feedback.textContent = '';
+    window.echoAnswers.clear(feedback);
     if (window.echoFirstVisit(flight.step) && window.echoLevel() !== 'challenge' && question + 1 < sequences[flight.step].length) {
+      const answered = items[sequences[flight.step][question]];
       question++;
       updateControls();
-      window.echoReveal(items[sequences[flight.step][question]]);
+      const result = answered.querySelector('.answer-valid');
+      window.echoReveal(result);
+      window.echoAnswers.celebrate(result);
       return;
     }
     window.passEchoStage(flight.step);
