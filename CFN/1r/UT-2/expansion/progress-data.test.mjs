@@ -50,6 +50,17 @@ test('A JSON round trip keeps an unfinished measurement, prediction and selected
   assert.equal(saved.piu[0].text, 'Continue.');
   assert.equal(saved.reading.large, true);
 });
+test('Only new Piu messages awaiting an explicit acknowledgement count as unread after import', () => {
+  const messages = [
+    {sender: 'prof', text: 'Avant la mise à jour'},
+    {sender: 'prof', text: 'À lire', unread: true},
+    {sender: 'student', text: 'Et mon cahier ?', unread: true},
+    {sender: 'prof', text: 'Déjà lu', unread: false},
+    {sender: 'prof', text: 'Valeur incorrecte', unread: 'true'}
+  ];
+  const saved = parseBackup(JSON.stringify(makeBackup(base(), messages)));
+  assert.deepEqual(saved.piu.map(message => message.unread), [false, true, false, false, false]);
+});
 test('The final challenge and the two notebook confirmations survive export and import', () => {
   const game = {...base(), evidence: [{start: 450, end: 450}, {start: 450, end: 675}, {start: 450, end: 545}], complete: true,
     notebook: {drawings: true, transfer: true}, view: {page: 4, final: {stage: 3, min: '5', max: '8', checked: [['echo-shift-longer', 'echo-shift', 'longer']]}}};

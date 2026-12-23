@@ -3,6 +3,7 @@
   const get = id => document.getElementById(id);
   const storageKey = 'marcbook-echo-prof-v1';
   const log = get('prof-messages');
+  const unread = get('prof-unread');
   let messages = [];
   let seen = new Set();
   let page = 0;
@@ -43,6 +44,12 @@
     get('piu-avatar').src = face.src;
     get('piu-avatar').alt = face.alt;
   }
+  function updateCount() {
+    const count = messages.filter(message => message.unread).length;
+    unread.hidden = count === 0;
+    get('prof-count').textContent = count;
+    unread.setAttribute('aria-label', count + (count === 1 ? ' message à lire.' : ' messages à lire.') + ' Voir le premier message non lu.');
+  }
   function bubble(message) {
     const item = document.createElement('div');
     item.className = 'prof-bubble ' + message.sender;
@@ -60,30 +67,82 @@
       paragraph.textContent = line;
       item.append(paragraph);
     }
+    const footer = document.createElement('div');
+    footer.className = 'prof-receipt';
+    if (message.sender === 'prof') {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'prof-read';
+      function renderReceipt() {
+        item.classList.toggle('unread', message.unread);
+        button.textContent = message.unread ? '✓ J’ai lu' : '✓ Lu';
+        button.disabled = !message.unread;
+      }
+      button.addEventListener('click', () => {
+        message.unread = false;
+        renderReceipt();
+        updateCount();
+        save();
+      });
+      renderReceipt();
+      footer.append(button);
+    }
     if (message.at && Number.isFinite(Date.parse(message.at))) {
       const time = document.createElement('time');
       time.dateTime = message.at;
       time.textContent = new Intl.DateTimeFormat('fr', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Andorra'}).format(new Date(message.at));
-      item.append(time);
+      footer.append(time);
     }
+    item.append(footer);
     log.insertBefore(item, typing);
   }
+  // Scroll only the chat. Looking up a word must not move the exercise or take focus.
+  let following = true;
+  function showMessage(item) {
+    log.scrollTop += item.getBoundingClientRect().top - log.getBoundingClientRect().top - 8;
+  }
   function latest() {
-    log.scrollTop = log.scrollHeight;
-    get('prof-unread').hidden = true;
+    following = true;
+    const last = typing.previousElementSibling;
+    if (last && typing.hidden) showMessage(last);
+    else log.scrollTop = log.scrollHeight;
+  }
+  log.addEventListener('scroll', () => {
+    const last = typing.previousElementSibling;
+    const top = last ? last.getBoundingClientRect().top - log.getBoundingClientRect().top : 0;
+    following = log.scrollHeight - log.scrollTop - log.clientHeight < 30 || (top >= -1 && top < 12);
+  });
+  new ResizeObserver(() => {
+    if (following && log.clientHeight) latest();
+  }).observe(log);
+  unread.addEventListener('click', () => {
+    const first = log.querySelector('.prof-bubble.unread');
+    if (!first) return;
+    showMessage(first);
+    // Start a long message at the first line. Tab then reaches the receipt.
+    if (first.offsetHeight + 8 > log.clientHeight) {
+      first.tabIndex = -1;
+      first.focus({preventScroll: true});
+    } else first.querySelector('.prof-read').focus({preventScroll: true});
+  });
+  function displayHistory() {
+    log.replaceChildren(typing);
+    messages.forEach(bubble);
+    updateCount();
+    react(messages.findLast(message => message.sender === 'prof')?.mood || 'hello');
+    latest();
   }
   function append(message) {
-    const following = log.scrollHeight - log.scrollTop - log.clientHeight < 55;
-    const delivered = {sender: message.sender, text: message.text, mood: message.mood, at: new Date().toISOString()};
+    const delivered = {sender: message.sender, text: message.text, mood: message.mood, at: new Date().toISOString(), unread: message.sender === 'prof'};
     messages.push(delivered);
     if (messages.length > 80) {
       messages.shift();
       log.querySelector('.prof-bubble')?.remove();
     }
     bubble(delivered);
+    updateCount();
     if (message.sender === 'prof') react(message.mood);
     if (following || message.sender === 'student') latest();
-    else get('prof-unread').hidden = false;
     save();
   }
   function cancelPending(test = () => true) {
@@ -112,7 +171,6 @@
       pump();
       return;
     }
-    const following = log.scrollHeight - log.scrollTop - log.clientHeight < 55;
     typing.hidden = false;
     if (following) latest();
     const delay = Math.min(3500, Math.max(800, 500 + [...current.text].length * 10));
@@ -184,7 +242,6 @@
       'Garde tes autres réponses. Corrige la question, puis appuie sur « Vérifier ma réponse ».');
   }
   get('prof-action').addEventListener('click', followAction);
-  get('prof-unread').addEventListener('click', latest);
   function completionMessage() {
     const level = window.echoLevel();
     const ending = level === 'challenge'
@@ -281,10 +338,7 @@
         studying = false;
         messages = studyConversation?.messages || [];
         pending = studyConversation?.pending || [];
-        log.replaceChildren(typing);
-        messages.forEach(bubble);
-        react(messages.findLast(message => message.sender === 'prof')?.mood || 'hello');
-        latest();
+        displayHistory();
         save();
       }
     },
@@ -294,11 +348,9 @@
       seen.clear();
       notebookStatus = '';
       entryReady = false;
-      react('hello');
       phase = '';
       page = 0;
-      log.replaceChildren(typing);
-      get('prof-unread').hidden = true;
+      displayHistory();
       save();
     },
     enterPage(next) {
@@ -505,22 +557,15 @@
       teacher = false;
       messages = studentConversation?.messages || [];
       pending = studentConversation?.pending || [];
-      log.replaceChildren(typing);
-      messages.forEach(bubble);
-      react(messages.findLast(message => message.sender === 'prof')?.mood || 'hello');
-      latest();
+      displayHistory();
       pump();
       save();
     }
   });
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || sessionStorage.getItem(storageKey));
-    if (Array.isArray(saved)) messages = saved.filter(item => item && ['prof', 'student'].includes(item.sender) && typeof item.text === 'string').slice(-80);
+    messages = window.echoProgressData.normaliseMessages(saved);
   } catch { /* Start a fresh conversation. */ }
-  messages.forEach(bubble);
+  displayHistory();
   save();
-  react(messages.findLast(message => message.sender === 'prof')?.mood || 'hello');
-  latest();
-  // Campaign restoration reveals the chat after this script has restored it.
-  requestAnimationFrame(latest);
 })();

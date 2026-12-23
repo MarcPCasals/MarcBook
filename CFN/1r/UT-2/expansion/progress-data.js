@@ -52,9 +52,18 @@
     }
     return game;
   }
+  function normaliseMessages(piu) {
+    if (!Array.isArray(piu)) return [];
+    return piu.slice(-80).filter(item => object(item) && ['prof', 'student'].includes(item.sender) && typeof item.text === 'string')
+      .map(item => ({
+        sender: item.sender, text: text(item.text, 2500), mood: text(item.mood, 30), at: text(item.at, 40),
+        // Old histories predate acknowledgements. Don't turn them into a backlog.
+        unread: item.sender === 'prof' && item.unread === true
+      }));
+  }
   function makeBackup(game, piu = [], reading = {}) {
     return {format, version: 2, savedAt: new Date().toISOString(), game: normaliseGame(game),
-      piu: Array.isArray(piu) ? piu.slice(-80).filter(item => object(item) && ['prof', 'student'].includes(item.sender)).map(item => ({sender: item.sender, text: text(item.text, 2500), mood: text(item.mood, 30), at: text(item.at, 40)})) : [],
+      piu: normaliseMessages(piu),
       reading: {large: reading.large === true, references: Array.isArray(reading.references) ? reading.references.slice(0, 30).filter(row => Array.isArray(row) && row.length === 2 && row.every(item => typeof item === 'string')).map(([key, place]) => [text(key, 30), text(place)]) : []}};
   }
   function parseBackup(json) {
@@ -63,7 +72,7 @@
     if (!object(saved) || saved.format !== format || saved.version !== 2) throw new Error('Ce fichier ne contient pas une partie d’Écho');
     return makeBackup(saved.game, saved.piu, saved.reading);
   }
-  const api = {normaliseGame, makeBackup, parseBackup};
+  const api = {normaliseGame, normaliseMessages, makeBackup, parseBackup};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.echoProgressData = api;
 })();

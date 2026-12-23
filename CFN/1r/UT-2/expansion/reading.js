@@ -33,7 +33,15 @@
   el('word-list').replaceWith(fullList);
   const lexicon = el('prof-lexicon');
   const lexiconList = numberedWords([...words.keys()], true);
+  lexiconList.tabIndex = 0;
+  lexiconList.setAttribute('aria-label', 'Mots en français et aide en catalan');
   lexicon.append(lexiconList);
+  function alignTerm() {
+    const row = lexiconList.querySelector('.selected');
+    if (!lexicon.open || !row) return;
+    lexiconList.scrollTop = row.offsetTop - Math.max(0, (lexiconList.clientHeight - row.offsetHeight) / 2);
+  }
+  new ResizeObserver(alignTerm).observe(lexiconList);
   const rows = new Map(Array.from(lexiconList.children, row => {
     row.tabIndex = -1;
     row.id = 'lexicon-' + row.dataset.word;
@@ -166,14 +174,6 @@
     termDialog.style.top = Math.max(gap, Math.min(top, lowerEdge)) + 'px';
   }
   let lexiconPaused = false;
-  let followLatest = false;
-  const chatLog = el('prof-messages');
-  function rememberChatPosition() {
-    followLatest = chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight < 55;
-  }
-  lexicon.querySelector('summary').addEventListener('click', () => {
-    if (!lexicon.open) rememberChatPosition();
-  });
   function pauseForLexicon() {
     if (lexiconPaused) return;
     lexiconPaused = true;
@@ -194,10 +194,7 @@
     source = null;
   }
   lexicon.addEventListener('toggle', () => {
-    if (lexicon.open) {
-      pauseForLexicon();
-      if (followLatest) chatLog.scrollTop = chatLog.scrollHeight;
-    }
+    if (lexicon.open) pauseForLexicon();
     else if (lexiconPaused) closeLexicon(true);
   });
   el('prof-action').addEventListener('click', () => closeLexicon(), true);
@@ -214,18 +211,14 @@
     source = button;
     const entry = words.get(button.dataset.term);
     if (button.getAttribute('aria-controls') === 'prof-lexicon' && !el('echo-workspace').hidden) {
-      if (!lexicon.open) rememberChatPosition();
       pauseForLexicon();
       lexicon.open = true;
       const row = rows.get(button.dataset.term);
       rows.forEach(item => item.classList.toggle('selected', item === row));
-      function align() {
-        lexiconList.scrollTop = row.offsetTop - Math.max(0, (lexiconList.clientHeight - row.offsetHeight) / 2);
-      }
-      align();
+      alignTerm();
       row.focus({preventScroll: true});
-      if (matchMedia('(max-width:700px)').matches) lexicon.scrollIntoView({block: 'center'});
-      requestAnimationFrame(align);
+      if (matchMedia('(max-width:700px)').matches) el('prof-virtuel').scrollIntoView({block: 'center'});
+      requestAnimationFrame(alignTerm);
       return;
     }
     el('term-title').textContent = numbers.get(button.dataset.term) + ' · ' + entry.querySelector('dt').textContent;
