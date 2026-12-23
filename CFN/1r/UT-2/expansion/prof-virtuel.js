@@ -75,7 +75,20 @@
       button.className = 'prof-read';
       function renderReceipt() {
         item.classList.toggle('unread', message.unread);
-        button.textContent = message.unread ? '✓ J’ai lu' : '✓ Lu';
+        button.replaceChildren();
+        button.setAttribute('aria-label', message.unread ? 'Pas encore lu. Marquer ce message comme lu.' : 'Lu');
+        if (message.unread) button.textContent = 'Pas encore lu';
+        else {
+          const ticks = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          ticks.setAttribute('viewBox', '0 0 26 18');
+          ticks.setAttribute('width', '26');
+          ticks.setAttribute('height', '18');
+          ticks.setAttribute('aria-hidden', 'true');
+          const strokes = document.createElementNS(ticks.namespaceURI, 'path');
+          strokes.setAttribute('d', 'M2 9l4 4L17 2M11 11l2 2L24 2');
+          ticks.append(strokes);
+          button.append(ticks);
+        }
         button.disabled = !message.unread;
       }
       button.addEventListener('click', () => {
