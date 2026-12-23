@@ -272,6 +272,12 @@ function selectStep(next, restoring = false) {
   stopClock();
   stopReviewed = false;
   step = next;
+  if (step === 1 && !restoring && !window.isEchoFreeMode()) {
+    initialNm = 450;
+    initialDistance = 4;
+    get('initial-color').value = '450';
+    get('initial-distance').value = '4';
+  }
   runId++;
   time = initialTime();
   freezeTime = null;

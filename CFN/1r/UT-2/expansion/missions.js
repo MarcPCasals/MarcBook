@@ -199,11 +199,14 @@
     get('mission-prediction').querySelector('summary span').textContent = window.echoFirstVisit(flight.step) ? '· À toi de choisir' : '(si tu veux)';
     get('mission-scene').textContent = trial.scene;
     get('mission-method').textContent = trial.method;
+    const fixedFirst = flight.step === 1 && !window.isEchoFreeMode();
     const settingAdvice = flight.step === 2 && window.echoLevel() === 'challenge'
       ? 'Pour tes deux voyages, garde la même couleur et change seulement la distance de départ.'
       : flight.step === 1 ? 'Pour ton premier voyage, tu peux garder la couleur et la distance proposées.'
       : 'Tu peux garder les mêmes réglages que pour le voyage précédent pour comparer les résultats.';
-    get('color-help').textContent = settingAdvice + ' Si tu modifies un réglage, un nouvel essai commence.';
+    get('color-help').textContent = fixedFirst
+      ? 'Pour ce premier essai, les réglages sont fixes. Concentre-toi sur le voyage de la lumière. Tu pourras changer la couleur et la distance à partir du modèle 2.'
+      : settingAdvice + ' Si tu modifies un réglage, un nouvel essai commence.';
     get('mission-inquiry').textContent = trial.inquiry;
     get('prediction-note').hidden = flight.step !== 1 || !window.echoFirstVisit(flight.step);
     get('mission-question').textContent = trial.forecast;
@@ -371,8 +374,13 @@
       ? 'Le voyage n’a pas commencé. Lis le texte au-dessus du premier dessin, puis celui au-dessus du second. Repère ce que tu vas comparer.'
       : 'Les dessins restent à l’arrêt. Regarde le résultat du voyage à ton rythme. Clique ici quand tu es prêt à utiliser tes observations.';
     get('mission-phase').hidden = !first;
+    const fixedFirst = n === 1 && !window.isEchoFreeMode();
     for (const id of ['initial-color', 'initial-distance']) {
-      get(id).disabled = !window.isEchoFreeMode() && (state.playing || (state.arrived && !arrivalObserved));
+      get(id).hidden = fixedFirst;
+      get(id).disabled = fixedFirst || (!window.isEchoFreeMode() && (state.playing || (state.arrived && !arrivalObserved)));
+      const fixed = get('fixed-' + id);
+      fixed.hidden = !fixedFirst;
+      fixed.textContent = get(id).selectedOptions[0].textContent;
     }
     get('mission-phase').textContent = context ? '1 sur 6 · Le contexte de notre essai'
       : needsIdea ? '2 sur 6 · Mon idée avant l’essai'
@@ -405,7 +413,7 @@
     } else if (needsIdea) {
       const prompts = [
         '',
-        'Commençons par un voyage sans expansion. Ta partie se sauvegarde automatiquement dans ce navigateur.',
+        'Commençons par un voyage sans expansion. Pour ce premier essai, nous gardons les réglages proposés pour nous concentrer sur les dessins. Tu pourras les changer au modèle 2. Ta partie se sauvegarde automatiquement dans ce navigateur.',
         'Le premier voyage nous sert de repère. Cette fois, l’espace grandit. Penses-tu que les crêtes vont se comporter comme avant ?',
         'Pour répondre aux visiteurs, il faut savoir ce qui écarte les crêtes. Que prévois-tu si on arrête l’expansion ?'
       ];
@@ -554,6 +562,7 @@
       ['prediction', Boolean(prediction)],
       ['settings', !next.atStart || observed],
       ['stage-instructions', drawingsRead],
+      ['missions', passed],
       ['experiment', passed || (next.arrived && !gate)]
     ]) get(id).classList.toggle('mission-completed', muted && complete);
     const task = gate || {text: 'Le voyage est terminé. Réponds aux questions.', link: 'Aller aux questions', target: '#mission-title'};
