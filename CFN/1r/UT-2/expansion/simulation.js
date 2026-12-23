@@ -16,30 +16,27 @@ const steps = [
   {
     title: 'Un Univers sans expansion',
     instructions: [
-      'Appuie sur « Lire ».',
-      'En haut, suis la petite onde entre les galaxies.',
-      'En bas, lis le nombre en nm à côté de « Les deux crêtes ».',
-      'À l’arrivée, appuie sur « Aller aux questions ».'
+      'Pour garder une mesure de départ, repère le nombre en nm à côté de « Les deux crêtes ». Si le nombre est encadré, clique dessus.',
+      'Appuie sur « Lire » pour suivre la petite onde jusqu’à l’observatoire.',
+      'À l’arrivée, compare la mesure reçue à celle du départ. Utilise « Aller aux questions » pour ajouter tes observations au dossier.'
     ]
   },
   {
     title: 'Un Univers en expansion',
     instructions: [
-      'Au départ, compte les cases entre A et B.',
-      'Appuie sur « Lire ».',
-      'À l’arrivée, compte à nouveau les cases entre A et B.',
-      'Clique sur une case entre A et B.',
-      'Sur l’onde, clique entre les deux crêtes.',
-      'Appuie sur « Aller aux questions ».'
+      'Pour suivre l’espace entre les galaxies, compte les cases entre A et B. Si la bande est encadrée, clique dessus.',
+      'Lance le voyage avec « Lire ». Quand la lumière arrive, compte les cases une deuxième fois.',
+      'Pour montrer les deux distances que tu as comparées, clique sur la bande entre A et B, puis entre les deux crêtes.',
+      'Utilise « Aller aux questions » pour nous indiquer ce qui a changé et choisir un appareil pour recevoir le signal.'
     ]
   },
   {
     title: 'Et si l’expansion s’arrêtait ?',
     instructions: [
-      'Appuie sur « Lire ».',
-      'Pendant le voyage, appuie sur « Arrêter l’expansion ».',
-      'À l’arrivée, lis « Les trois mesures ».',
-      'Réponds aux deux questions sous les mesures.'
+      'Nous reprenons un voyage en cours. Si la mesure en nm est encadrée, clique dessus, puis lance la suite avec « Lire ».',
+      'Pour tester ton idée, clique sur « Arrêter l’expansion » pendant que la lumière voyage.',
+      'À l’arrivée, utilise les trois mesures pour répondre aux deux questions sous le tableau.',
+      'Nous reviendrons ensuite aux voyages du deuxième modèle pour préparer le défi d’Écho.'
     ]
   }
 ];
@@ -154,9 +151,9 @@ function positionTargets(firstX, spacing) {
 
 const targetPairs = [
   {figure: 'space-figure', target: 'point-space', hint: 'Clique sur une case entre A et B.',
-   found: 'Oui. A et B sont plus éloignés.'},
+   found: 'Tu as retrouvé la bande entre A et B. Les deux repères sont maintenant plus éloignés.'},
   {figure: 'wave-figure', target: 'point-wave', hint: 'Regarde la flèche entre le rond et le losange.',
-   found: 'Oui, l’écart entre les crêtes a augmenté.'}
+   found: 'Tu as repéré l’écart entre les crêtes. Il a augmenté pendant le voyage.'}
 ];
 for (const pair of targetPairs) {
   const target = get(pair.target);
@@ -174,7 +171,7 @@ for (const pair of targetPairs) {
     const done = pointsFound();
     get('point-feedback').textContent = done
       ? 'Tu as trouvé les deux zones. Chaque distance vaut maintenant ' + positionAt(time).scale.toLocaleString('fr', {maximumFractionDigits: 2}) + ' fois sa valeur de départ.'
-      : pair.found + ' Regarde l’autre dessin.';
+      : pair.found + ' Retrouve maintenant la zone en pointillés sur l’autre dessin.';
     updateControls();
   });
 }
@@ -284,23 +281,23 @@ function selectStep(next, restoring = false) {
   get('space-extension').open = false;
   if (step === 3) {
     const now = Math.round(initialNm * positionAt(time).scale);
-    get('scenario').textContent = `La lumière est déjà en route. Au départ : ${initialNm} nm. Ici : ${now} nm.`;
+    get('scenario').textContent = `Nous rejoignons la lumière en plein voyage. Elle est partie à ${initialNm} nm. Au début de cette observation, la mesure est déjà de ${now} nm.`;
   }
   const guide = steps[step - 1];
   window.showEchoStageWords(step);
   get('step-title').textContent = guide.title;
   const level = window.echoLevel();
   const tips = [
-    'Une crête est le sommet de l’onde. Repère le rond et le losange. Lis le nombre en nm avant de lancer la lumière.',
+    'Tu peux te concentrer sur le rond et le losange. Si tu as besoin de temps pour comparer leur position, appuie sur « Pause ».',
     'Lis « Entre A et B » sous les galaxies. Compare le nombre de cases avant et après le voyage. Une partie de case compte aussi.',
     'Quand la lumière arrive, compare la mesure à l’arrêt avec celle à l’arrivée.'
   ];
   get('guided-tip').hidden = level !== 'guided';
   get('guided-tip').querySelector('p').textContent = tips[step - 1];
   const challenge = [
-    ['Mesure la longueur d’onde au départ et à l’arrivée.', 'Appuie sur « Lire », puis réponds aux questions.'],
-    ['Compare deux voyages. Garde la même couleur. Change la distance de départ.', 'À la dernière arrivée, touche la règle entre A et B, puis l’écart entre les crêtes.'],
-    ['Lance le voyage. Arrête l’expansion en chemin.', 'Compare les trois mesures, puis réponds aux questions.']
+    ['Pour préparer notre comparaison, relève la longueur d’onde avant de cliquer sur « Lire ».', 'Utilise la mesure reçue pour expliquer ce que le voyage a changé.'],
+    ['Organise deux voyages de même couleur avec des distances de départ différentes. Tu pourras ainsi tester l’effet de la distance.', 'Après le second voyage, clique entre A et B puis entre les crêtes. Réponds aux questions à partir de ce dernier voyage.'],
+    ['Pour tester ton idée, clique sur « Lire » puis sur « Arrêter l’expansion » pendant le voyage.', 'Compare les mesures avant et après ton intervention. Réponds aux questions en utilisant tes résultats.']
   ];
   const instructions = level === 'challenge' ? challenge[step - 1] : guide.instructions;
   get('prompt').replaceChildren(...instructions.map(instruction => {

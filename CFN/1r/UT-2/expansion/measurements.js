@@ -18,6 +18,7 @@
 
   stopRecord.innerHTML = `
     <h3>Les trois mesures</h3>
+    <p>Pour vérifier ton idée, compare surtout les deux dernières valeurs. Elles correspondent au moment où tu arrêtes l’expansion et au moment où la lumière nous arrive.</p>
     <dl class="measure-record">
       <div><dt>Au départ</dt><dd id="record-start"></dd></div>
       <div><dt>À l’arrêt de l’expansion</dt><dd id="record-freeze"></dd></div>
@@ -71,7 +72,7 @@
 
   const questions = [
     {
-      prompt: 'Après l’arrêt de l’expansion, qu’est-ce qui avance encore ?',
+      prompt: 'Repense à ce que tu as vu après avoir arrêté l’expansion. Qu’est-ce qui a continué à avancer vers l’observatoire ?',
       options: ['La lumière', 'Le repère A'],
       correct: 0,
       hint: 'En haut, la petite onde est arrivée. Après l’arrêt, le repère A a gardé sa place.',
@@ -79,7 +80,7 @@
       tutorLabel: 'Revoir la petite onde'
     },
     {
-      prompt: 'Après l’arrêt de l’expansion, quelle mesure reste la même ?',
+      prompt: 'Entre l’arrêt de l’expansion et l’arrivée de la lumière, quelle mesure est restée la même ?',
       options: ['La distance entre la lumière et la galaxie d’arrivée', 'La longueur d’onde'],
       correct: 1,
       hint: 'Lis le nombre en nm à l’arrêt. Compare-le au nombre en nm à l’arrivée.',
@@ -115,7 +116,7 @@
         }
         if (index === 0) {
           showQuestion(1);
-          setText(feedback, 'Oui. La lumière avance encore.');
+          setText(feedback, 'Oui. Après ton intervention, la lumière a continué son voyage jusqu’à nous.');
         } else {
           showQuestion(questions.length);
           document.dispatchEvent(new CustomEvent('echo-stop-reviewed', {detail: reviewRun}));

@@ -25,14 +25,15 @@
     </details>
     <form id="echo-shift">
       <h3 id="echo-shift-title" tabindex="-1">1 sur 3 · Compare les trois modèles</h3>
-      <p>Dans les trois modèles, la lumière avance. Que devient l’écart entre les crêtes ?</p>
+      <p>Reprenons la carte que nous présenterons demain. Avant d’y placer Écho, nous devons trouver lequel de nos essais ressemble au voyage de sa lumière.</p>
+      <p>Compare les deux mesures de chaque essai. Pour le troisième, regarde seulement ce qui se passe entre l’arrêt de l’expansion et l’arrivée.</p>
       <ol class="echo-proofs">
         <li><strong>1 · Sans expansion</strong>Départ → arrivée<span id="echo-proof-first"></span></li>
         <li><strong>2 · Avec expansion</strong>Départ → arrivée<span id="echo-proof-second"></span></li>
         <li><strong>3 · Après l’arrêt</strong>Arrêt → arrivée<span id="echo-proof-stop"></span></li>
       </ol>
       <div id="echo-compare" hidden>
-        <p><strong>Dans quel modèle le nombre en nm augmente-t-il entre les deux mesures affichées ?</strong></p>
+        <p><strong>Dans quel modèle la longueur d’onde augmente-t-elle entre les deux mesures indiquées ?</strong></p>
         <div role="group" aria-label="Choisis un modèle">
           <button type="button" data-proof="1">Modèle 1</button>
           <button type="button" data-proof="2">Modèle 2</button>
@@ -40,13 +41,14 @@
         </div>
       </div>
       <div id="echo-signal">
-      <h3 id="echo-signal-title" tabindex="-1">Le signal d’Écho</h3>
+      <h3 id="echo-signal-title" tabindex="-1">Retrouvons le signal d’Écho</h3>
+      <p>Notre équipe a identifié la même raie au départ et à l’arrivée. Compare ces deux mesures avec celles de tes essais pour choisir l’explication que nous donnerons aux visiteurs.</p>
       <ol class="instruction-points echo-signal">
-        <li>Lis la mesure au <strong>départ</strong>. <span>${signal.emitted} nm · bleu</span></li>
-        <li>Compare avec la mesure à <strong>l’arrivée</strong>. <span>${signal.received} nm · rouge</span></li>
+        <li>Quand la lumière a quitté Écho, la raie était dans le bleu. <span>${signal.emitted} nm · bleu</span></li>
+        <li>Cette nuit, notre télescope a retrouvé cette raie dans le rouge. <span>${signal.received} nm · rouge</span></li>
       </ol>
       <fieldset>
-        <legend>À l’arrivée, les crêtes sont plus loin l’une de l’autre. Pourquoi ?</legend>
+        <legend>D’après tes essais, pourquoi les crêtes sont-elles plus éloignées à l’arrivée ?</legend>
         <div class="echo-options">
           <div class="word-choice"><label><input id="echo-shift-same" type="radio" name="echo-shift" value="same" aria-labelledby="shift-same-text" required></label><span id="shift-same-text">Elles avaient déjà cet écart au départ.</span></div>
           <div class="word-choice"><label><input id="echo-shift-longer" type="radio" name="echo-shift" value="longer" aria-labelledby="shift-longer-text"></label><span id="shift-longer-text">L’espace s’est agrandi pendant le voyage.</span></div>
@@ -61,14 +63,14 @@
     <form id="echo-refs" hidden>
       <h3 id="echo-catalogue-title" tabindex="-1">2 sur 3 · Compare les galaxies</h3>
       <div id="echo-catalogue">
-        <p>Les nm mesurent l’écart entre les crêtes. Pour situer Écho, compare sa lumière à celle des galaxies du catalogue.</p>
-        <p>Compare la même raie. Au départ, elle est toujours à ${signal.emitted} nm.</p>
+        <p>Nous avons compris pourquoi la lumière d’Écho a changé pendant le voyage. Il nous reste à savoir où placer la galaxie sur la carte.</p>
+        <p>J’ai retrouvé trois galaxies dans le catalogue de l’observatoire. Comme pour Écho, nous avons suivi la même raie, à ${signal.emitted} nm au départ. Nous pouvons donc comparer les mesures à l’arrivée.</p>
         <details class="echo-word word-help" data-words="raie spectre"><summary>Raie, spectre · <span lang="ca">Ajuda en català</span></summary></details>
         <fieldset>
           <legend>La mesure d’Écho est de <strong>${signal.received} nm</strong>.</legend>
           <ol class="instruction-points" id="echo-ref-help">
-            <li>Cherche le nombre juste en dessous de ${signal.received} nm. Coche sa ligne.</li>
-            <li>Cherche le nombre juste au-dessus de ${signal.received} nm. Coche aussi cette ligne.</li>
+            <li>Imagine que tu ajoutes Écho dans le tableau, en gardant les mesures dans l’ordre. Quelle galaxie serait juste avant Écho ? Coche sa ligne.</li>
+            <li>Quelle galaxie serait juste après Écho ? Coche aussi sa ligne pour garder les deux voisines.</li>
           </ol>
           <table aria-describedby="echo-ref-help">
             <caption>Catalogue des galaxies du jeu</caption>
@@ -83,7 +85,8 @@
     <form id="echo-estimate" hidden>
       <h3 id="echo-estimate-title" tabindex="-1">3 sur 3 · La distance d’Écho</h3>
       <p id="echo-departure"></p>
-      <p>L’espace a grandi pendant le voyage. Le catalogue donne les distances <strong>à l’arrivée</strong>. Pour la même raie, plus la galaxie est loin, plus la longueur d’onde reçue est grande.</p>
+      <p>Sur la carte, nous cherchons la distance d’Écho <strong>au moment où sa lumière nous arrive</strong>. Voici les distances des deux galaxies que tu as choisies.</p>
+      <p>Dans notre catalogue, pour la même raie, la galaxie la plus éloignée donne la plus grande longueur d’onde. Puisque la mesure d’Écho se trouve entre les deux, que peux-tu dire de sa distance ?</p>
       <table>
         <caption>Distances au moment où la lumière arrive (arrondies)</caption>
         <thead><tr><th scope="col">Galaxie</th><th scope="col">Mesure reçue</th><th scope="col">Distance <small>(milliards d’années-lumière)</small></th></tr></thead>
@@ -91,11 +94,10 @@
       </table>
       <details class="echo-word word-help" data-words="annee milliard"><summary>Année-lumière, milliard · <span lang="ca">Ajuda en català</span></summary></details>
       <fieldset>
-        <legend>Entre quelles distances se trouve Écho ?</legend>
+        <legend>Entre quelles distances placerais-tu Écho sur la carte ?</legend>
         <ol class="instruction-points" id="echo-distance-unit">
-          <li>Lis la colonne « Distance » du tableau.</li>
-          <li>Écris le plus petit nombre dans la première case.</li>
-          <li>Écris le plus grand nombre dans la deuxième case.</li>
+          <li>Repère les deux valeurs de la colonne « Distance ». Tu vas t’en servir pour indiquer une zone sur la carte.</li>
+          <li>Écris la plus petite dans la première case et la plus grande dans la seconde. Écris seulement les nombres.</li>
         </ol>
         <div class="echo-bounds">
           <label>Petite valeur <input id="echo-min" type="number" min="0" step="any" required inputmode="decimal" aria-describedby="echo-distance-unit"></label>
@@ -103,7 +105,7 @@
         </div>
       </fieldset>
       <fieldset id="echo-hard-question" hidden disabled>
-        <legend>Deux autres galaxies envoient des couleurs différentes. Les deux signaux arrivent à 675 nm. Peut-on dire que ces galaxies sont à la même distance ?</legend>
+        <legend>Un visiteur a repéré deux autres galaxies. Leur lumière nous arrive à 675 nm dans les deux cas, mais les couleurs de départ étaient différentes. Peut-il en conclure que les deux galaxies sont à la même distance ?</legend>
         <div class="echo-options">
           <label><input type="radio" name="hard-reason" value="yes" required> Oui, car les deux mesures à l’arrivée sont égales.</label>
           <label><input type="radio" name="hard-reason" value="no" required> Il faut aussi connaître la longueur d’onde au départ de chaque signal.</label>
@@ -115,8 +117,8 @@
     <p id="echo-feedback" role="status"></p>
     <div id="echo-report" hidden>
       <h3 id="echo-report-title" tabindex="-1">À l’arrivée, Écho est entre ${lower.distance} et ${upper.distance} milliards d’années-lumière de l’observatoire.</h3>
-      <p>Pour Écho, la longueur d’onde passe de <strong>${signal.emitted} nm</strong> au départ à <strong>${signal.received} nm</strong> à l’arrivée.</p>
-      <p>${signal.received} nm est entre ${lower.received} nm (${lower.name}) et ${upper.received} nm (${upper.name}). Sur la carte du jeu, Écho est donc plus loin que ${lower.name} et plus proche que ${upper.name}.</p>
+      <p>Grâce à tes essais, nous pouvons enfin ajouter Écho à la carte de l’observatoire. Sa longueur d’onde est passée de <strong>${signal.emitted} nm</strong> au départ à <strong>${signal.received} nm</strong> à l’arrivée.</p>
+      <p>${signal.received} nm est entre ${lower.received} nm (${lower.name}) et ${upper.received} nm (${upper.name}). Nous avons donc marqué toute la zone entre ces deux galaxies. Ces mesures ne nous donnent pas une distance exacte.</p>
       <figure class="echo-map" aria-label="Carte des distances dans le jeu">
         <figcaption>Distance en milliards d’années-lumière</figcaption>
         <div class="echo-axis">
@@ -129,8 +131,14 @@
       <div class="echo-bilan">
         <section id="echo-reason" aria-labelledby="echo-reason-title">
           <h3 id="echo-reason-title" tabindex="-1">À toi de l’expliquer à voix haute</h3>
-          <p>Un élève dit « La lumière s’étire juste parce qu’elle voyage longtemps. »</p>
-          <p id="echo-oral-question"><strong>Quel essai lui montrerais-tu ?</strong> Explique ce que tu as vu. Puis clique sur cet essai.</p>
+          <p>Imaginons la visite de demain. Devant notre carte, un élève te dit « Je crois que la lumière s’étire juste parce qu’elle voyage longtemps. »</p>
+          <div id="echo-oral-question">
+            <p><strong>Quel essai lui montrerais-tu pour le faire changer d’avis ?</strong></p>
+            <ol class="instruction-points">
+              <li>Réponds à voix haute comme si cet élève était avec toi. Dis ce que tu as observé et cite les deux mesures que tu as comparées.</li>
+              <li>Quand tu as fini de parler, clique sur le bouton de l’essai que tu as utilisé.</li>
+            </ol>
+          </div>
           <p id="echo-oral-tip" hidden>Tu peux commencer par « Dans l’essai …, la lumière … et les crêtes … »</p>
           <div id="echo-models" role="group" aria-label="L’essai que j’ai expliqué">
             <button type="button" data-model="1">1 · Sans expansion</button>
@@ -147,20 +155,22 @@
           </ul>
           <details class="echo-word word-help" data-words="decalage longueur"><summary>Décalage vers le rouge · <span lang="ca">Ajuda en català</span></summary></details>
         </section>
-        <section id="echo-notebook" class="echo-notebook" aria-labelledby="echo-notebook-title"><h3 id="echo-notebook-title" tabindex="-1">Dans ton cahier</h3>
+        <section id="echo-notebook" class="echo-notebook" aria-labelledby="echo-notebook-title"><h3 id="echo-notebook-title" tabindex="-1">Dans ton cahier · Le voyage de la lumière d’Écho</h3>
+          <p>Pour la visite, prépare deux dessins qui nous aideront à montrer ce qui a changé pendant le voyage. Fais-les côte à côte dans ton cahier.</p>
           <ol class="instruction-points">
-            <li><strong>Au départ.</strong> Dessine une onde avec deux crêtes.</li>
-            <li><strong>À l’arrivée.</strong> Dessine la même onde après l’expansion.</li>
+            <li>À gauche, écris <strong>« Au départ · 450 nm »</strong>. Dessine l’onde avec deux crêtes.</li>
+            <li>À droite, écris <strong>« À l’arrivée · 675 nm »</strong>. Dessine la même onde après son voyage. Pense à ce que tu as vu dans le deuxième essai.</li>
             <li>Sur chaque dessin, trace une flèche d’une crête à l’autre. Écris « longueur d’onde » sous la flèche.</li>
           </ol>
           <div id="echo-notebook-checks">
             <label><input type="checkbox" id="echo-notebook-drawings"> J’ai fait les deux dessins et leurs flèches dans mon cahier.</label>
           </div>
           <div id="echo-transfer">
-          <h3 id="echo-transfer-title" tabindex="-1">Une nouvelle galaxie</h3>
+          <h3 id="echo-transfer-title" tabindex="-1">Une dernière observation pour notre carte</h3>
+          <p>Avant de fermer l’observatoire, nous recevons le signal d’une autre galaxie. Pourrais-tu retrouver sa position avec la même méthode que pour Écho ?</p>
           <ol class="instruction-points">
-            <li>Sa raie passe de ${signal.emitted} nm à <strong>600 nm</strong>. Ouvre « Revoir le catalogue ».</li>
-            <li>Dans ton cahier, complète la phrase avec les nombres du tableau.</li>
+            <li>La même raie passe cette fois de ${signal.emitted} nm à <strong>600 nm</strong>. Ouvre « Revoir le catalogue » et cherche entre quelles mesures tu placerais ce signal.</li>
+            <li>Sur ces deux lignes, repère les distances. Sous tes dessins, recopie la phrase en remplaçant les points par les nombres du tableau.</li>
           </ol>
           <p class="echo-sentence">« 600 nm est entre … nm et … nm. Ma galaxie est donc entre … et … milliards d’années-lumière. »</p>
           <details class="echo-word"><summary>Revoir le catalogue</summary>
@@ -228,7 +238,7 @@
     // Compare only the part of the flight after expansion stopped.
     get('proof-stop').textContent = stop ? measure(stop.end, stop.end) : 'Même écart';
     get('departure').textContent = second
-      ? 'Dans ton essai 2, les galaxies étaient à ' + second.distance + ' milliards d’années-lumière l’une de l’autre au départ.'
+      ? 'Dans ton deuxième essai, les galaxies étaient à ' + second.distance + ' milliards d’années-lumière l’une de l’autre au départ.'
       : 'Dans les essais, tu choisis la distance au départ.';
   }
 
@@ -251,7 +261,7 @@
     const proof = window.echoProofs()[model - 1];
     const when = model === 1 ? 'Sans expansion' : 'Après l’arrêt de l’expansion';
     const value = proof ? ' à ' + proof.end + ' nm' : ' identique';
-    return 'Essai ' + model + ' · ' + when + ', la lumière avance. L’écart entre les crêtes reste' + value + '. Le voyage seul ne suffit pas.';
+    return 'Essai ' + model + ' · ' + when + ', la lumière avance. L’écart entre les crêtes reste' + value + '. Tu peux donc lui montrer que le voyage seul ne suffit pas à écarter les crêtes.';
   }
 
   get('models').addEventListener('click', event => {
@@ -300,7 +310,7 @@
     }
     feedback.textContent = '';
     if (compare) {
-      window.echoTutor.guide('compare-proofs', 'Voici tes 3 preuves. Dans quelle carte le nombre en nm augmente-t-il ?\nClique sur le bouton de ce modèle.', 'Comparer les 3 preuves', '#echo-shift-title',
+      window.echoTutor.guide('compare-proofs', 'Voici tes 3 preuves. Pour retrouver le modèle qui nous aidera à placer Écho, compare les mesures.\nClique sur le modèle où la longueur d’onde augmente.', 'Comparer les 3 preuves', '#echo-shift-title',
         'Compare les nombres avant et après chaque flèche. Pour le modèle 3, compare seulement l’arrêt et l’arrivée.', 'thinking');
     } else window.echoTutor.finalStage(stage, needsExplanation);
   }
@@ -343,15 +353,15 @@
     if (stage !== 1 || game.hidden) return;
     const chosen = [...get('refs').querySelectorAll('input:checked')].map(input => input.value);
     if (chosen.length !== 2) {
-      feedback.textContent = 'Coche deux galaxies.';
+      feedback.textContent = 'Pour situer Écho, il nous faut deux repères. Coche uniquement la galaxie qui vient juste avant 675 nm et celle qui vient juste après.';
       return;
     }
     if (!chosen.includes(upper.id)) {
-      feedback.textContent = 'Il manque la mesure juste au-dessus de 675 nm.';
+      feedback.textContent = 'Pour la deuxième galaxie, cherche la première mesure qui dépasse 675 nm.';
       return;
     }
     if (!chosen.includes(lower.id)) {
-      feedback.textContent = 'Sous 675 nm, choisis la mesure la plus proche de 675 nm.';
+      feedback.textContent = 'Deux mesures sont plus petites que 675 nm. Pour la première galaxie, garde celle qui est la plus proche de 675 nm.';
       return;
     }
     advance();

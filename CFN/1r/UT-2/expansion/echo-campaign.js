@@ -35,7 +35,9 @@
       }
       return tr;
     }));
-    el('flight-compare-tip').textContent = 'Garde la même couleur. Essaie une autre distance pour comparer les mesures.';
+    el('flight-compare-tip').textContent = window.echoLevel() === 'challenge' && !window.echoHasComparison(initialNm)
+      ? 'Pour savoir ce que la distance change, refais le voyage avec la même couleur. Choisis une autre distance au départ.'
+      : 'Les résultats de tes voyages restent dans ce tableau. Tu pourras les comparer si tu refais un essai avec une autre distance.';
   }
   window.recordEchoFlight = (distance, start, end) => {
     if (page !== 2 || flights().some(row => row.distance === distance && row.start === start)) return;
@@ -113,15 +115,16 @@
       (window.isEchoFreeMode() || (game.started && n <= game.evidence.length + 1));
   }
   function showIntro() {
+    if (!game.intro) el('intro-retry').textContent = '';
     el('intro-goal').hidden = game.intro < 1;
     el('intro-choices').hidden = game.intro !== 1;
     el('intro-prep').hidden = el('level-choice').hidden = game.intro < 2;
     el('echo-start').hidden = !game.chosen;
     for (const input of el('level-choice').querySelectorAll('input')) input.checked = input.value === game.chosen;
     el('intro-instruction').textContent = [
-      'Clique sur « galaxie » pour essayer l’aide en catalan. Puis ferme l’aide.',
-      'Lis la mission. Choisis ce que tu dois trouver.',
-      game.chosen ? 'Ouvre le plan de la mission.' : 'Prépare ton cahier. Choisis ton niveau.'
+      'Salut, c’est Piu ! Cette nuit, on fait équipe. Si un mot souligné te pose problème, je peux t’aider en catalan. Essaie en cliquant sur « galaxie », puis ferme l’aide.',
+      'Avant de commencer, mettons-nous d’accord sur notre mission. Après avoir lu la suite, choisis ce que nous cherchons à découvrir.',
+      game.chosen ? 'On est prêts ! Ouvre le plan de la mission pour voir comment nous allons organiser nos trois essais.' : 'Exactement ! Pour préparer la visite, nous allons avoir besoin de tes observations. Choisis le niveau qui te convient pour faire les essais.'
     ][game.intro];
   }
   el('echo-brief').addEventListener('click', event => {
@@ -129,20 +132,26 @@
     game.intro = 1;
     showIntro();
     flushSave();
-    el('term-dialog').addEventListener('close', () => el('intro-title').focus(), {once: true});
+    el('term-dialog').addEventListener('close', () => {
+      el('intro-title').focus({preventScroll: true});
+      window.echoReveal(el('intro-goal'), false);
+    }, {once: true});
   });
   el('intro-colour').addEventListener('click', () => {
-    el('intro-instruction').textContent = 'On a déjà reçu la lumière. Que manque-t-il sur la carte ? Essaie encore.';
+    el('intro-retry').textContent = 'Le télescope nous a déjà donné la couleur de la lumière reçue. Que devons-nous encore trouver pour placer Écho sur la carte ?';
+    window.echoReveal(el('intro-retry'), false);
   });
   el('intro-distance').addEventListener('click', () => {
     game.intro = 2;
     showIntro();
-    el('level-choice').querySelector('input').focus();
+    el('intro-ready').focus({preventScroll: true});
+    window.echoReveal(el('intro-prep'), false);
     flushSave();
   });
   el('level-choice').addEventListener('change', event => {
     game.chosen = event.target.value;
     showIntro();
+    window.echoReveal(el('echo-start'), false);
     flushSave();
   });
   function refreshRoute() {
@@ -322,7 +331,7 @@
     }
     game.evidence.push(proof);
     refreshRoute();
-    el('echo-transmission').textContent = 'Étape réussie ! Tu as gagné une preuve.';
+    el('echo-transmission').textContent = 'Étape réussie ! Ta preuve est dans le dossier. Tu peux la relire avant de continuer.';
     updateControls();
     flushSave();
     window.echoReveal(el('mission-proof-card'));
@@ -343,12 +352,12 @@
     refreshRoute();
     el('echo-transmission').textContent = game.oralModel || game.notebook.drawings || game.notebook.transfer
       ? 'Tu as retrouvé Écho ! Tu gardes ton travail de cahier.'
-      : 'Tu as trouvé Écho ! Explique ton idée à voix haute, puis passe au cahier.'
+      : 'Écho est sur la carte ! Il te reste à préparer ta réponse pour les visiteurs, puis à ouvrir ton cahier.'
   });
   document.addEventListener('echo-oral-choice', event => {
     if (window.isEchoFreeMode() || page !== 4 || !game.complete || ![1, 3].includes(event.detail)) return;
     game.oralModel = event.detail;
-    el('echo-transmission').textContent = 'Tu as choisi un essai. Passe au cahier.';
+    el('echo-transmission').textContent = 'Nous avons notre réponse pour les visiteurs. Prépare maintenant tes dessins dans ton cahier.';
     flushSave();
   });
   document.addEventListener('echo-notebook-change', event => {
@@ -386,8 +395,8 @@
     if (playing) pause();
     el('plan-level').textContent = 'Piu · Niveau ' + levels[level];
     el('plan-comparison').textContent = level === 'challenge'
-      ? 'Compare deux voyages avec la même couleur et deux distances différentes.'
-      : 'Compte les cases entre A et B avant et après le voyage.';
+      ? 'Tu feras deux essais pour découvrir ce que change la distance de départ.'
+      : 'Tu compareras tes mesures avec celles du premier essai.';
     el('plan-cancel').hidden = !starting;
     el('plan-continue').textContent = starting ? 'Commencer l’étape 1' : 'Retour à mon activité';
     plan.returnValue = '';

@@ -11,14 +11,15 @@
   const trials = {
     1: {
       title: 'Mesurer la longueur d’onde',
-      scene: 'Dans ce premier modèle, la distance entre les galaxies reste la même. Tu pourras comparer cet essai avec le suivant.',
-      inquiry: 'Le voyage seul peut-il changer la distance entre deux crêtes ?',
-      forecast: 'Pendant le voyage, que va faire l’écart entre les crêtes ?',
-      predictions: [['larger', 'Il va grandir.'], ['smaller', 'Il va diminuer.'], ['same', 'Il va rester le même.']],
+      scene: 'Pour préparer la visite, commençons par une situation que tu as déjà étudiée en classe. Imaginons que la lumière d’une galaxie voyage jusqu’à nous dans un Univers sans expansion.',
+      method: 'Nous allons faire cet essai dans le simulateur. Tu compareras la lumière au départ de la galaxie et à son arrivée à l’observatoire.',
+      inquiry: 'À ton avis, le voyage seul peut-il modifier la longueur d’onde ?',
+      forecast: 'Comment imagines-tu la position des crêtes à l’arrivée ?',
+      predictions: [['larger', 'Les crêtes vont s’éloigner.'], ['smaller', 'Les crêtes vont se rapprocher.'], ['same', 'Les crêtes vont garder le même écart.']],
       expected: () => 'same',
       observe: 'En haut, suis la petite onde. En bas, regarde l’écart entre les crêtes.',
       reading: 'À l’arrivée, quel nombre lis-tu en nm ?',
-      question: 'Que vois-tu dans les deux dessins ?',
+      question: 'La petite onde a-t-elle changé de place ? Compare aussi l’écart entre les crêtes au départ et à l’arrivée. Quelle phrase décrit tes deux observations ?',
       options: [
         ['motionless', 'La lumière reste au départ. L’écart entre les crêtes reste le même.'],
         ['stationary-gap', 'La lumière avance. L’écart entre les crêtes reste le même.'],
@@ -32,14 +33,15 @@
     },
     2: {
       title: 'Observer les cases et choisir le bon appareil',
-      scene: 'Dans ce deuxième modèle, l’espace grandit entre les galaxies.',
-      inquiry: 'Compare avec le premier voyage. Que se passe-t-il entre les deux crêtes ?',
-      forecast: 'Cette fois, que va faire l’écart entre les crêtes ?',
-      predictions: [['larger', 'Il va grandir.'], ['smaller', 'Il va diminuer.'], ['same', 'Il va rester le même.']],
+      scene: 'Lors de notre premier essai, la lumière est arrivée avec la même longueur d’onde qu’au départ. Pour nous rapprocher des conditions du voyage d’Écho, nous allons refaire l’essai dans un Univers en expansion.',
+      method: 'Pendant le voyage, tu suivras ce qui se passe entre A et B. Nous pourrons alors voir si la distance entre les crêtes évolue de la même façon.',
+      inquiry: 'Quand l’espace grandit, que devient la distance entre deux crêtes ?',
+      forecast: 'Imagine que tu compares les crêtes au départ et à l’arrivée. Quel résultat attends-tu pour ce voyage ?',
+      predictions: [['larger', 'Les crêtes vont s’éloigner.'], ['smaller', 'Les crêtes vont se rapprocher.'], ['same', 'Les crêtes vont garder le même écart.']],
       expected: () => 'larger',
       observe: 'Compte les cases entre A et B au départ. Compte-les à nouveau à l’arrivée.',
       reading: 'À l’arrivée, quel nombre lis-tu en nm ?',
-      question: 'Quel appareil peut détecter la lumière à l’arrivée ?',
+      question: 'À l’observatoire, la caméra reçoit la lumière visible. Un autre capteur reçoit les infrarouges. Quel appareil faut-il utiliser pour ton signal ?',
       options: [
         ['emission', 'Un appareil qui détecte seulement la couleur de départ.'],
         ['visible', 'La caméra. La lumière est encore visible.'],
@@ -53,10 +55,11 @@
     },
     3: {
       title: 'Chercher la distance d’Écho',
-      scene: 'Dans ce troisième modèle, tu peux arrêter l’expansion pendant le voyage.',
-      inquiry: 'Que fait la lumière après l’arrêt de l’expansion ?',
-      forecast: 'Après l’arrêt de l’expansion, que va faire l’écart entre les crêtes ?',
-      predictions: [['initial', 'Il va revenir à sa valeur de départ.'], ['frozen', 'Il va rester comme à l’arrêt.'], ['larger', 'Il va encore grandir.']],
+      scene: 'Dans notre deuxième essai, les crêtes se sont écartées. Si un visiteur nous demande pourquoi, comment savoir si c’est le voyage ou l’expansion qui les a écartées ?',
+      method: 'Pour le vérifier, tu vas arrêter l’expansion en plein voyage. Nous comparerons la mesure à cet instant avec celle que le télescope recevra à l’arrivée.',
+      inquiry: 'Si l’espace cesse de grandir, les crêtes vont-elles continuer à s’écarter ?',
+      forecast: 'Entre le moment où tu arrêteras l’expansion et l’arrivée de la lumière, que prévois-tu pour l’écart entre les crêtes ?',
+      predictions: [['initial', 'L’écart va retrouver sa valeur de départ.'], ['frozen', 'L’écart va garder la valeur mesurée à l’arrêt.'], ['larger', 'L’écart va continuer à grandir.']],
       expected: () => 'frozen',
       observe: 'Après l’arrêt de l’expansion, suis la petite onde entre les galaxies.',
       question: 'Comment estimer la distance d’Écho ?',
@@ -74,6 +77,7 @@
   get('prediction').innerHTML = `
     <details id="mission-prediction">
       <summary>Mon idée avant le voyage <span></span></summary>
+      <p id="prediction-note">Tu pourras comparer ton idée au résultat de l’essai. Si tu hésites, tu peux choisir « Je ne sais pas encore ».</p>
       <fieldset><legend id="mission-question"></legend>
         <div class="mission-choices" id="mission-guesses"></div>
       </fieldset>
@@ -103,7 +107,8 @@
           </fieldset>
         </li>
         <li id="distance-relation" hidden>
-          <p>Dans le modèle 2, l’Univers est en expansion. Compare deux galaxies qui envoient la même lumière.</p>
+          <p>Nous savons maintenant ce qui écarte les crêtes. Mais pour placer Écho sur la carte, il faut encore vérifier si la distance de départ change la mesure que nous recevons.</p>
+          <p id="relation-task"></p>
           <details id="relation-help">
             <summary>Comparer deux mesures</summary>
             <table>
@@ -120,7 +125,7 @@
         <li id="mission-reading-step">
           <div id="mission-reading"><label id="mission-nm-label" for="mission-nm"></label>
             <input type="number" inputmode="numeric" id="mission-nm" min="1" max="1000" step="1" required aria-describedby="mission-reading-help">
-            <small id="mission-reading-help">Recopie le nombre à côté du titre « Les deux crêtes ».</small>
+            <small id="mission-reading-help">Pour compléter notre dossier, recopie seulement les chiffres à côté de « Les deux crêtes ».</small>
           </div>
         </li>
         <li id="mission-last">
@@ -131,8 +136,8 @@
             <div class="spectrum-regions"><span>Lumière visible</span><span>Infrarouge</span></div>
           </div>
           <div id="mission-vocabulary" hidden>
-            <p>Une raie est un trait dans le spectre de la lumière. Sa position indique une longueur d’onde en nm.</p>
-            <p>Tu connais la distance des autres galaxies. Celle d’Écho manque.</p>
+            <p>Dans les essais du modèle 2, c’est la galaxie la plus éloignée au départ qui nous a donné la plus grande longueur d’onde à l’arrivée.</p>
+            <p>Pour Écho, nous devons faire le chemin inverse. Nous connaissons la mesure de sa raie dans le spectre, mais sa distance nous manque. Nous avons aussi les mesures et les distances de trois autres galaxies.</p>
             <details class="word-help" data-words="spectre raie"><summary>Spectre, raie · <span lang="ca">Ajuda en català</span></summary></details>
           </div>
           <fieldset><legend id="evidence-question"></legend>
@@ -147,6 +152,7 @@
       <h3 id="proof-name"></h3>
       <p id="proof-idea"></p>
       <p id="proof-result"></p>
+      <p id="proof-next"></p>
       <button type="button" id="mission-continue">Continuer le jeu</button>
     </section>`;
   const items = Array.from(get('mission-questions').children);
@@ -181,9 +187,16 @@
     question = 0;
     get('mission-prediction').open = window.echoFirstVisit(flight.step) && window.echoLevel() === 'challenge';
     get('mission-prediction').querySelector('summary').firstChild.nodeValue = flight.step === 3 ? 'Mon idée avant l’arrêt ' : 'Mon idée avant le voyage ';
-    get('mission-prediction').querySelector('summary span').textContent = window.echoFirstVisit(flight.step) ? '· Choisis une idée' : '(si tu veux)';
+    get('mission-prediction').querySelector('summary span').textContent = window.echoFirstVisit(flight.step) ? '· À toi de choisir' : '(si tu veux)';
     get('mission-scene').textContent = trial.scene;
+    get('mission-method').textContent = trial.method;
+    const settingAdvice = flight.step === 2 && window.echoLevel() === 'challenge'
+      ? 'Pour tes deux voyages, garde la même couleur et change seulement la distance de départ.'
+      : flight.step === 1 ? 'Pour ton premier voyage, tu peux garder la couleur et la distance proposées.'
+      : 'Tu peux garder les mêmes réglages que pour le voyage précédent pour comparer les résultats.';
+    get('color-help').textContent = settingAdvice + ' Si tu modifies un réglage, un nouvel essai commence.';
     get('mission-inquiry').textContent = trial.inquiry;
+    get('prediction-note').hidden = flight.step !== 1 || !window.echoFirstVisit(flight.step);
     get('mission-question').textContent = trial.forecast;
     setOptions('mission-guesses', 'mission-guess', [...trial.predictions, ['unsure', 'Je ne sais pas encore.']]);
     get('mission-title').textContent = `Épreuve ${flight.step} · ${trial.title}`;
@@ -201,6 +214,9 @@
       const pair = rows.find(row => rows.some(other => other.start === row.start && other.distance !== row.distance));
       const examples = pair ? rows.filter(row => row.start === pair.start).sort((a, b) => a.distance - b.distance)
         : [2, 4].map(distance => ({distance, start: 450, end: Math.round(450 * expansionFactor ** (distance / referenceDistance))}));
+      get('relation-task').textContent = pair
+        ? 'Voici tes essais du modèle 2 avec la même couleur de départ. Compare les distances de la première colonne avec les mesures de la dernière.'
+        : 'J’ai préparé deux essais avec le modèle 2. La couleur de départ est la même. Compare les distances de la première colonne avec les mesures de la dernière.';
       get('relation-help').querySelector('summary').textContent = pair ? 'Mes mesures du modèle 2' : 'Deux essais du modèle 2';
       get('relation-values').replaceChildren(...examples.map(row => {
         const tr = document.createElement('tr');
@@ -228,15 +244,15 @@
     if (state.stagePassed) return null;
     if (!state.arrived) {
       if (state.step === 3 && !state.frozen && (state.playing || state.waiting)) return {
-        text: 'Appuie sur « Arrêter l’expansion ». Puis suis la lumière.', link: 'Aller au bouton « Arrêter l’expansion »', target: '#freeze'
+        text: 'Pour vérifier ton idée, clique sur « Arrêter l’expansion » et regarde ce qui se passe ensuite.', link: 'Aller au bouton « Arrêter l’expansion »', target: '#freeze'
       };
       return state.playing
         ? {text: trials[state.step].observe, link: 'Voir le voyage', target: '#space-figure'}
-        : {text: state.step === 2 && state.canPredict ? 'Compte les cases entre A et B. Puis appuie sur « Lire ».' : 'Appuie sur « Lire » pour faire avancer la lumière.', link: 'Aller au bouton « Lire »', target: '#toggle'};
+        : {text: state.step === 2 && state.canPredict ? 'Avant de lancer le voyage avec « Lire », compte les cases entre A et B pour les comparer à celles de l’arrivée.' : 'Appuie sur « Lire » pour faire avancer la lumière.', link: 'Aller au bouton « Lire »', target: '#toggle'};
     }
     if (window.isEchoFreeMode()) return null;
     if (state.step === 2 && window.echoLevel() === 'challenge' && !window.echoHasComparison(state.initialNm)) return {
-      text: 'Mesure gardée. Garde cette couleur. Choisis une autre distance, puis appuie sur « Lire ».',
+      text: 'Ta mesure est dans le tableau. Pour la comparer à une autre, garde la même couleur et change la distance avant de relancer le voyage.',
       link: 'Choisir une autre distance', target: '#initial-distance'
     };
     if (state.step === 2 && !state.pointsFound) {
@@ -327,8 +343,8 @@
     get('freeze').hidden = n !== 3 || (first && state.atStart);
     get('flight-hint').hidden = !first || !state.atStart || needsIdea;
     get('flight-hint').textContent = inspect
-      ? n === 2 ? 'Compte les cases. Clique entre A et B.' : 'Clique sur le nombre en nm à côté de « Les deux crêtes ».'
-      : n === 3 ? 'Appuie sur « Lire ». Tu pourras arrêter l’expansion.' : 'Appuie sur « Lire » et observe les deux dessins.';
+      ? n === 2 ? 'Avant le départ, compte les cases entre A et B, puis clique sur la bande que tu viens de mesurer.' : 'Clique sur le nombre en nm à côté de « Les deux crêtes ».'
+      : n === 3 ? 'Appuie sur « Lire » pour reprendre le voyage. Tu pourras alors arrêter l’expansion.' : 'Lance le voyage avec « Lire » pour vérifier ton idée à l’aide des deux dessins.';
     if (appearing) resize();
     if (!first || !state.atStart) return false;
     const easy = window.echoLevel() === 'guided';
@@ -336,25 +352,27 @@
     if (needsIdea) {
       const prompts = [
         '',
-        'Salut, c’est Piu ! Ta partie se garde toute seule dans ce navigateur.\nSans expansion, le voyage suffit-il à changer la lumière ?',
-        'Sans expansion, l’écart est resté le même. Cette fois, l’espace grandit. Et les crêtes ?',
-        'Les crêtes se sont écartées. Est-ce le voyage ou l’expansion ? On va arrêter l’expansion pour le vérifier.'
+        'Commençons par un voyage sans expansion. Ta partie se sauvegarde automatiquement dans ce navigateur.',
+        'Le premier voyage nous sert de repère. Cette fois, l’espace grandit. Penses-tu que les crêtes vont se comporter comme avant ?',
+        'Pour répondre aux visiteurs, il faut savoir ce qui écarte les crêtes. Que prévois-tu si on arrête l’expansion ?'
       ];
-      const instruction = challenge ? 'Choisis ta prédiction.' : easy ? 'Ouvre « Mon idée ». Tu peux dire « Je ne sais pas encore ».' : 'Ouvre « Mon idée ». Choisis une réponse.';
+      const instruction = challenge ? 'Choisis la prédiction que tu veux tester.'
+        : easy ? 'Ouvre « Mon idée ». Si tu hésites, choisis « Je ne sais pas encore ».'
+        : 'Ouvre « Mon idée » pour choisir ce que tu penses observer.';
       window.echoTutor.guide(key + 'predict', prompts[n] + '\n' + instruction,
         'Voir les choix', '#mission-guesses', 'Donne ton avis. Tu peux choisir « Je ne sais pas encore ». Tu vérifieras après le voyage.', n === 1 ? 'hello' : 'thinking');
     } else if (inspect) {
       const note = n === 2
-        ? 'Compte les cases entre A et B.' + (easy ? ' Lis « Entre A et B » sous le dessin.' : '') + '\nClique sur la bande entre A et B.'
-        : (n === 3 ? 'La lumière est déjà en route.' : easy ? 'Le rond et le losange marquent deux crêtes.' : 'Tu peux garder les réglages de départ.') +
+        ? 'Pour comparer le début et la fin du voyage, il nous faut une première mesure.\nCompte les cases entre A et B, puis clique sur la bande pour me montrer où tu as regardé.'
+        : (n === 3 ? 'On rejoint la lumière en plein voyage. Avant de reprendre, repère la mesure actuelle.' : 'Pour voir si la lumière change en chemin, nous avons besoin de sa mesure au départ.') +
           '\nClique sur le nombre en nm à côté de « Les deux crêtes ».';
       window.echoTutor.guide(key + 'inspect', note, n === 2 ? 'Repérer A et B' : 'Repérer la mesure',
-        n === 2 ? '#point-space' : '#mark-reading', n === 2 ? 'Clique dans le rectangle en pointillés entre les deux repères.' : 'Regarde sous les galaxies. Clique sur le grand nombre violet.');
+        n === 2 ? '#point-space' : '#mark-reading', n === 2 ? 'Sous les galaxies, cherche les lettres A et B. Clique dans le rectangle en pointillés qui les relie.' : 'Sous les galaxies, tu verras « Les deux crêtes ». Clique sur le grand nombre violet à droite du titre.');
     } else {
-      const observation = n === 3 ? 'Appuie sur « Lire ».\nArrête ensuite l’expansion. Observe la lumière et les crêtes.'
-        : n === 2 ? (challenge ? 'Compare deux voyages. Garde la même couleur et change la distance pour le second.\nAppuie sur « Lire ».' :
-          'Appuie sur « Lire ».\nÀ l’arrivée, compte encore les cases entre A et B.')
-        : 'Au départ, tu lis ' + state.nm + ' nm.\nAppuie sur « Lire ». Regarde si le nombre change.';
+      const observation = n === 3 ? 'Appuie sur « Lire » pour reprendre le voyage.\nQuand tu verras le bouton « Arrêter l’expansion », utilise-le pour tester ton idée.'
+        : n === 2 ? (challenge ? 'Pour tester l’effet de la distance, nous allons garder la même couleur au départ des deux voyages.\nAppuie sur « Lire » pour lancer cet essai.' :
+          'Tu as repéré les cases au départ. Appuie sur « Lire » pour lancer le voyage.\nÀ l’arrivée, nous les compterons à nouveau pour comparer.')
+        : 'Au départ, tu lis ' + state.nm + ' nm. Je garde cette mesure dans notre dossier.\nAppuie sur « Lire » pour voir si elle change pendant le voyage.';
       window.echoTutor.guide(key + 'launch', observation, 'Aller au bouton « Lire »', '#toggle', observation, 'pleased');
     }
     return true;
@@ -384,22 +402,22 @@
     if (!one) return false;
     const easy = window.echoLevel() === 'guided';
     const messages = [
-      'Combien de cases vois-tu maintenant entre A et B ?',
-      'Regarde une seule case. Sa largeur a-t-elle changé ?',
-      'Après l’arrêt, la lumière avance. L’écart reste à ' + state.nm + ' nm.\nCompare les lignes du tableau. Même couleur au départ. Que change la distance ?',
-      'Écris le nombre en nm à l’arrivée. ' + (easy ? 'Écris seulement les chiffres.' : 'Compare avec le départ.'),
-      ['','Compare ton idée et les deux dessins. Que font la lumière et les crêtes ?',
-        'Regarde la bande de couleurs. Quel appareil peut voir cette lumière ?',
-        'Les nm mesurent l’écart entre les crêtes. Comment trouver la distance d’Écho en années-lumière ?'][state.step]
+      'Retrouvons la bande que tu as observée au départ. Combien de cases vois-tu maintenant entre A et B ?',
+      'Pour comprendre ce qui a changé sur la bande, regarde une seule case. A-t-elle gardé la même largeur pendant le voyage ?',
+      'Après l’arrêt, la mesure reste à ' + state.nm + ' nm.\nRevenons au modèle 2. Compare les lignes du tableau pour voir ce que change la distance de départ.',
+      'Pour comparer les deux mesures, écris le nombre en nm que tu lis à l’arrivée.' + (easy ? ' Mets seulement les chiffres dans la case.' : ''),
+      ['','Compare ton idée avec ce que tu as vu. Quelle phrase raconte à la fois le voyage de la lumière et ce qui se passe entre les crêtes ?',
+        'Nous devons choisir le bon appareil pour recevoir le signal. Regarde la bande de couleurs. Quel appareil convient pour cette mesure ?',
+        'Il nous manque encore la distance d’Écho. Comment utiliser les mesures des autres galaxies pour la trouver ?'][state.step]
     ];
     const hints = [
-      'Compte les cases de A à B. Il peut rester une partie de case.',
-      'La bande est plus longue. Compare la largeur d’une seule case.',
+      'Pars de A et compte les cases jusqu’à B. Si la dernière est incomplète, choisis la réponse qui le précise.',
+      'Sur la bande, tu as compté les cases. Cette fois, imagine que tu en superposes une du départ et une de l’arrivée. Ont-elles la même largeur ?',
       'Compare la première et la dernière colonne. Où le nombre en nm est-il le plus grand ?',
       'Lis le nombre à côté de « Les deux crêtes ». Écris les chiffres seuls.',
       trials[state.step].hint
     ];
-    const text = messages[current] + '\n' + (current === 3 ? 'Appuie sur « Vérifier ma réponse ».' : 'Choisis une réponse et vérifie.');
+    const text = messages[current] + '\n' + (current === 3 ? 'Appuie sur « Vérifier ma réponse ».' : 'Choisis ta réponse, puis vérifie-la.');
     window.echoTutor.guide(state.runId + ':question-' + question, text, 'Voir la question ' + (question + 1),
       question === 0 ? '#mission-title' : '#' + items[current].id, hints[current]);
     return true;
@@ -408,21 +426,33 @@
   function showProof(state) {
     const n = state.step;
     const proof = window.echoProofs()[n - 1];
-    const comparison = !prediction || prediction === 'unsure' ? 'Voici ce que tu as découvert.'
-      : prediction === trials[n].expected(state) ? 'Ton idée était juste.' : 'Tu avais une autre idée. Compare avec ta mesure.';
+    const comparison = !prediction || prediction === 'unsure' ? 'Nous avons notre réponse !'
+      : prediction === trials[n].expected(state) ? 'Tes mesures confirment ton idée !' : 'Tu avais prévu autre chose. Regarde ce qu’on a obtenu.';
     const result = [
       '',
       'Sans expansion, la lumière avance. L’écart reste à ' + proof.end + ' nm.',
       'L’espace grandit et les crêtes s’écartent. La mesure passe de ' + proof.start + ' à ' + proof.end + ' nm.',
-      'Après l’arrêt, la lumière avance encore. L’écart reste à ' + proof.end + ' nm. Le voyage seul ne suffit pas.'
+      'Après l’arrêt, la lumière avance encore. L’écart reste à ' + proof.end + ' nm. Le voyage seul ne suffit donc pas à écarter les crêtes.'
     ][n];
     const label = n === 3 ? 'Ouvrir le défi d’Écho' : 'Passer à l’étape ' + (n + 1);
     get('proof-name').textContent = 'Preuve ' + n + ' sur 3 · ' + trials[n].inquiry;
     get('proof-idea').textContent = get('mission-recall').textContent || comparison;
     get('proof-result').textContent = result;
+    get('proof-next').textContent = [
+      '',
+      'Gardons cette première mesure. Elle nous servira à vérifier ce qui change si nous refaisons le voyage avec expansion.',
+      'Pendant ce voyage, l’espace a grandi et la lumière a avancé en même temps. Pour savoir ce qui a écarté les crêtes, il nous reste un dernier essai.',
+      'Nous avons nos trois preuves. Retrouvons maintenant le signal d’Écho pour voir quel modèle peut nous aider à le comprendre.'
+    ][n];
     get('mission-continue').textContent = label;
-    window.echoTutor.guide(state.runId + ':proof', comparison + '\n' + result + '\nClique sur « ' + label + ' ».',
-      'Voir ma preuve', '#mission-continue', 'Ta preuve est dans le dossier. Utilise le bouton sous la conclusion.', 'proud');
+    const next = [
+      '',
+      'La mesure est restée à ' + proof.end + ' nm. Et si nous refaisions le voyage avec expansion ?',
+      'Nous sommes passés de ' + proof.start + ' à ' + proof.end + ' nm. Vérifions ce qui a écarté les crêtes.',
+      'Après l’arrêt, la mesure reste à ' + proof.end + ' nm. Utilisons nos trois preuves pour situer Écho.'
+    ][n];
+    window.echoTutor.guide(state.runId + ':proof', comparison + '\n' + next + '\nClique sur « ' + label + ' ».',
+      'Voir ma preuve', '#mission-continue', 'Relis le résultat dans le cadre vert. Le bouton sous la conclusion te permet de poursuivre notre enquête.', 'proud');
   }
 
   window.updateMission = next => {
@@ -475,7 +505,7 @@
     }
     const answers = new FormData(event.currentTarget);
     if (answers.has('mission-cell-count') && answers.get('mission-cell-count') !== 'more') {
-      showHint('Repars du point A. Compte chaque case jusqu’au point B.', '#space-figure', 'Revoir les cases entre A et B');
+      showHint('Tu as peut-être gardé le nombre de départ. Compte les cases entre A et B sur le dessin de l’arrivée.', '#space-figure', 'Revoir les cases entre A et B');
       return;
     }
     if (answers.has('mission-cell-width') && answers.get('mission-cell-width') !== 'same') {
@@ -483,7 +513,7 @@
       return;
     }
     if (!get('mission-nm').disabled && get('mission-nm').valueAsNumber !== flight.nm) {
-      showHint('Regarde le nombre en nm près de « Les deux crêtes ». Écris seulement le nombre.', '#reading', 'Revoir la mesure en nm');
+      showHint('Vérifie que tu as pris la mesure à l’arrivée. Elle apparaît à côté de « Les deux crêtes ». Recopie le nombre sans les lettres nm.', '#reading', 'Revoir la mesure en nm');
       get('mission-nm').focus();
       return;
     }
