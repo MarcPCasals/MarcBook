@@ -416,6 +416,19 @@
         return;
       }
       const prefix = state.runId + ':';
+      if (!window.isEchoFreeMode() && !state.arrived && !state.atStart) {
+        // Observation instructions were read before starting. Keep the chat still during playback.
+        if (state.frozen && !state.playing) {
+          const key = prefix + 'freeze-inspection';
+          if (phase !== key) cancelPending();
+          once(key, 'L’expansion est arrêtée et l’animation est en pause. Prends le temps de regarder où se trouve la petite onde et de lire la mesure à l’arrêt.\nQuand tu es prêt, clique sur « Lire ». Suis ensuite la lumière jusqu’à l’arrivée et regarde si la mesure change.', {mood: 'thinking'});
+          phase = key;
+          setAction('Voir la mesure à l’arrêt', '#stop-record', 'La mesure à l’arrêt reste dans le tableau. Lis-la avant de reprendre avec « Lire ».');
+        } else setAction(state.playing ? (state.step === 3 && !state.frozen ? 'Repérer « Arrêter l’expansion »' : 'Observer le voyage') : 'Reprendre le voyage',
+          state.playing ? (state.step === 3 && !state.frozen ? '#freeze' : '#space-figure') : '#toggle',
+          'Tu peux faire une pause pour regarder les dessins. La suite attendra la fin de ton observation.');
+        return;
+      }
       let key;
       let text;
       let hint = task.text;
@@ -426,7 +439,9 @@
         text = 'Cette étape est déjà réussie. Tu peux continuer ou refaire l’essai.';
       } else if (state.arrived) {
         key = target;
-        if (target === '#initial-distance') {
+        if (target === '#mission-observation-check') {
+          text = 'Le voyage est terminé. Les dessins restent immobiles et les questions attendent.\nRegarde d’abord où est arrivée la petite onde en haut. Puis lis la mesure et compare les crêtes en bas avec le départ.\nPrends le temps dont tu as besoin. Clique sur « J’ai terminé mon observation » sous les dessins quand tu es prêt.';
+        } else if (target === '#initial-distance') {
           text = 'J’ai gardé ta première mesure dans le tableau. Pour tester l’effet de la distance, garde la même couleur.\nChoisis une autre distance, puis relance le voyage avec « Lire ».';
         } else if (target === '#point-space') {
           text = 'Nous avons reçu la lumière ! Retrouve la bande du départ pour comparer le nombre de cases.\nClique sur une case entre A et B quand tu as fini de compter.';

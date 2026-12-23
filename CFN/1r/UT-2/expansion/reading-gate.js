@@ -69,6 +69,7 @@
   function lockedElement(element) {
     if (!(element instanceof Element) || exempt(element)) return null;
     const control = element.closest('button, input, select, textarea, a');
+    if (control?.matches('#toggle') && control.getAttribute('aria-label') === 'Pause') return null;
     if (control?.matches(controlSelector)) return control;
     // Radio/checkbox labels and the two observation drawings can be clicked directly.
     if (element.closest('.activity-work label, .activity-work .word-choice, .activity-work .observation-figure')) return element;
@@ -86,8 +87,14 @@
     document.addEventListener(type, intercept, true);
   }
 
+  let wasBlocked = false;
   function refresh() {
     const blocked = Boolean(waiting());
+    if (blocked && !wasBlocked) {
+      wasBlocked = true;
+      document.dispatchEvent(new Event('echo-piu-reading'));
+    }
+    wasBlocked = blocked;
     for (const control of document.querySelectorAll(controlSelector)) {
       if (!exempt(control)) {
         if (blocked && !control.disabled && !control.hasAttribute('data-piu-locked')) {

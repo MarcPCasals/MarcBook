@@ -40,6 +40,18 @@ test('The comparison is saved separately from the signal answer', () => {
   assert.equal(saved.view.final.compared, true);
   assert.deepEqual(saved.view.final.checked, []);
 });
+test('The pupil resumes at the context, drawing or arrival observation checkpoint they reached', () => {
+  for (const flags of [
+    {contextRead: false, drawingsRead: false, arrivalObserved: false},
+    {contextRead: true, drawingsRead: false, arrivalObserved: false},
+    {contextRead: true, drawingsRead: true, arrivalObserved: false},
+    {contextRead: true, drawingsRead: true, arrivalObserved: true}
+  ]) {
+    const game = {...base(), view: {page: 1, flight: {step: 1, mission: flags}}};
+    const mission = parseBackup(JSON.stringify(makeBackup(game))).game.view.flight.mission;
+    for (const [key, value] of Object.entries(flags)) assert.equal(mission[key], value);
+  }
+});
 test('A JSON round trip keeps an unfinished measurement, prediction and selected answer', () => {
   const game = {...base(), view: {page: 1, flight: {step: 1, time: 4.625, initialNm: 530, initialDistance: 2, freezeTime: null,
     mission: {reading: '530', guess: 'same', answers: [['mission-proof', 'stationary-gap']]}}}};

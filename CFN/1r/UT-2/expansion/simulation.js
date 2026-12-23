@@ -214,7 +214,8 @@ function updateControls() {
   }
   const needsComparison = step === 2 && finished && !window.isEchoFreeMode()
     && window.echoLevel() === 'challenge' && !window.echoHasComparison(initialNm);
-  get('point-space').hidden = step !== 2 || !finished || needsComparison;
+  const canInspectArrival = window.isEchoFreeMode() || window.echoArrivalObserved?.();
+  get('point-space').hidden = step !== 2 || !finished || needsComparison || !canInspectArrival;
   get('point-wave').hidden = get('point-space').hidden || (window.echoFirstVisit(step) &&
     window.echoLevel() !== 'challenge' && get('point-space').getAttribute('aria-pressed') !== 'true');
   get('space-extension').hidden = !(step === 2 && finished);
@@ -376,11 +377,15 @@ get('toggle').addEventListener('click', () => {
   else play();
 });
 get('freeze').addEventListener('click', () => {
+  const guided = !window.isEchoFreeMode();
+  if (guided) stopClock();
   freezeTime = time;
   draw();
-  if (playing) updateControls();
+  if (guided || playing) updateControls();
   else play();
+  window.echoSaveNow();
 });
+document.addEventListener('echo-piu-reading', () => { if (playing) pause(); });
 for (const event of ['echo-teacher-open', 'echo-reading-open']) {
   document.addEventListener(event, () => { if (playing) pause(); });
 }

@@ -13,6 +13,8 @@
     if (!object(value)) value = {};
     return {guess: text(value.guess, 128), reading: text(value.reading, 20), expanded: value.expanded === true,
       observed: value.observed === true, question: integer(value.question, 0, 3),
+      contextRead: value.contextRead === true, drawingsRead: value.drawingsRead === true,
+      arrivalObserved: value.arrivalObserved === true,
       vocabularyOpen: value.vocabularyOpen === true, answers: pairs(value.answers), feedback: text(value.feedback),
       feedbackTarget: text(value.feedbackTarget, 80), feedbackLabel: text(value.feedbackLabel, 100)};
   }

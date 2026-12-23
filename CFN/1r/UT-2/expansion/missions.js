@@ -6,6 +6,10 @@
   let question = 0;
   let restored = null;
   let nextGuess = null;
+  let contextRead = false;
+  let drawingsRead = false;
+  let arrivalObserved = false;
+  let preparedStep = null;
   window.keepEchoPrediction = () => { nextGuess = prediction; };
 
   const trials = {
@@ -181,7 +185,10 @@
     }
   }
 
-  function prepareTrial() {
+  function prepareTrial(keepPreparation = false) {
+    if (!keepPreparation || preparedStep !== flight.step) contextRead = drawingsRead = false;
+    preparedStep = flight.step;
+    arrivalObserved = false;
     const trial = trials[flight.step];
     for (const badge of get('mission-questions').querySelectorAll('.answer-valid')) badge.remove();
     prediction = null;
@@ -253,6 +260,10 @@
         : {text: state.step === 2 && state.canPredict ? 'Avant de lancer le voyage avec « Lire », compte les cases entre A et B pour les comparer à celles de l’arrivée.' : 'Appuie sur « Lire » pour faire avancer la lumière.', link: 'Aller au bouton « Lire »', target: '#toggle'};
     }
     if (window.isEchoFreeMode()) return null;
+    if (!arrivalObserved) return {
+      text: 'Le voyage est terminé. Prends le temps de regarder les deux dessins avant de répondre.',
+      link: 'Observer les dessins à l’arrivée', target: '#mission-observation-check'
+    };
     if (state.step === 2 && window.echoLevel() === 'challenge' && !window.echoHasComparison(state.initialNm)) return {
       text: 'Ta mesure est dans le tableau. Pour la comparer à une autre, garde la même couleur et change la distance avant de relancer le voyage.',
       link: 'Choisir une autre distance', target: '#initial-distance'
@@ -294,10 +305,26 @@
     window.echoReveal(get('toggle'));
   };
   get('mark-reading').addEventListener('click', window.echoInspectStart);
+  get('mission-context-ready').addEventListener('click', () => {
+    contextRead = true;
+    updateControls();
+    window.echoReveal(get('mission-prediction'));
+    window.echoSaveNow();
+  });
+  get('mission-observation-ready').addEventListener('click', () => {
+    if (flight.atStart) drawingsRead = true;
+    else if (flight.arrived) { arrivalObserved = true; draw(); }
+    else return;
+    updateControls();
+    if (flight.atStart) window.echoReveal(get(flight.step === 2 && window.echoLevel() !== 'challenge' ? 'point-space' : 'mark-reading'));
+    else window.echoReveal(get(flight.step === 2 ? 'space-figure' : flight.step === 3 ? 'stop-record' : 'mission-title'));
+    window.echoSaveNow();
+  });
+  window.echoArrivalObserved = () => arrivalObserved;
 
   window.echoMissionSnapshot = () => ({
     guess: prediction,
-    observed, question,
+    observed, question, contextRead, drawingsRead, arrivalObserved,
     expanded: get('mission-prediction').open,
     vocabularyOpen: get('mission-vocabulary').querySelector('details').open,
     reading: get('mission-nm').value,
@@ -311,6 +338,9 @@
   };
   function applyMission(saved) {
     if (!saved) return;
+    contextRead = saved.contextRead === true || Boolean(saved.guess || saved.observed);
+    drawingsRead = saved.drawingsRead === true || saved.observed === true || !flight.atStart;
+    arrivalObserved = saved.arrivalObserved === true;
     const guess = Array.from(get('mission-guesses').querySelectorAll('input')).find(input => input.value === saved.guess);
     if (guess) { guess.checked = true; recordPrediction(guess); }
     observed = saved.observed === true || !flight.atStart;
@@ -328,22 +358,40 @@
 
   function preparation(state, first, challenge) {
     const n = state.step;
+    const context = first && state.atStart && !contextRead;
     const needsIdea = first && state.atStart && !prediction;
-    const inspect = first && state.atStart && !needsIdea && !observed && !challenge;
-    const show = !needsIdea;
+    const drawing = first && state.atStart && !context && !needsIdea && !drawingsRead;
+    const inspect = first && state.atStart && !context && !needsIdea && !drawing && !observed && !challenge;
+    const show = !context && !needsIdea;
+    get('mission-context-ready').hidden = !context;
+    get('prediction').hidden = context || (!state.atStart && !prediction);
+    get('mission-observation-check').hidden = !drawing && !(state.arrived && !arrivalObserved && !window.isEchoFreeMode() && !state.stagePassed);
+    get('mission-observation-ready').textContent = drawing ? 'J’ai regardé les deux dessins' : 'J’ai terminé mon observation';
+    get('mission-observation-note').textContent = drawing
+      ? 'Le voyage n’a pas commencé. Lis le texte au-dessus du premier dessin, puis celui au-dessus du second. Repère ce que tu vas comparer.'
+      : 'Les dessins restent à l’arrêt. Regarde le résultat du voyage à ton rythme. Clique ici quand tu es prêt à utiliser tes observations.';
+    get('mission-phase').hidden = !first;
+    for (const id of ['initial-color', 'initial-distance']) {
+      get(id).disabled = !window.isEchoFreeMode() && (state.playing || (state.arrived && !arrivalObserved));
+    }
+    get('mission-phase').textContent = context ? '1 sur 6 · Le contexte de notre essai'
+      : needsIdea ? '2 sur 6 · Mon idée avant l’essai'
+      : drawing || inspect ? '3 sur 6 · Observer les dessins avant le départ'
+      : !state.arrived ? '4 sur 6 · Observer le voyage'
+      : !arrivalObserved ? '5 sur 6 · Prendre le temps de comparer'
+      : '6 sur 6 · Utiliser mes observations';
     const experiment = get('experiment');
     const appearing = experiment.hidden && show;
     experiment.hidden = get('settings').hidden = get('stage-instructions').hidden = !show;
     get('scenario').hidden = !show || n !== 3;
-    get('prediction').hidden = !state.atStart && !prediction;
     get('mission-prediction').querySelector('fieldset').disabled = !state.atStart;
     if (!state.atStart && get('mission-prediction').open) get('mission-prediction').open = false;
     get('mark-reading').disabled = !inspect || n === 2;
     if (inspect && n === 2) get('point-space').hidden = false;
-    get('flight-controls').hidden = needsIdea || inspect;
+    get('flight-controls').hidden = context || needsIdea || drawing || inspect;
     get('restart').hidden = first && state.atStart;
     get('freeze').hidden = n !== 3 || (first && state.atStart);
-    get('flight-hint').hidden = !first || !state.atStart || needsIdea;
+    get('flight-hint').hidden = !first || !state.atStart || needsIdea || context || drawing;
     get('flight-hint').textContent = inspect
       ? n === 2 ? 'Avant le départ, compte les cases entre A et B, puis clique sur la bande que tu viens de mesurer.' : 'Clique sur le nombre en nm à côté de « Les deux crêtes ».'
       : n === 3 ? 'Appuie sur « Lire » pour reprendre le voyage. Tu pourras alors arrêter l’expansion.' : 'Lance le voyage avec « Lire » pour vérifier ton idée à l’aide des deux dessins.';
@@ -351,7 +399,10 @@
     if (!first || !state.atStart) return false;
     const easy = window.echoLevel() === 'guided';
     const key = state.runId + ':';
-    if (needsIdea) {
+    if (context) {
+      window.echoTutor.guide(key + 'context', 'Avant de préparer notre essai, lis le contexte à droite. Il présente la situation que nous allons tester et ce que nous voulons comparer.\nQuand tu as compris le but de cet essai, clique sur « J’ai lu le contexte de cet essai ».',
+        'Lire le contexte', '#mission-scene', 'Lis le paragraphe sous le titre, puis le but de notre essai. Le bouton de confirmation est juste en dessous.', 'hello');
+    } else if (needsIdea) {
       const prompts = [
         '',
         'Commençons par un voyage sans expansion. Ta partie se sauvegarde automatiquement dans ce navigateur.',
@@ -363,6 +414,9 @@
         : 'Ouvre « Mon idée » pour choisir ce que tu penses observer.';
       window.echoTutor.guide(key + 'predict', prompts[n] + '\n' + instruction,
         'Voir les choix', '#mission-guesses', 'Donne ton avis. Tu peux choisir « Je ne sais pas encore ». Tu vérifieras après le voyage.', n === 1 ? 'hello' : 'thinking');
+    } else if (drawing) {
+      window.echoTutor.guide(key + 'drawings', 'La lumière attend. Avant de la faire partir, prenons le temps de lire les dessins.\nD’abord, lis le texte de « L’espace entre les galaxies » et repère la petite onde. Ensuite, lis le texte de « Les deux crêtes » et repère le rond, le losange et leur mesure.\nClique sur « J’ai regardé les deux dessins » quand tu es prêt.',
+        'Regarder les dessins au repos', '#space-figure', 'Descends du premier dessin au second. Le bouton de confirmation se trouve sous les dessins.', 'thinking');
     } else if (inspect) {
       const note = n === 2
         ? 'Pour comparer le début et la fin du voyage, il nous faut une première mesure.\nCompte les cases entre A et B, puis clique sur la bande pour me montrer où tu as regardé.'
@@ -371,10 +425,11 @@
       window.echoTutor.guide(key + 'inspect', note, n === 2 ? 'Repérer A et B' : 'Repérer la mesure',
         n === 2 ? '#point-space' : '#mark-reading', n === 2 ? 'Sous les galaxies, cherche les lettres A et B. Clique dans le rectangle en pointillés qui les relie.' : 'Sous les galaxies, tu verras « Les deux crêtes ». Clique sur le grand nombre violet à droite du titre.');
     } else {
-      const observation = n === 3 ? 'Appuie sur « Lire » pour reprendre le voyage.\nQuand tu verras le bouton « Arrêter l’expansion », utilise-le pour tester ton idée.'
-        : n === 2 ? (challenge ? 'Pour tester l’effet de la distance, nous allons garder la même couleur au départ des deux voyages.\nAppuie sur « Lire » pour lancer cet essai.' :
-          'Tu as repéré les cases au départ. Appuie sur « Lire » pour lancer le voyage.\nÀ l’arrivée, nous les compterons à nouveau pour comparer.')
-        : 'Au départ, tu lis ' + state.nm + ' nm. Je garde cette mesure dans notre dossier.\nAppuie sur « Lire » pour voir si elle change pendant le voyage.';
+      const observation = n === 3
+        ? 'Tu vas tester l’effet de l’arrêt de l’expansion. Pendant le voyage, clique sur « Arrêter l’expansion » quand tu veux intervenir. L’animation s’arrêtera pour te laisser regarder.\nLis cette consigne avant de commencer, puis clique sur « Lire ».'
+        : n === 2
+          ? 'Avant de partir, choisis ce que tu vas suivre. Regarde les cases entre A et B pendant que la lumière voyage. À l’arrivée, nous comparerons aussi les crêtes.\nTu peux utiliser « Pause », puis « Lire » pour reprendre. Quand tu es prêt à observer, clique sur « Lire ».'
+          : 'Au départ, tu lis ' + state.nm + ' nm. Pendant le voyage, regarde d’abord la petite onde en haut, puis le rond et le losange en bas. Leur écart change-t-il ?\nTu peux utiliser « Pause », puis « Lire » pour reprendre. Quand tu as lu cette consigne et repéré les dessins, clique sur « Lire ».';
       window.echoTutor.guide(key + 'launch', observation, 'Aller au bouton « Lire »', '#toggle', observation, 'pleased');
     }
     return true;
@@ -479,7 +534,7 @@
     if (changed) {
       const keep = nextGuess;
       nextGuess = null;
-      prepareTrial();
+      prepareTrial(Boolean(keep));
       if (restored) applyMission(restored);
       else if (keep) {
         const selected = Array.from(get('mission-guesses').querySelectorAll('input')).find(input => input.value === keep);

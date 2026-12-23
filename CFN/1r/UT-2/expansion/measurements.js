@@ -167,7 +167,8 @@
       setText(freezeReading, freezeNm == null ? 'En attente' : freezeNm + ' nm');
       setText(endReading, arrived ? nm + ' nm' : 'En attente');
     }
-    const canReview = step === 3 && arrived && freezeNm != null;
+    const canReview = step === 3 && arrived && freezeNm != null &&
+      (window.isEchoFreeMode?.() || window.echoArrivalObserved?.());
     if (canReview && (review.hidden || reviewRun !== runId)) {
       reviewRun = runId;
       reviewNm = freezeNm;
