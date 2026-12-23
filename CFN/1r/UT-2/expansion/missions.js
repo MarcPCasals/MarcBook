@@ -423,7 +423,7 @@
       window.echoTutor.guide(key + 'predict', prompts[n] + '\n' + instruction,
         'Voir les choix', '#mission-guesses', 'Donne ton avis. Tu peux choisir « Je ne sais pas encore ». Tu vérifieras après le voyage.', n === 1 ? 'hello' : 'thinking', ['prediction']);
     } else if (drawing) {
-      window.echoTutor.guide(key + 'drawings', 'La lumière attend. Avant de la faire partir, prenons le temps de lire les dessins.\nD’abord, lis le texte de « L’espace entre les galaxies » et repère la petite onde. Ensuite, regarde « Les deux crêtes ». Le rond marque la crête 1. Le losange marque la crête 2. Repère aussi la mesure entre elles.\nClique sur « J’ai regardé les deux dessins » quand tu es prêt.',
+      window.echoTutor.guide(key + 'drawings', 'La lumière attend. Avant de la faire partir, prenons le temps de lire les dessins.\nD’abord, lis le texte de « L’espace entre les galaxies » et repère la petite onde. Ensuite, regarde « Les deux crêtes ». Le rond marque la crête 1, sur le 0 de la règle. Le losange marque la crête 2. Lis sa position en nm pour mesurer leur écart.\nLes cases très claires sous l’onde représentent l’espace, comme les cases entre les galaxies.\nClique sur « J’ai regardé les deux dessins » quand tu es prêt.',
         'Regarder les dessins au repos', '#space-figure', 'Descends du premier dessin au second. Le bouton de confirmation se trouve sous les dessins.', 'thinking', ['experiment', 'settings', 'stage-instructions', 'scenario']);
     } else if (inspect) {
       const note = n === 2

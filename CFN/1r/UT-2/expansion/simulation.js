@@ -50,6 +50,7 @@ let frameId;
 let initialNm = Number(get('initial-color').value);
 let initialDistance = Number(get('initial-distance').value);
 let waveWidth;
+let rulerWidth;
 let runId = 0;
 let stopReviewed = false;
 
@@ -90,6 +91,57 @@ function waveColor(nm) {
 function move(id, x, y = 0) {
   get(id).setAttribute('transform', 'translate(' + x + ' ' + y + ')');
 }
+function drawWaveRuler(firstX, initialSpacing, spacing, nm) {
+  // The wave and ruler share a fixed nm-to-pixel scale throughout each flight.
+  const pixelsPerNm = waveWidth * .20 / 450;
+  if (rulerWidth !== waveWidth) {
+    rulerWidth = waveWidth;
+    const major = [100, 200, 250, 500, 1000].find(value => value * pixelsPerNm >= 32) || 1000;
+    const minor = major <= 200 ? 25 : major / 5;
+    const ticks = get('wave-ruler-ticks');
+    const nodes = [];
+    const limit = (waveWidth - 16 - firstX) / pixelsPerNm;
+    get('wave-ruler-line').setAttribute('d', `M${firstX} 190H${waveWidth - 12}`);
+    for (let i = 0; i * minor <= limit; i++) {
+      const value = i * minor;
+      const x = firstX + value * pixelsPerNm;
+      const labelled = value % major === 0;
+      const tick = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      tick.setAttribute('d', `M${x} 190v-${labelled ? 10 : 5}`);
+      nodes.push(tick);
+      if (labelled) {
+        const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        label.setAttribute('x', x);
+        label.setAttribute('y', 212);
+        label.textContent = value;
+        nodes.push(label);
+      }
+    }
+    ticks.replaceChildren(...nodes);
+    get('wave-ruler-zero').setAttribute('d', `M${firstX} 135V190`);
+  }
+  // One box has a fixed width (225 nm here); growing space reveals more boxes.
+  const cells = get('wave-space-cells');
+  const cellWidth = waveWidth * .10;
+  const count = Math.ceil(Math.round(spacing / cellWidth * 1e8) / 1e8);
+  while (cells.childElementCount > count) cells.lastElementChild.remove();
+  while (cells.childElementCount < count) {
+    const cell = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    cell.setAttribute('height', 14);
+    cells.append(cell);
+  }
+  Array.from(cells.children).forEach((cell, i) => {
+    cell.setAttribute('x', i * cellWidth);
+    cell.setAttribute('width', cellWidth);
+  });
+  move('wave-space-cells', firstX, 164);
+  get('wave-cell-window').setAttribute('width', spacing);
+  get('wave-ruler-start').setAttribute('d', `M${firstX + initialSpacing} 162V195`);
+  move('wave-ruler-now', firstX + spacing);
+  get('wave-ruler-now').querySelector('.ruler-projection').setAttribute('d', 'M0 135V190');
+  const label = get('wave-ruler-now').querySelector('text');
+  if (label.textContent !== nm + ' nm') label.textContent = nm + ' nm';
+}
 function draw() {
   if (!waveWidth) return;
   const {scale, chi} = positionAt(time);
@@ -120,6 +172,7 @@ function draw() {
     'M' + firstX + ' 50 V131 M' + secondX + ' 50 V131 M' + firstX + ' 130 H' + secondX +
     ' m-6 -4 6 4 -6 4 M' + firstX + ' 130 m6 -4 -6 4 6 4');
   get('wave-label').setAttribute('x', (firstX + secondX) / 2);
+  drawWaveRuler(firstX, initialSpacing, spacing, nm);
   get('reading').firstChild.nodeValue = nm + ' ';
   get('pointer').style.left = (nm - 400) / 6 + '%';
   if (get('hue').textContent !== color.name) get('hue').textContent = color.name;
@@ -227,7 +280,7 @@ function updateControls() {
   } else if (step === 3 && freezeTime !== null) {
     get('result').textContent = finished ? 'Lis les trois mesures.' : 'L’expansion est arrêtée. Suis la lumière.';
   }
-  get('wave').setAttribute('aria-label', 'Deux crêtes voisines. Longueur d’onde mesurée : ' + nm + ' nanomètres.');
+  get('wave').setAttribute('aria-label', 'Règle en nanomètres : la crête 1 est sur 0, la crête 2 sur ' + nm + '. La marque de départ reste à ' + initialNm + ' nanomètres. Les cases entre les crêtes gardent la même largeur.');
   const canPredict = !playing && !finished && (step === 3 ? freezeTime === null : time === 0);
   window.updateMission({step, initialDistance, initialNm, nm, runId, playing, waiting, arrived: finished, frozen: freezeTime !== null, atStart: time === initialTime() && !playing && freezeTime === null,
     freezeNm: frozenWavelength(), infrared: nm > 700,
