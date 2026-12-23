@@ -179,6 +179,17 @@
               <tbody>${references.map(ref => `<tr><th scope="row">${ref.name}</th><td>${ref.received} nm</td><td>${ref.distance}</td></tr>`).join('')}</tbody>
             </table>
           </details>
+          <form id="echo-new-galaxy-check">
+            <fieldset>
+              <legend>Après avoir complété la phrase dans ton cahier, vérifie ta nouvelle zone. Où placerais-tu la galaxie dont la raie arrive à 600 nm ?</legend>
+              <div class="echo-options">
+                <label><input type="radio" id="echo-new-range-near" name="new-galaxy-range" value="near" required> Entre 3 et 5 milliards d’années-lumière.</label>
+                <label><input type="radio" id="echo-new-range-far" name="new-galaxy-range" value="far" required> Entre 5 et 8 milliards d’années-lumière.</label>
+              </div>
+            </fieldset>
+            <button type="submit" id="echo-check-new-galaxy">Vérifier ma nouvelle galaxie</button>
+          </form>
+          <p id="echo-new-galaxy-feedback" role="status" aria-atomic="true"></p>
           <div id="echo-transfer-check">
             <label><input type="checkbox" id="echo-notebook-transfer"> J’ai complété la phrase pour la nouvelle galaxie dans mon cahier.</label>
           </div>
@@ -209,11 +220,22 @@
   let stage = 0;
   let studentDraft = null;
   let compared = false;
+  let notebookVerified = false;
 
   function notebookTasks() {
     const free = window.isEchoFreeMode?.();
     get('notebook-checks').hidden = get('transfer-check').hidden = window.isEchoStudyMode?.() === true;
     get('transfer').hidden = !free && !get('notebook-drawings').checked && !get('notebook-transfer').checked;
+    get('new-galaxy-check').hidden = Boolean(free) || notebookVerified || get('notebook-transfer').checked;
+    get('notebook-transfer').disabled = !free && !notebookVerified && !get('notebook-transfer').checked;
+    if (notebookVerified && !free) {
+      get('new-galaxy-feedback').classList.add('verified');
+      get('new-galaxy-feedback').textContent = '✓ Tu as bien situé la nouvelle galaxie entre 3 et 5 milliards d’années-lumière. Tu peux confirmer ta phrase dans le cahier.';
+    } else if (free) {
+      window.echoAnswers.clear(get('new-galaxy-feedback'));
+      get('new-galaxy-feedback').classList.add('verified');
+      get('new-galaxy-feedback').textContent = 'Réponse pour la nouvelle galaxie · 600 nm est entre 560 nm (Alizé) et 630 nm (Boréal). Sa distance est donc entre 3 et 5 milliards d’années-lumière.';
+    }
   }
 
   function previousAnswers() {
@@ -273,7 +295,7 @@
     const model = Number(event.target.closest('button')?.dataset.model);
     if (!model || stage !== 3 || game.hidden) return;
     if (model === 2) {
-      const hint = 'Dans l’essai 2, la lumière voyage et l’espace grandit en même temps. Cherche un essai où la lumière avance sans expansion.';
+      const hint = 'Dans l’essai 2, la lumière voyage et l’espace grandit en même temps. Cet essai ne permet donc pas de savoir si le voyage seul écarte les crêtes. Dans les modèles 1 et 3, la lumière avance sans expansion et la longueur d’onde reste la même. Choisis l’un de ces deux essais pour le montrer au visiteur.';
       window.echoAnswers.wrong(get('oral-feedback'), hint, event.target.closest('button'));
       window.echoTutor.retryExplanation(hint);
       return;
@@ -353,8 +375,8 @@
     if (stage !== 0 || game.hidden || get('signal').hidden) return;
     if (!get('shift-longer').checked) {
       window.echoAnswers.wrong(feedback, get('shift-travel').checked
-        ? 'Repense à l’étape 3. Après l’arrêt, la lumière avance encore. Que devient sa longueur d’onde ?'
-        : `Au départ, tu lis ${signal.emitted} nm. À l’arrivée, tu lis ${signal.received} nm. Compare ces nombres.`, get('shift').querySelector('input:checked'));
+        ? 'Dans le modèle 3, après l’arrêt de l’expansion, la lumière avance encore mais la longueur d’onde reste la même. Le voyage seul ne suffit donc pas à écarter les crêtes. Pour Écho, l’écart est passé de 450 à 675 nm parce que l’espace s’est agrandi.'
+        : `La raie part à ${signal.emitted} nm et arrive à ${signal.received} nm. Les crêtes n’avaient donc pas déjà cet écart au départ. Dans notre modèle, l’expansion de l’espace les écarte pendant le voyage.`, get('shift').querySelector('input:checked'));
       return;
     }
     correct('Tu as reconnu l’effet de l’expansion. Nous pouvons maintenant comparer la lumière d’Écho à celle des autres galaxies.', 'Ouvrir le catalogue');
@@ -389,7 +411,7 @@
       return;
     }
     if (!get('hard-question').disabled && new FormData(event.currentTarget).get('hard-reason') !== 'no') {
-      window.echoAnswers.wrong(feedback, 'Deux signaux peuvent arriver à 675 nm après des changements différents. Quelle mesure manque au départ ?', get('hard-question').querySelector('input:checked'));
+      window.echoAnswers.wrong(feedback, 'Une même mesure à l’arrivée ne suffit pas pour comparer les distances si les couleurs de départ sont différentes. Il faut connaître la longueur d’onde au départ de chaque signal pour savoir de combien il a été étiré. On ne peut donc pas conclure que ces deux galaxies sont à la même distance.', get('hard-question').querySelector('input:checked'));
       return;
     }
     correct(`Tu as situé Écho entre ${lower.distance} et ${upper.distance} milliards d’années-lumière de notre observatoire. Notre carte est prête pour la visite !`, 'Voir la carte', () => {
@@ -400,6 +422,9 @@
 
   function clearFinal() {
     compared = false;
+    notebookVerified = false;
+    window.echoAnswers.clear(get('new-galaxy-feedback'));
+    get('new-galaxy-feedback').classList.remove('verified');
     for (const form of game.querySelectorAll('form')) form.reset();
     get('notebook-drawings').checked = get('notebook-transfer').checked = false;
     for (const help of game.querySelectorAll('details')) help.open = false;
@@ -468,13 +493,30 @@
     compared = saved.compared === true || Boolean(get('shift').querySelector('input:checked'));
     showStage(saved.stage);
   };
-  window.showEchoNotebook = (notebook, done) => {
+  window.showEchoNotebook = (notebook, done, verified = false) => {
     if (window.isEchoFreeMode?.()) return;
     get('notebook-drawings').checked = notebook.drawings;
     get('notebook-transfer').checked = notebook.transfer;
+    notebookVerified = verified || notebook.transfer;
     notebookTasks();
     if (stage === 3) get('title').textContent = done ? 'Mission accomplie · Le bilan d’Écho' : 'Écho localisée · Ton bilan';
   };
+  get('new-galaxy-check').addEventListener('submit', event => {
+    event.preventDefault();
+    if (window.isEchoFreeMode() || stage !== 3 || !get('notebook-drawings').checked) return;
+    const selected = get('new-galaxy-check').querySelector('input:checked');
+    if (!selected || selected.value !== 'near') {
+      window.echoAnswers.wrong(get('new-galaxy-feedback'), 'La mesure de 600 nm se trouve entre 560 nm (Alizé) et 630 nm (Boréal). Leurs distances sont 3 et 5 milliards d’années-lumière. Dans notre catalogue, la même raie au départ permet de comparer ces signaux. La zone de 5 à 8 correspondait au signal d’Écho, à 675 nm.', selected);
+      return;
+    }
+    window.echoAnswers.clear(get('new-galaxy-feedback'));
+    notebookVerified = true;
+    document.dispatchEvent(new Event('echo-notebook-verified'));
+    notebookTasks();
+    window.echoAnswers.celebrate(get('new-galaxy-feedback'));
+    window.echoReveal(get('transfer-check'));
+  });
+  get('new-galaxy-check').addEventListener('input', () => window.echoAnswers.clear(get('new-galaxy-feedback')));
   for (const id of ['notebook-drawings', 'notebook-transfer']) {
     get(id).addEventListener('change', () => {
       notebookTasks();

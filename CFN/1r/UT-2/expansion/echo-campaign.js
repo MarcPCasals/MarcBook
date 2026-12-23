@@ -9,7 +9,7 @@
   const names = ['Sans expansion', 'Avec expansion', 'Arrêt de l’expansion'];
   const levels = {guided: 'Facile', normal: 'Normal', challenge: 'Difficile'};
   const nextLevel = {guided: 'normal', normal: 'challenge'};
-  const empty = (level = 'normal', earned = []) => ({started: false, level, earned, flights: [], evidence: [], visits: [], intro: 0, chosen: null, complete: false, oralModel: null, notebook: {drawings: false, transfer: false}});
+  const empty = (level = 'normal', earned = []) => ({started: false, level, earned, flights: [], evidence: [], visits: [], intro: 0, chosen: null, complete: false, oralModel: null, notebook: {drawings: false, transfer: false}, transferChecks: [false, false, false], transferAnswers: ['', '', ''], transferOpen: 0, notebookVerified: false});
   let demoFlights = [];
   let studyFlights = [];
   let studying = false;
@@ -49,6 +49,15 @@
   window.echoProofs = () => window.isEchoFreeMode() ? [] : game.evidence.map(row => ({...row}));
   window.echoFirstVisit = n => !window.isEchoFreeMode() && game.started && n === game.evidence.length + 1;
   window.echoOralModel = () => window.isEchoFreeMode() ? null : game.oralModel;
+  window.echoTransferState = n => ({passed: game.transferChecks[n - 1] === true, answer: game.transferAnswers[n - 1] || ''});
+  window.recordEchoTransfer = (n, answer, passed) => {
+    if (window.isEchoFreeMode() || n !== page || n > game.evidence.length) return;
+    game.transferAnswers[n - 1] = answer;
+    game.transferChecks[n - 1] = passed;
+    if (passed) game.transferOpen = 0;
+    refreshRoute();
+    flushSave();
+  };
   let page = 0;
   let practising = false;
   let studentView = null;
@@ -112,7 +121,7 @@
   setInterval(() => { if (playing) flushSave(); }, 1000);
   function canOpen(n) {
     return n >= 1 && n <= stations.length &&
-      (window.isEchoFreeMode() || (game.started && n <= game.evidence.length + 1));
+      (window.isEchoFreeMode() || (game.started && n <= game.evidence.length + 1 && game.transferChecks.slice(0, n - 1).every(Boolean)));
   }
   function showIntro() {
     window.echoAnswers.clear(el('intro-retry'));
@@ -160,6 +169,7 @@
     const count = game.evidence.length;
     const teacher = window.isEchoTeacherMode();
     const free = window.isEchoFreeMode();
+    window.refreshEchoTransferReview?.(free);
     el('echo-brief').hidden = free || game.started;
     if (!el('echo-brief').hidden) showIntro();
     el('echo-header').hidden = !free && !game.started;
@@ -176,7 +186,7 @@
     const next = nextLevel[game.level];
     el('echo-level-finish').hidden = free || !game.complete || !notebookDone();
     el('echo-workspace').hidden = page === 0;
-    window.showEchoNotebook(game.notebook, !teacher && notebookDone());
+    window.showEchoNotebook(game.notebook, !teacher && notebookDone(), game.notebookVerified);
     el('echo-next-level').hidden = !next;
     el('echo-level-message').textContent = next
       ? 'Niveau ' + levels[game.level] + ' réussi ! Veux-tu essayer le niveau ' + levels[next] + ' ?'
@@ -197,7 +207,7 @@
       if (button.disabled) status = 'Fermée';
       if (!free && !game.started && n === 1) status = 'Départ';
       if (page === n) status = 'En cours';
-      if (passed) status = n === 4 ? 'Écho trouvée' : 'Réussie';
+      if (passed) status = n === 4 ? 'Écho trouvée' : game.transferChecks[n - 1] ? 'Réussie' : 'Nouveau cas à vérifier';
       button.querySelector('small').textContent = status;
     }
     el('echo-count').textContent = 'Dossier · ' + count + '/3 preuves';
@@ -221,6 +231,7 @@
   }
   function open(n, announce = '', focus = true, resume = null) {
     if (n !== 0 && !canOpen(n)) return;
+    window.hideEchoTransfer?.();
     page = n;
     if (studying && !window.isEchoTeacherMode()) {
       try { sessionStorage.setItem(studyPageKey, String(n)); } catch { /* Navigation also works without storage. */ }
@@ -241,6 +252,7 @@
       else selectStep(n);
       if (focus) el('step-title').focus({preventScroll: true});
     }
+    if (!window.isEchoFreeMode() && game.transferOpen === n && !game.transferChecks[n - 1]) window.showEchoTransfer(n);
     if (focus) {
       const destination = n === 0 ? el('echo-brief') : el('echo-workspace');
       destination.scrollIntoView({block: 'start'});
@@ -317,7 +329,13 @@
     el('echo-transmission').textContent = window.isEchoStudyMode() ? 'Nouvel essai pour réviser. Ta mission reste enregistrée.' : window.isEchoTeacherMode() ? 'Démonstration reprise au début de cette étape.' : 'Tu recommences cette étape. Tu gardes tes preuves.';
     el('step-title').focus();
   };
-  window.continueEchoGame = () => open(page + 1);
+  window.continueEchoGame = () => {
+    if (!window.isEchoFreeMode() && page <= 3 && !game.transferChecks[page - 1]) {
+      game.transferOpen = page;
+      flushSave();
+      window.showEchoTransfer(page);
+    } else open(page + 1);
+  };
   window.passEchoStage = n => {
     if (page !== n) return;
     if (window.isEchoFreeMode()) {
@@ -328,7 +346,12 @@
     const proof = evidenceForCurrentFlight(n);
     if (!proof) return;
     if (practising) {
-      window.echoAnswers.correct('Tu as réussi cet essai à nouveau. Ta preuve reste dans le dossier.', n === 3 ? 'Voir le défi final' : 'Passer à l’étape suivante', () => open(n + 1, 'Étape réussie à nouveau !'));
+      const checked = game.transferChecks[n - 1];
+      window.echoAnswers.correct('Tu as réussi cet essai à nouveau. Ta preuve reste dans le dossier.',
+        checked ? (n === 3 ? 'Voir le défi final' : 'Passer à l’étape suivante') : 'Vérifier un autre cas', () => {
+          if (checked) open(n + 1, 'Étape réussie à nouveau !');
+          else { open(n); window.continueEchoGame(); }
+        });
       return;
     }
     game.evidence.push(proof);
@@ -372,6 +395,11 @@
     refreshRoute();
     window.echoTutor.notebook(notebookDone(), game.notebook.drawings ? 'drawings' : game.notebook.transfer ? 'transfer' : '');
     el('echo-transmission').textContent = notebookDone() ? 'Mission terminée. Tu as confirmé les deux tâches dans ton cahier.' : 'Écho est localisée. Termine les deux tâches dans ton cahier.';
+  });
+  document.addEventListener('echo-notebook-verified', () => {
+    if (window.isEchoFreeMode() || page !== 4 || !game.complete) return;
+    game.notebookVerified = true;
+    flushSave();
   });
   stations.forEach((button, i) => button.addEventListener('click', () => {
     if (page !== i + 1) open(i + 1);
@@ -459,8 +487,9 @@
     unlockStudy();
     const view = game.view;
     if (view?.final) window.restoreEchoDistance(view.final);
-    const destination = view ? view.page : game.started ? game.evidence.length + 1 : 0;
-    open(destination, '', false, {practising: view?.practising, flight: view?.flight ? () => window.restoreEchoFlight(view.flight) : null});
+    let destination = view ? view.page : game.started ? game.evidence.length + 1 : 0;
+    while (destination > 1 && !canOpen(destination)) destination--;
+    open(destination, '', false, {practising: view?.practising, flight: view?.flight?.step === destination ? () => window.restoreEchoFlight(view.flight) : null});
     if (!game.started && game.planOpen && game.chosen) showPlan(game.chosen, true);
     restoring = false;
     flushSave();

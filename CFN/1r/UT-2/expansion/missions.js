@@ -516,7 +516,9 @@
       'L’espace grandit et les crêtes s’écartent. La mesure passe de ' + proof.start + ' à ' + proof.end + ' nm.',
       'Après l’arrêt, la lumière avance encore. L’écart reste à ' + proof.end + ' nm. Le voyage seul ne suffit donc pas à écarter les crêtes.'
     ][n];
-    const label = n === 3 ? 'Ouvrir le défi d’Écho' : 'Passer à l’étape ' + (n + 1);
+    const transferPassed = window.echoTransferState(n).passed;
+    const label = transferPassed ? (n === 3 ? 'Ouvrir le défi d’Écho' : 'Passer à l’étape ' + (n + 1))
+      : n === 1 ? 'Tester un départ en jaune' : 'Vérifier avec un autre cas';
     get('proof-name').textContent = 'Preuve ' + n + ' sur 3 · ' + trials[n].inquiry;
     get('proof-idea').textContent = get('mission-recall').textContent || comparison;
     get('proof-result').textContent = result;
@@ -533,7 +535,8 @@
       'Nous sommes passés de ' + proof.start + ' à ' + proof.end + ' nm. Vérifions ce qui a écarté les crêtes.',
       'Après l’arrêt, la mesure reste à ' + proof.end + ' nm. Utilisons nos trois preuves pour situer Écho.'
     ][n];
-    window.echoTutor.guide(state.runId + ':proof', comparison + '\n' + next + '\nClique sur « ' + label + ' ».',
+    const check = transferPassed ? next : 'Avant de passer à la suite, vérifions si tu peux utiliser ce résultat dans un autre cas.';
+    window.echoTutor.guide(state.runId + ':proof', comparison + '\n' + check + '\nClique sur « ' + label + ' ».',
       'Voir ma preuve', '#mission-continue', 'Relis le résultat dans le cadre vert. Le bouton sous la conclusion te permet de poursuivre notre enquête.', 'proud');
   }
 

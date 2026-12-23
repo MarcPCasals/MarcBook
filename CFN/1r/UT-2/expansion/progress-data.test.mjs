@@ -40,6 +40,25 @@ test('The comparison is saved separately from the signal answer', () => {
   assert.equal(saved.view.final.compared, true);
   assert.deepEqual(saved.view.final.checked, []);
 });
+test('New application checks retain wrong answers and the pending screen across JSON backups', () => {
+  const game = {...base(), evidence: [{start:450,end:450}], transferChecks:[false,false,false],
+    transferAnswers:['yes','',''], transferOpen:1, notebookVerified:false, view:{page:1}};
+  const saved = parseBackup(JSON.stringify(makeBackup(game))).game;
+  assert.deepEqual(saved.transferChecks,[false,false,false]);
+  assert.deepEqual(saved.transferAnswers,['yes','','']);
+  assert.equal(saved.transferOpen,1);
+  assert.equal(saved.notebookVerified,false);
+  const passed = normaliseGame({...game,transferChecks:[true,true,true]});
+  assert.deepEqual(passed.transferChecks,[true,false,false]);
+});
+test('Older games keep access to the stages and notebook work they had already reached', () => {
+  const evidence = [{start:450,end:450},{start:450,end:675},{start:450,end:560}];
+  assert.deepEqual(normaliseGame({...base(),evidence:evidence.slice(0,1),view:{page:1}}).transferChecks,[false,false,false]);
+  assert.deepEqual(normaliseGame({...base(),evidence:evidence.slice(0,1),view:{page:2}}).transferChecks,[true,false,false]);
+  assert.deepEqual(normaliseGame({...base(),evidence,view:{page:4}}).transferChecks,[true,true,true]);
+  assert.deepEqual(normaliseGame({...base(),evidence,view:{page:1}}).transferChecks,[true,true,false]);
+  assert.equal(normaliseGame({...base(),evidence,complete:true,notebook:{drawings:true,transfer:true}}).notebookVerified,true);
+});
 test('The pupil resumes at the context, drawing or arrival observation checkpoint they reached', () => {
   for (const flags of [
     {contextRead: false, drawingsRead: false, arrivalObserved: false},
