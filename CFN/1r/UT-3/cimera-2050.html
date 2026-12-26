@@ -22,6 +22,9 @@ table{border-collapse:collapse;width:100%;text-align:left;font-size:15px;font-va
 @media(max-width:650px){.equation{gap:6px;font-size:13px}.equation b{font-size:18px}.result{flex-wrap:wrap;gap:10px;padding:15px}.result>div:first-child{flex-basis:100%}.result>div{font-size:14px}.result b{font-size:22px}.plan .primary,.plan .alt{font-size:14px}.entry .actions{gap:6px}.entry .actions button{font-size:14px;padding:10px}.history div{font-size:11px}.proof span{font-size:12px}.grid,.actionpane,.side,.plan,.countrylist>*{min-width:0}}
 .strip{display:flex;width:100%;height:16px;overflow:hidden;border-radius:4px;background:#e6e7e3}.strip span{background:#a94023;box-shadow:inset 1px 0 0 var(--cream)}
 .plan>small.danger{display:block;margin-top:4px}.variant small{font-variant-numeric:tabular-nums}
+
+.actionpane button[aria-busy="true"]{cursor:wait;opacity:1}
+.actionpane button[aria-busy="true"]::after{content:'Enviant…';position:fixed;bottom:20px;right:24px;padding:10px 16px;background:var(--ink);color:white;border-radius:7px;font-size:16px;z-index:5}
 </style>
 </head>
 <body>
@@ -668,7 +671,7 @@ function createClient({sdk,db,uid,model}){
    try{
     return await runTransaction(db,tx=>work(tx,n=>{seen=n}),{maxAttempts:8})
    }catch(e){
-    if(retry>=4||e.code!=='permission-denied'||seen===undefined)throw e
+    if(retry>=4||!['permission-denied','aborted','failed-precondition'].includes(e.code)||seen===undefined)throw e
     const current=await getDocFromServer(ref)
     if(!current.exists()||length(current)<=seen)throw e
     await new Promise(resolve=>setTimeout(resolve,40+Math.random()*120))
@@ -816,7 +819,10 @@ function followRoom(client,seat){
     save(login,null);cover();warn('La sala s’ha tancat o ha caducat. Podeu crear una sala nova.')
    }else warn(msg+' Recarrega la pàgina per tornar a la sala.')
   },
-  ok=>{if(ticket===seat)warn(ok?'':'Esperant la connexió. Mantén la pestanya oberta.')}
+  ok=>{
+   const offline='Esperant la connexió. Mantén la pestanya oberta.'
+   if(ticket===seat&&(!ok||$('warning').textContent===offline))warn(ok?'':offline)
+  }
  )
 }
 function closeControl(){
@@ -938,12 +944,23 @@ async function api(path,payload){
  const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(6500)})
  const obj=await r.json();if(!r.ok)throw new Error(obj.error);return obj
 }
+// Les aportacions d'altres països no han de substituir el botó que estic prement.
+function updateOtherSeats(old){
+ let flags
+ if(s.phase==='vote'&&s.votes[role]===old.votes[role])flags=s.received
+ if(s.phase==='report'&&s.read[role]===old.read[role])flags=s.read
+ if(s.phase==='data'&&documentIndex()>=0&&s.shared.every((v,i)=>v===old.shared[i]||reader(s,i)!==role))flags=s.shared
+ const row=flags&&el.querySelector('.actionpane [data-progress]')
+ if(!row)return false
+ row.outerHTML=marks(flags)
+ return true
+}
 function sync(packet){
  if(packet.version<=version)return
  const old=s,prev=connected,wasReady=prev.length===packet.size&&prev.every(Boolean)
  s=packet.game;connected=packet.roles;version=packet.version
  if(!wasReady||!old||old.phase!==s.phase||old.r!==s.r||old.proposal!==s.proposal||old.item!==s.item)render()
- else render(false)
+ else if(!updateOtherSeats(old))render(false)
 }
 async function connect(key){
  const packet=await api(key?'status':hostKey?'join':'create',key||{code:hostKey,role,size})
@@ -970,13 +987,18 @@ function table(state){
 }
 async function play(type,value,evidence){
  const a={type,value,evidence,item:s.item,round:s.r,phase:s.phase,id:s.proposal,amend:s.rejected}
- if(!local){sync(await api('act',{...ticket,action:a}));return}
+ if(!local){
+  const seat=ticket
+  const packet=await api('act',{...seat,action:a})
+  if(ticket===seat)sync(packet)
+  return
+ }
  let next=step(s,role,a)
  if(type==='read')for(let r=0;r<s.size;r++)if(r!==role)next=step(next,r,a)
  table(next)
 }
 function marks(flags){
- return '<div class="phases">'+flags.map((done,i)=>'<span class="'+(done?'done ':'')+(i===role&&s.size>1?'turn':'')+'">'+flag(i)+nations[i][0]+(done?' ✓':' …')+'</span>').join('')+'</div>'
+ return '<div class="phases" data-progress>'+flags.map((done,i)=>'<span class="'+(done?'done ':'')+(i===role&&s.size>1?'turn':'')+'">'+flag(i)+nations[i][0]+(done?' ✓':' …')+'</span>').join('')+'</div>'
 }
 const phaseNames={data:'Les quatre fonts',check:'Predicció',propose:'Tria del pla',vote:'Votació',confirm:'Decisió',report:'Balanç',defense:'Defensa científica'}
 const mine=()=>s.size===1?'Presidència':flagName(role)
@@ -1310,9 +1332,17 @@ document.addEventListener('click',async e=>{
  const button=e.target.closest('button[data-act]')
  if(!button||busy||button.disabled)return
  busy=true;warn()
+ const sending=usesCloud&&!!button.closest('.actionpane')&&button.dataset.act!=='wrong'
+ if(sending){
+  button.setAttribute('aria-busy','true')
+  button.disabled=true
+ }
  try{await handle(button.dataset.act)}
  catch(err){if($('modal').open&&$('err'))$('err').textContent=err.message;else warn(err.message)}
- finally{busy=false}
+ finally{
+  busy=false
+  if(sending&&button.isConnected){button.removeAttribute('aria-busy');button.disabled=false}
+ }
 })
 if(teacher)demo(0)
 else cover()
