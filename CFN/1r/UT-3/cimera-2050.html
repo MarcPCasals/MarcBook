@@ -597,6 +597,240 @@ function scene(c,month,t,s,f,dust,badWeather){
  return a
 }
 
+'use strict'
+// Log ordenat i immutable de decisions. Els clients reprodueixen el mateix
+// motor que el joc en una pantalla. Les paperetes es desen en documents privats.
+function createClient({sdk,db,uid,model}){
+ const {doc,runTransaction,getDocFromServer,writeBatch,serverTimestamp,onSnapshot}=sdk
+ const votes=new Map()
+ const root=code=>doc(db,'cimeresV1',code)
+ const logRef=code=>doc(root(code),'state','log')
+ const ballot=(code,poll,i)=>doc(root(code),'polls',poll,'ballots',String(i))
+ const phases={share:'data',check:'check',propose:'propose',vote:'vote',read:'report',defend:'defense'}
+ const badCode='Revisa el codi. La sala no existeix, ha caducat o ja és plena.'
+ const check=(ok,msg)=>{if(!ok)throw new Error(msg)}
+ const key=()=>{
+  const alphabet='ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+  return Array.from(crypto.getRandomValues(new Uint32Array(6)),x=>alphabet[x%alphabet.length]).join('')
+ }
+ function roomData(snap,role){
+  check(snap.exists(),badCode)
+  const room=snap.data()
+  if(role!==undefined)check(room.seats[role]===uid,'El seient no correspon a aquesta pestanya. Torna a la pestanya on has entrat a la sala.')
+  return room
+ }
+ function stored(role,a){
+  const vote=a.type==='vote'
+  return {role,type:a.type,round:a.round,item:a.item??0,id:vote?a.id:'',
+    value:vote?null:(a.value??null),amend:vote||a.type==='propose'?a.amend||'':'',
+    evidence:a.evidence??[],poll:vote?String(a.round)+(a.amend?'b':'a'):''}
+ }
+ async function replay(code,role,size,events){
+  // Les tries alienes no surten de Firestore fins que s’ha tancat la votació.
+  const polls=new Map()
+  for(const e of events)if(e.type==='vote'){
+   if(!polls.has(e.poll))polls.set(e.poll,new Set())
+   polls.get(e.poll).add(e.role)
+  }
+  const reads=[]
+  for(const [poll,seats] of polls)for(const i of seats){
+   const name=code+':'+poll+':'+i
+   if((i===role||seats.size===size)&&!votes.has(name)){
+    reads.push(getDocFromServer(ballot(code,poll,i)).then(snap=>{
+     check(snap.exists(),'Falta una papereta. Torna a entrar a la sala.')
+     votes.set(name,snap.data().yes)
+    }))
+   }
+  }
+  await Promise.all(reads)
+  let state=model.initial(size)
+  for(const e of events){
+   const a={...e,id:e.id||null,amend:e.amend||null,phase:phases[e.type]}
+   // Un valor provisional aliè serveix només per marcar recepció. view() l'oculta.
+   if(e.type==='vote')a.value=votes.get(code+':'+e.poll+':'+e.role)??false
+   try{state=model.step(state,e.role,a)}
+   catch{throw new Error('La seqüència de torns de la sala no és vàlida. Creeu una nova sala.')}
+  }
+  return state
+ }
+ const summary=(code,room)=>({code,roles:room.seats.map(Boolean),size:room.size})
+ async function packet(code,role,room,events){
+  const seats=summary(code,room)
+  const state=await replay(code,role,room.size,events)
+  return {...seats,role,owner:room.owner===uid,version:seats.roles.filter(Boolean).length+events.length,game:model.view(state,role)}
+ }
+ const logData=snap=>snap.exists()?snap.data().events:[]
+ // Les regles també es comproven quan un altre ordinador ha avançat
+ // entre la lectura i l'escriptura. Només repetim si el registre ha canviat.
+ async function concurrent(ref,length,work){
+  for(let retry=0;;retry++){
+   let seen
+   try{
+    return await runTransaction(db,tx=>work(tx,n=>{seen=n}),{maxAttempts:8})
+   }catch(e){
+    if(retry>=4||e.code!=='permission-denied'||seen===undefined)throw e
+    const current=await getDocFromServer(ref)
+    if(!current.exists()||length(current)<=seen)throw e
+    await new Promise(resolve=>setTimeout(resolve,40+Math.random()*120))
+   }
+  }
+ }
+ async function call(path,p={}){
+  let {code,role,size,action}=p
+  if(path!=='create')check(typeof code==='string'&&/^[A-Z0-9]{6}$/.test(code),badCode)
+  if(path==='create'){
+   check([3,4].includes(size)&&Number.isInteger(role)&&role>=0&&role<size,'Tria un país de la sala.')
+   const seats=Array(size).fill('')
+   seats[role]=uid
+   const room={seats,owner:uid,size,created:serverTimestamp()}
+   for(let retry=0;retry<4;retry++){
+    code=key()
+    const saved=await runTransaction(db,async tx=>{
+     if((await tx.get(root(code))).exists())return false
+     tx.set(root(code),room)
+     return true
+    })
+    if(saved)return packet(code,role,room,[])
+   }
+   throw new Error('No s’ha pogut generar el codi. Torna-ho a provar.')
+  }
+  if(path==='roles'){
+   const room=roomData(await getDocFromServer(root(code)))
+   return {...summary(code,room),mine:room.seats.indexOf(uid)}
+  }
+  if(path==='join'){
+   const room=await concurrent(root(code),snap=>snap.data().seats.filter(Boolean).length,async(tx,seen)=>{
+    const data=roomData(await tx.get(root(code)))
+    seen(data.seats.filter(Boolean).length)
+    if(data.seats[role]===uid)return data
+    check(!data.seats.includes(uid),'Ja tens un seient en aquesta sala.')
+    check(data.seats[role]==='','Aquest país ja té representant. Torna a introduir el codi i tria’n un altre.')
+    const seats=data.seats.slice()
+    seats[role]=uid
+    tx.update(root(code),{seats})
+    return {...data,seats}
+   })
+   return packet(code,role,room,room.seats.every(Boolean)?logData(await getDocFromServer(logRef(code))):[])
+  }
+  if(path==='status'){
+   const room=roomData(await getDocFromServer(root(code)),role)
+   const events=room.seats.every(Boolean)?logData(await getDocFromServer(logRef(code))):[]
+   return packet(code,role,room,events)
+  }
+  if(path==='act'){
+   const event=stored(role,action)
+   const {room,events}=await concurrent(logRef(code),snap=>logData(snap).length,async(tx,seen)=>{
+    const room=roomData(await tx.get(root(code)),role)
+    check(room.seats.every(Boolean),'Espereu que entri tothom.')
+    const old=logData(await tx.get(logRef(code)))
+    seen(old.length)
+    check(old.length<180,'Aquesta sala ha arribat al límit de jugades.')
+    const state=await replay(code,role,room.size,old)
+    model.step(state,role,action)
+    const events=old.concat([event])
+    if(event.type==='vote')tx.set(ballot(code,event.poll,role),{yes:action.value})
+    tx.set(logRef(code),{events})
+    return {room,events}
+   })
+   if(event.type==='vote')votes.set(code+':'+event.poll+':'+role,action.value)
+   return packet(code,role,room,events)
+  }
+  if(path==='close'){
+   const room=roomData(await getDocFromServer(root(code)),role)
+   check(room.owner===uid,'Només qui ha creat la sala pot tancar-la.')
+   const batch=writeBatch(db)
+   for(let r=0;r<4;r++)for(const turn of ['a','b'])for(let i=0;i<4;i++)batch.delete(ballot(code,r+turn,i))
+   batch.delete(logRef(code))
+   batch.delete(root(code))
+   await batch.commit()
+   for(const k of votes.keys())if(k.startsWith(code+':'))votes.delete(k)
+   return {closed:true}
+  }
+  throw new Error('Acció desconeguda.')
+ }
+ function watch({code,role},send,fail,network){
+  let closed=false,stopLog,room,expiry
+  const observers={includeMetadataChanges:true}
+  function onError(err){if(!closed)fail(err)}
+  function receive(snapshot,events){
+   if(closed||snapshot.metadata.hasPendingWrites)return
+   if(snapshot.metadata.fromCache){network?.(false);return}
+   network?.(true)
+   packet(code,role,room,events).then(p=>{if(!closed)send(p)}).catch(onError)
+  }
+  const stopRoom=onSnapshot(root(code),observers,snap=>{
+   if(closed||snap.metadata.hasPendingWrites||snap.metadata.fromCache)return
+   try{
+    room=roomData(snap,role)
+    clearTimeout(expiry)
+    expiry=setTimeout(()=>onError(new Error('Han passat dues hores. Creeu una altra sala.')),Math.max(1,room.created.toMillis()+7200000-Date.now()))
+    if(!room.seats.every(Boolean)){receive(snap,[]);return}
+    if(!stopLog)stopLog=onSnapshot(logRef(code),observers,log=>receive(log,logData(log)),onError)
+   }catch(err){onError(err)}
+  },onError)
+  return ()=>{closed=true;stopRoom();stopLog?.();clearTimeout(expiry)}
+ }
+ return {call,watch}
+}
+if(typeof module!=='undefined')module.exports={createClient}
+
+// El mode en una pantalla i el servidor local funcionen sense l'SDK de Firebase.
+const usesCloud=!teacher && location.protocol==='https:' && location.hostname==='marcpcasals.github.io'
+let cloudPromise,stopCloud
+function cloudError(error){
+ const code=error?.code
+ if(code==='permission-denied')return 'La sala és plena, ha caducat o s’ha tancat. Comprova el codi amb l’equip.'
+ if(code==='auth/too-many-requests'||code==='resource-exhausted')return 'S’ha assolit el límit de connexions. Podeu jugar en una pantalla.'
+ if(code==='auth/operation-not-allowed')return 'L’accés anònim no està disponible. Podeu jugar en una pantalla.'
+ if(code==='unavailable'||code==='deadline-exceeded'||code==='auth/network-request-failed'||error instanceof TypeError)return 'Comprova la connexió a internet i torna-ho a provar. També podeu jugar en una pantalla.'
+ if(code||error.name==='FirebaseError')return 'No s’ha pogut connectar amb la sala. Torna-ho a provar en aquesta pestanya.'
+ return error.message
+}
+async function openCloud(){
+ const base='https://www.gstatic.com/firebasejs/12.13.0/firebase-'
+ const [apps,authLib,sdk]=await Promise.all(['app','auth','firestore'].map(name=>import(base+name+'.js')))
+ const app=apps.getApps().find(a=>a.name==='cimera2050')||apps.initializeApp({
+  apiKey:'AIzaSyAUVP5f3BF5wVFmDsamRK0NSysBWtNepVA',
+  authDomain:'cimera2050.firebaseapp.com',
+  projectId:'cimera2050',
+  appId:'1:747458772392:web:a6e9c67cdad87e5720f19d'
+ },'cimera2050')
+ const auth=authLib.initializeAuth(app,{persistence:authLib.browserSessionPersistence})
+ await auth.authStateReady()
+ const user=auth.currentUser||(await authLib.signInAnonymously(auth)).user
+ return createClient({sdk,db:sdk.getFirestore(app),uid:user.uid,model:{initial,step,view}})
+}
+function cloudClient(){
+ if(!cloudPromise)cloudPromise=openCloud().catch(e=>{cloudPromise=null;throw e})
+ return cloudPromise
+}
+function unwatch(){stopCloud?.();stopCloud=null}
+function followRoom(client,seat){
+ unwatch()
+ stopCloud=client.watch(seat,
+  packet=>{if(ticket===seat)sync(packet)},
+  e=>{
+   if(ticket!==seat)return
+   const msg=cloudError(e)
+   if(e.code==='permission-denied'||msg.includes('caducat')||msg.includes('dues hores')){
+    save(login,null);cover();warn('La sala s’ha tancat o ha caducat. Podeu crear una sala nova.')
+   }else warn(msg+' Recarrega la pàgina per tornar a la sala.')
+  },
+  ok=>{if(ticket===seat)warn(ok?'':'Esperant la connexió. Mantén la pestanya oberta.')}
+ )
+}
+function closeControl(){
+ return usesCloud&&ticket?.owner&&!local?btn('closeRoom','Tanca la sala','text'):''
+}
+async function closeOwnedRoom(){
+ if(!usesCloud||!ticket?.owner||local)return
+ const client=await cloudClient()
+ unwatch()
+ try{await client.call('close',ticket)}
+ catch(e){followRoom(client,ticket);throw new Error(cloudError(e))}
+ save(login,null);cover();warn('Sala tancada. S’han esborrat la partida i els vots.')
+}
+
 const $=id=>document.getElementById(id), el=$('main'), bird=$('bird').innerHTML
 const btn=(act,title,cls='primary',attrs='')=>'<button class="'+cls+'" data-act="'+act+'" '+attrs+'>'+title+'</button>'
 const flag=r=>'<span class="flag '+nations[r][0]+'" aria-hidden="true"></span>'
@@ -604,8 +838,8 @@ const nameOf=r=>nations[r][1],toName=r=>r===3?'als Països Baixos':'a '+nameOf(r
 const hint=msg=>'<div class="coach">'+bird+'<div><strong>El Piu</strong>'+msg+'</div></div>'
 const k=s=>'<div class="k">'+s+'</div>',note=s=>'<div class="note">'+s+'</div>'
 const fmt=n=>n.toFixed(1).replace('.',','), money=n=>n+' '+(n===1?'ecopunt':'ecopunts')
-const hasServer=location.protocol==='http:'&&location.port==='8720'
-const stash='cimera.4delegats.local.3',login='cimera.4delegats.pass.3'
+const hasServer=usesCloud||location.protocol==='http:'&&location.port==='8720'
+const stash='cimera.4delegats.local.3',login=usesCloud?'cimera.nuvol.1':'cimera.4delegats.pass.3'
 const save=(key,val)=>{try{if(val===null)sessionStorage.removeItem(key);else sessionStorage.setItem(key,JSON.stringify(val))}catch{}}
 const get=key=>{try{return JSON.parse(sessionStorage.getItem(key))}catch{return null}}
 let attempted=false,s,role=0,local,ticket=null,connected=[],version=-1,busy=false,epoch=0,active=false,selected=null,weather=false,hostKey='',polling=false
@@ -664,6 +898,7 @@ function atlas(){
  ].map(([u,t])=>'<li><a href="'+u+'" target="_blank" rel="noopener noreferrer">'+t+' ↗</a></li>').join('')+'</ul>')
 }
 function cover(){
+ unwatch()
  active=false;attempted=false;epoch++;ticket=null;s=null;version=-1;selected=null;warn();shut()
  $('where').textContent='CONSELL EUROPEU SIMULAT'
  const resume=get(stash),online=get(login)
@@ -688,13 +923,18 @@ function lan(){
  pop('Connectar 3 o 4 pantalles','<ol class="steps"><li>Al Mac del docent, obriu «Inicia la cimera.command» de la carpeta del joc. Cal Node 18 o posterior.</li><li>Obriu l’adreça del terminal a cada dispositiu de la mateixa xarxa privada.</li><li>Trieu «Una pantalla per persona». Una persona crea la sala i comparteix el codi amb les altres.</li></ol><p>Si la xarxa de l’escola no permet la connexió, podeu passar-vos aquesta pantalla. El joc té les mateixes regles.</p>'+btn('close','Tria el nombre de persones','primary space'))
 }
 function room(){
- pop('Una sala per a cada equip','<p>Una persona crea la sala. La resta només necessita el codi.</p><div class="actions">'+btn('create-3','Crea una sala de 3')+btn('create-4','Crea una sala de 4')+'</div><h3 class="space">Ja tens un codi?</h3><label>Codi de sis caràcters<input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="ABC123"></label>'+btn('lookup','Entra amb el codi →','alt')+'<p id="err" class="danger"></p>')
+ pop('Una sala per a cada equip','<p>Una persona crea la sala. La resta només necessita el codi.</p>'+(usesCloud?'<p>Obriu el joc a cada Chromebook. No cal cap compte de Google. Compartiu el codi només amb el vostre equip.</p>'+note('La sala dura dues hores. Manteniu la pestanya oberta. Quan acabeu, qui l’ha creada ha de prémer «Tanca la sala».'):'')+'<div class="actions">'+btn('create-3','Crea una sala de 3')+btn('create-4','Crea una sala de 4')+'</div><h3 class="space">Ja tens un codi?</h3><label>Codi de sis caràcters<input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="ABC123"></label>'+btn('lookup','Entra amb el codi →','alt')+'<p id="err" class="danger"></p>')
 }
 function seats(status){
  size=status.length
  pop('Tria el teu país',k((hostKey?'Sala '+hostKey:'Nova sala')+' · '+size+' persones')+'<div class="countrylist">'+nations.slice(0,size).map((n,r)=>btn('seat-'+r,'<div><b>'+flagName(r)+'</b><span class="fine">'+(status[r]?'Seient ocupat':n[2])+'</span></div>','country',status[r]?'disabled':'')).join('')+'</div>'+(size===3?note('El dossier dels Països Baixos canvia de mans a cada ronda. Qui el llegeix té un sol vot.'):'')+'<p id="err" class="danger"></p>')
 }
 async function api(path,payload){
+ if(usesCloud){
+  if($('modal').open&&$('err'))$('err').textContent='Connectant amb la sala…'
+  try{return await (await cloudClient()).call(path,payload)}
+  catch(e){throw new Error(cloudError(e))}
+ }
  const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(6500)})
  const obj=await r.json();if(!r.ok)throw new Error(obj.error);return obj
 }
@@ -707,9 +947,11 @@ function sync(packet){
 }
 async function connect(key){
  const packet=await api(key?'status':hostKey?'join':'create',key||{code:hostKey,role,size})
- ticket=key||{code:packet.code,token:packet.token,role:packet.role};role=ticket.role;save(login,ticket);local=false;active=true;connected=[];version=-1;selected=null;weather=false;shut();sync(packet)
+ ticket=usesCloud?{code:packet.code,role:packet.role,owner:packet.owner}:key||{code:packet.code,token:packet.token,role:packet.role}
+ role=ticket.role;save(login,ticket);local=false;active=true;connected=[];version=-1;selected=null;weather=false;shut();sync(packet)
+ if(usesCloud)followRoom(await cloudClient(),ticket)
 }
-setInterval(async()=>{
+if(hasServer&&!usesCloud)setInterval(async()=>{
  if(!active||local||!ticket||busy||polling||s?.phase==='final')return
  polling=true;const stamp=epoch
  try{const packet=await api('status',ticket);if(stamp===epoch&&!busy){warn();sync(packet)}}
@@ -919,7 +1161,7 @@ function render(top=true){
  if(!full){
   show('<section class="preview"><div class="sheet">'+k('Sala de '+s.size+' · falten '+connected.filter(x=>!x).length+' participants')+
   '<h1>Codi de sala <span class="code">'+ticket.code+'</span></h1><p>Obriu aquesta adreça a cada dispositiu. Trieu «Una pantalla per persona», introduïu el codi i trieu un país lliure.</p>'+marks(connected)+obligation(role)+
-  '<h3>Per guanyar junts</h3>'+agenda+hint('Quan tothom hi sigui, cadascú veurà la seva dada. Mantingueu obertes les pestanyes.')+'</div></section>',top)
+  '<h3>Per guanyar junts</h3>'+agenda+hint('Quan tothom hi sigui, cadascú veurà la seva dada. Mantingueu obertes les pestanyes.')+closeControl()+'</div></section>',top)
   return
  }
  if(s.phase==='final'){endingPage();return}
@@ -930,7 +1172,7 @@ function render(top=true){
  show('<div class="rail">'+topics.map((l,i)=>'<span class="'+(proof||s.r>i?'past':s.r===i?'active':'')+'"><b>'+periods[i]+'</b>'+l+'</span>').join('')+'</div>'+
   '<div class="grid"><aside class="side">'+side+hint(guidance())+
   '<div class="row smallrow"><span class="fine">'+ods[s.r]+'</span></div><div class="row smallrow">'+btn('log','Acta i objectius','mini')+btn('science','Butlletí científic','mini')+'</div>'+
-  (s.phase==='confirm'||s.phase==='vote'?'':agreementsView(s))+(s.phase==='propose'&&s.size>1?obligation(role):'')+'</aside>'+
+  (s.phase==='confirm'||s.phase==='vote'?'':agreementsView(s))+(s.phase==='propose'&&s.size>1?obligation(role):'')+closeControl()+'</aside>'+
   '<section class="actionpane">'+k((proof?'2050':'Ronda '+(s.r+1)+' de 4')+' · '+meta)+panel(s)+'</section></div>',top)
 }
 function log(){
@@ -998,7 +1240,7 @@ function endingPage(top=true){
  '<b>Canvia només el que fa la resta del món</b><div class="actions">'+worlds.map((v,j)=>btn('world-'+j,(j===actual?'★ ':'')+v.label,'mini','aria-pressed="'+(j===i)+'"')).join('')+'</div>'+
  '<p class="fine space">★ Relat de la partida. Compareu-lo amb altres escenaris. La decisió europea, tota sola, no fixa les ppm.</p>'+
  comparison(s)+score(s)+
- '<div class="actions">'+btn('log','Acta dels quatre torns','alt')+btn('home','Torna a l’inici')+'</div></section>'+
+ '<div class="actions">'+btn('log','Acta dels quatre torns','alt')+btn('home','Torna a l’inici')+closeControl()+'</div></section>'+
  '<aside><div class="row smallrow"><h2>Tristaina</h2>'+k(term)+'</div>'+
  '<canvas class="covercanvas" id="valley" width="400" height="204" aria-label="Dibuix de la vall. Cas simulat amb '+snow+' fitxes de neu de 8."></canvas>'+
  '<div class="water" aria-hidden="true">'+Array.from({length:8},(_,j)=>j<snow?'<span>❄</span>':'<span class="rain">☂</span>').join('')+'</div><div class="waterlabel"><span>Neu · '+snow+' fitxes</span><span>Pluja · '+(8-snow)+' fitxes</span></div>'+mission+
@@ -1018,6 +1260,10 @@ async function handle(key){
  case 'atlas':atlas();break
  case 'science':science();break
  case 'home':cover();break
+ case 'closeRoom':
+  if(usesCloud&&ticket?.owner&&!local)pop('Tancar la sala '+ticket.code+'?', '<p>La partida s’acabarà per a tot l’equip. S’esborraran els vots i l’acta. Comproveu que tothom ha acabat.</p><div class="actions">'+btn('close','Continua jugant','alt')+btn('eraseRoom','Tanca i esborra la sala')+'</div><p id="err" class="danger"></p>')
+  break
+ case 'eraseRoom':await closeOwnedRoom();break
  case 'sample':if(teacher)demo(0);break
  case 'demo':if(teacher)demo(+v);break
  case 'menu':if(!active)cover();else pop('Cimera 2050','<p>Des d’aquesta pestanya pots reprendre la partida mentre la sala estigui oberta.</p><div class="actions">'+btn('close','Continua')+btn('home','Torna a l’inici','alt')+'</div>');break
@@ -1030,10 +1276,15 @@ async function handle(key){
  case 'lookup':{
   const code=$('code').value.trim().toUpperCase()
   if(!/^[A-Z0-9]{6}$/.test(code))throw new Error('Comprova les sis lletres o xifres.')
-  const res=await api('roles',{code});hostKey=code;seats(res.roles);break
+  const res=await api('roles',{code})
+  if(usesCloud&&res.mine>=0){await connect({code,role:res.mine});break}
+  hostKey=code;seats(res.roles);break
  }
  case 'seat':role=+v;await connect(null);break
- case 'recover':await connect(get(login));break
+ case 'recover':
+  try{await connect(get(login))}
+  catch(err){if(usesCloud&&err.message.includes('caducat')){save(login,null);cover()}throw err}
+  break
  case 'wrong':attempted=true;render(false);break
  case 'share':attempted=false;await play('share',+v);break
  case 'answer':await play('check',+v);break
