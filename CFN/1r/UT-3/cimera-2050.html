@@ -663,18 +663,24 @@ function createClient({sdk,db,uid,model}){
   return {...seats,role,owner:room.owner===uid,version:seats.roles.filter(Boolean).length+events.length,game:model.view(state,role)}
  }
  const logData=snap=>snap.exists()?snap.data().events:[]
- // Les regles també es comproven quan un altre ordinador ha avançat
- // entre la lectura i l'escriptura. Només repetim si el registre ha canviat.
- async function concurrent(ref,length,work){
+ // Dos dispositius poden llegir el mateix estat abans de confirmar un vot.
+ // En cas de conflicte, tornem a llegir en una transacció nova. Un escoltador
+ // del navegador pot donar encara la versió anterior durant un instant.
+ async function concurrent(work){
   for(let retry=0;;retry++){
-   let seen
+   let triedWrite=false
    try{
-    return await runTransaction(db,tx=>work(tx,n=>{seen=n}),{maxAttempts:8})
+    return await runTransaction(db,async tx=>{
+     triedWrite=false
+     const result=await work(tx)
+     triedWrite=true
+     return result
+    },{maxAttempts:5})
    }catch(e){
-    if(retry>=4||!['permission-denied','aborted','failed-precondition'].includes(e.code)||seen===undefined)throw e
-    const current=await getDocFromServer(ref)
-    if(!current.exists()||length(current)<=seen)throw e
-    await new Promise(resolve=>setTimeout(resolve,40+Math.random()*120))
+    if(!triedWrite||retry>=4||!['permission-denied','aborted','failed-precondition'].includes(e.code))throw e
+    // Cada intent torna a comprovar el seient, el torn, el pla i la participació.
+    // Un vot ja registrat mai es torna a afegir.
+    await new Promise(resolve=>setTimeout(resolve,100*(retry+1)+Math.random()*220))
    }
   }
  }
@@ -702,9 +708,8 @@ function createClient({sdk,db,uid,model}){
    return {...summary(code,room),mine:room.seats.indexOf(uid)}
   }
   if(path==='join'){
-   const room=await concurrent(root(code),snap=>snap.data().seats.filter(Boolean).length,async(tx,seen)=>{
+   const room=await concurrent(async tx=>{
     const data=roomData(await tx.get(root(code)))
-    seen(data.seats.filter(Boolean).length)
     if(data.seats[role]===uid)return data
     check(!data.seats.includes(uid),'Ja tens un seient en aquesta sala.')
     check(data.seats[role]==='','Aquest país ja té representant. Torna a introduir el codi i tria’n un altre.')
@@ -722,11 +727,10 @@ function createClient({sdk,db,uid,model}){
   }
   if(path==='act'){
    const event=stored(role,action)
-   const {room,events}=await concurrent(logRef(code),snap=>logData(snap).length,async(tx,seen)=>{
+   const {room,events}=await concurrent(async tx=>{
     const room=roomData(await tx.get(root(code)),role)
     check(room.seats.every(Boolean),'Espereu que entri tothom.')
     const old=logData(await tx.get(logRef(code)))
-    seen(old.length)
     check(old.length<180,'Aquesta sala ha arribat al límit de jugades.')
     const state=await replay(code,role,room.size,old)
     model.step(state,role,action)
@@ -939,7 +943,10 @@ async function api(path,payload){
  if(usesCloud){
   if($('modal').open&&$('err'))$('err').textContent='Connectant amb la sala…'
   try{return await (await cloudClient()).call(path,payload)}
-  catch(e){throw new Error(cloudError(e))}
+  catch(e){
+   if(path==='act'&&e.code==='permission-denied')throw new Error('No s’ha registrat la resposta. Comprova la teva marca i torna a prémer el botó si encara et toca.')
+   throw new Error(cloudError(e))
+  }
  }
  const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(6500)})
  const obj=await r.json();if(!r.ok)throw new Error(obj.error);return obj
