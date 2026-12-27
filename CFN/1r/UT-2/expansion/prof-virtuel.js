@@ -492,7 +492,7 @@
           text = 'Tu viens de comparer l’espace entre A et B. Voyons si les crêtes ont changé de la même façon.\nLe rond marque la crête 1. Le losange marque la crête 2. Clique entre ces deux crêtes sur le dessin de l’onde.';
         } else if (target === '#stop-prompt') {
           text = window.echoLevel() === 'guided'
-            ? 'Pour vérifier ta prédiction, regarde les deux dernières mesures. Le nombre a-t-il changé après l’arrêt ?\nRéponds aux deux questions sous le tableau, une à la fois.'
+            ? 'Pour vérifier ta prédiction, compare les deux dernières mesures du tableau.\nRéponds ensuite aux deux questions qui apparaissent sous le tableau, une à la fois.'
             : 'La lumière vient d’arriver. Lis les trois mesures pour vérifier ce qui s’est passé après l’arrêt.\nRéponds aux deux questions qui apparaissent sous les mesures.';
         } else {
           text = state.step === 3
@@ -556,8 +556,8 @@
       const departure = experiment ? 'Dans le modèle 2, tu avais choisi ' + experiment.distance + ' milliards d’années-lumière au départ.'
         : 'Dans le simulateur, tu choisissais la distance au départ.';
       const messages = [
-        ['Quel essai ressemble au voyage de la lumière d’Écho ?\nCompare les mesures de notre dossier au signal reçu, puis choisis une explication et vérifie-la.', 'Comparer les 3 modèles', '#echo-shift-title'],
-        ['Si on ajoutait Écho au catalogue, où placerais-tu ses 675 nm ?\nCoche les galaxies qui seraient juste avant et juste après Écho, puis vérifie ton choix.', 'Voir le catalogue', '#echo-catalogue-title'],
+        ['Nous allons utiliser les essais de notre dossier pour expliquer le signal reçu d’Écho.\nAprès avoir lu ce message, compare les mesures, puis choisis une explication et vérifie-la.', 'Comparer les 3 modèles', '#echo-shift-title'],
+        ['Nous allons situer les 675 nm d’Écho parmi les mesures du catalogue.\nAprès avoir lu ce message, coche les galaxies qui seraient juste avant et juste après Écho, puis vérifie ton choix.', 'Voir le catalogue', '#echo-catalogue-title'],
         [departure + '\nPour Écho, on cherche la distance à l’arrivée. Écris les deux distances du tableau, puis place Écho sur la carte.', 'Voir les distances', '#echo-estimate-title'],
         ['Prends ton cahier. Pour la visite, dessine l’onde au départ et à l’arrivée. Ajoute les flèches entre les crêtes.\nUne fois tes dessins terminés, coche la case à l’écran.', 'Voir les dessins à faire', '#echo-notebook-title']
       ];
@@ -579,10 +579,10 @@
         hints[2] = 'Pour les distances, utilise le tableau.\nPour la question en plus, repense à tes deux voyages avec la même couleur de départ. Quelle donnée permettait de comparer les signaux ?';
       }
       if (stage === 0 && get('echo-compare').hidden && level !== 'challenge' && experiment) {
-        messages[0] = [level === 'guided' ? messages[0][0] : 'Dans ton deuxième essai, les crêtes se sont écartées. Pour Écho, on passe de 450 à 675 nm.\nQuelle explication donnerais-tu aux visiteurs ? Choisis-la, puis vérifie.', 'Voir le signal d’Écho', '#echo-signal-title'];
+        messages[0] = [level === 'guided' ? messages[0][0] : 'Dans ton deuxième essai, les crêtes se sont écartées. Pour Écho, on passe de 450 à 675 nm.\nAprès avoir lu ce message, choisis l’explication que tu donnerais aux visiteurs, puis vérifie ta réponse.', 'Voir le signal d’Écho', '#echo-signal-title'];
       }
       if (needsExplanation) {
-        messages[3] = ['Écho est sur la carte ! Imaginons qu’un visiteur pense que le voyage seul étire la lumière.\nQuel essai lui montrerais-tu ? Réponds à voix haute, puis clique sur cet essai.', 'Voir la question orale', '#echo-reason-title'];
+        messages[3] = ['Écho est sur la carte ! Tu vas maintenant préparer une explication pour les visiteurs en utilisant un de tes essais.\nAprès avoir lu ce message, lis la situation à droite. Réponds à voix haute, puis clique sur l’essai que tu as utilisé.', 'Voir la question orale', '#echo-reason-title'];
         hints[3] = 'Cherche un moment où la lumière avance sans expansion. Compare les deux mesures en nm. Que font les crêtes ?';
       }
       const [text, label, target] = messages[stage];

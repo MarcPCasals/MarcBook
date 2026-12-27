@@ -22,7 +22,7 @@
   const get = id => panel.querySelector('#transfer-' + id);
   const cases = {
     1: {
-      title: 'Et si on recommençait en jaune ?',
+      title: 'Un nouveau départ en jaune',
       context: 'Nous refaisons le même voyage dans un Univers sans expansion. Nous gardons la même distance et nous changeons seulement la couleur de départ.',
       signal: 'Nouveau départ · Jaune · 580 nm',
       question: 'Pendant ce voyage sans expansion, la lumière va-t-elle changer de couleur ?',
