@@ -108,17 +108,29 @@
   const termDialog = el('term-dialog');
   let source;
 
+  function referencePlace(node, term) {
+    const message = node.parentElement.closest('.prof-bubble');
+    if (message) return 'v2:piu:' + message.dataset.piuMessage + ':' + term;
+    const stage = node.parentElement.closest('#echo-lab')
+      ? el('step-count').textContent.match(/\d+/)?.[0] || '1' : 'main';
+    return 'v2:' + stage + ':' + (node.parentElement.closest('[id]')?.id || 'main') + ':' + term;
+  }
+
   function linkText(node) {
     if (!node.parentElement || node.parentElement.closest(excluded) || !node.parentElement.checkVisibility()) return;
     const original = node.data;
     let end = 0;
     const result = document.createDocumentFragment();
+    const linked = new Set();
     for (const match of original.matchAll(termPattern)) {
       const term = forms.get(match[0].toLocaleLowerCase('fr'));
-      const place = (node.parentElement.closest('[id]')?.id || 'main') + ':' + original + ':' + match.index;
+      const place = referencePlace(node, term);
+      const savedPlace = references.get(term);
       // The first glossary action must also work with word references from older backups.
       const welcome = term === 'galaxie' && node.parentElement.closest('#echo-brief');
-      if ((!welcome && references.has(term) && references.get(term) !== place) || activeReferences.get(term)?.isConnected) continue;
+      // Old references included the whole sentence. Repair them at the first visible
+      // occurrence; stable anchors then survive wording changes and prevent repeats.
+      if (linked.has(term) || (!welcome && savedPlace?.startsWith('v2:') && savedPlace !== place) || activeReferences.get(term)?.isConnected) continue;
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'science-term';
@@ -132,6 +144,7 @@
       button.textContent = match[0];
       references.set(term, place);
       activeReferences.set(term, button);
+      linked.add(term);
       result.append(original.slice(end, match.index), button);
       end = match.index + match[0].length;
     }
@@ -157,8 +170,8 @@
       else for (const node of record.addedNodes) linkTerms(node);
     }
   });
-  for (const area of document.querySelectorAll('.guide, #prediction, #missions, #distance-game, #echo-evidence, #hue, #stop-question, #point-feedback, #prof-messages, #echo-brief')) {
-    observer.observe(area, {childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'open']});
+  for (const area of document.querySelectorAll('.guide, #prediction, #experiment, #missions, #distance-game, #echo-evidence, #hue, #stop-question, #point-feedback, #prof-messages, #echo-brief')) {
+    observer.observe(area, {childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'open', 'data-piu-before-read']});
   }
   observer.observe(el('echo-workspace'), {attributes: true, attributeFilter: ['hidden']});
 

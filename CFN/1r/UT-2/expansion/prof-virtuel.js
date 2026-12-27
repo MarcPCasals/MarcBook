@@ -79,6 +79,7 @@
   function bubble(message) {
     const item = document.createElement('div');
     item.className = 'prof-bubble ' + message.sender;
+    item.dataset.piuMessage = message.at || 'legacy';
     const sender = document.createElement('strong');
     sender.className = 'prof-sender';
     sender.textContent = message.sender === 'student' ? 'Toi' : 'Piu';
