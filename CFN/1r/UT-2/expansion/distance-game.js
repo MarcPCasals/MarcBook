@@ -343,7 +343,7 @@
     window.echoAnswers.clear(feedback);
     if (compare) {
       window.echoTutor.guide('compare-proofs', 'Voici tes 3 preuves. Pour retrouver le modèle qui nous aidera à placer Écho, compare les mesures.\nClique sur le modèle où la longueur d’onde augmente.', 'Comparer les 3 preuves', '#echo-shift-title',
-        'Compare les nombres avant et après chaque flèche. Pour le modèle 3, compare seulement l’arrêt et l’arrivée.', 'thinking', ['echo-shift']);
+        'Compare les nombres avant et après chaque flèche. Pour le modèle 3, compare seulement l’arrêt et l’arrivée.', 'thinking', [], ['echo-shift']);
     } else window.echoTutor.finalStage(stage, needsExplanation);
   }
   get('compare').addEventListener('click', event => {

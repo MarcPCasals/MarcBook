@@ -423,8 +423,8 @@
       window.echoTutor.guide(key + 'predict', prompts[n] + '\n' + instruction,
         'Voir les choix', '#mission-guesses', 'Donne ton avis. Tu peux choisir « Je ne sais pas encore ». Tu vérifieras après le voyage.', n === 1 ? 'hello' : 'thinking', ['prediction']);
     } else if (drawing) {
-      window.echoTutor.guide(key + 'drawings', 'La lumière attend. Avant de la faire partir, prenons le temps de lire les dessins.\nD’abord, lis le texte de « L’espace entre les galaxies » et repère la petite onde. Ensuite, regarde « Les deux crêtes ». Le rond marque la crête 1, sur le 0 de la règle. Le losange marque la crête 2. Lis sa position en nm pour mesurer leur écart.\nLes cases très claires sous l’onde représentent l’espace, comme les cases entre les galaxies.\nClique sur « J’ai regardé les deux dessins » quand tu es prêt.',
-        'Regarder les dessins au repos', '#space-figure', 'Descends du premier dessin au second. Le bouton de confirmation se trouve sous les dessins.', 'thinking', ['experiment', 'settings', 'stage-instructions', 'scenario']);
+      window.echoTutor.guide(key + 'drawings', 'La lumière attend. Les deux dessins sont à droite, à l’arrêt. Prenons le temps de les regarder avant de lancer le voyage.\nD’abord, lis le texte de « L’espace entre les galaxies » et repère la petite onde. Fais défiler la page pour voir le second dessin, « Les deux crêtes ». Le rond marque la crête 1, sur le 0 de la règle. Le losange marque la crête 2. Lis sa position en nm pour mesurer leur écart.\nLes cases très claires sous l’onde représentent l’espace, comme les cases entre les galaxies.\nAprès avoir marqué mon message comme lu, termine ton observation. Clique sur « J’ai regardé les deux dessins » quand tu es prêt.',
+        'Regarder les dessins au repos', '#space-figure', 'Les dessins sont visibles à droite. Descends du premier au second. Le bouton de confirmation est sous les dessins.', 'thinking', [], ['experiment', 'settings', 'stage-instructions', 'scenario']);
     } else if (inspect) {
       const note = n === 2
         ? 'Pour comparer le début et la fin du voyage, il nous faut une première mesure.\nCompte les cases entre A et B, puis clique sur la bande pour me montrer où tu as regardé.'
@@ -438,7 +438,7 @@
         : n === 2
           ? 'Avant de partir, choisis ce que tu vas suivre. Regarde les cases entre A et B pendant que la lumière voyage. À l’arrivée, nous comparerons aussi les crêtes.\nTu peux utiliser « Pause », puis « Lire » pour reprendre. Quand tu es prêt à observer, clique sur « Lire ».'
           : 'Au départ, tu lis ' + state.nm + ' nm. En haut, suis la petite onde.\nEn bas, le rond marque la crête 1. Le losange marque la crête 2. Regarde si l’écart entre ces deux crêtes change pendant le voyage.\nTu peux utiliser « Pause », puis « Lire » pour reprendre. Quand tu es prêt à observer, clique sur « Lire ».';
-      window.echoTutor.guide(key + 'launch', observation, 'Aller au bouton « Lire »', '#toggle', observation, 'pleased', ['flight-controls', 'flight-hint']);
+      window.echoTutor.guide(key + 'launch', observation, 'Aller au bouton « Lire »', '#toggle', observation, 'pleased', [], ['flight-controls', 'flight-hint']);
     }
     return true;
   }
@@ -501,7 +501,7 @@
     ];
     const text = messages[current] + '\n' + (current === 3 ? 'Appuie sur « Vérifier ma réponse ».' : 'Choisis ta réponse, puis vérifie-la.');
     window.echoTutor.guide(state.runId + ':question-' + question, text, 'Voir la question ' + (question + 1),
-      question === 0 ? '#mission-title' : '#' + items[current].id, hints[current], 'working',
+      question === 0 ? '#mission-title' : '#' + items[current].id, hints[current], 'working', [],
       [items[current].id, 'mission-check', ...(question === 0 ? ['mission-reading-reference'] : [])]);
     return true;
   }
