@@ -41,8 +41,10 @@
       earned: levels.filter(id => Array.isArray(saved.earned) && saved.earned.includes(id)), evidence,
       transferChecks: [1, 2, 3].map(n => n <= evidence.length && (Array.isArray(saved.transferChecks)
         ? saved.transferChecks[n - 1] === true
-        : saved.complete === true || n < evidence.length || n < (saved.view?.page ?? evidence.length + 1))),
+        : saved.complete === true || n < evidence.length || (saved.transferOpen !== n && n < (saved.view?.page ?? evidence.length + 1)))),
       transferAnswers: [0, 1, 2].map(i => ['yes', 'no'].includes(saved.transferAnswers?.[i]) ? saved.transferAnswers[i] : ''),
+      // A choice is a draft until the pupil submits it, even after a reload.
+      transferSubmitted: [0, 1, 2].map(i => saved.transferSubmitted?.[i] === true),
       transferOpen: integer(saved.transferOpen, 0, Math.min(evidence.length, 3)),
       notebookVerified: saved.notebookVerified === true || saved.notebook?.transfer === true,
       complete: saved.complete === true && evidence.length === 3,

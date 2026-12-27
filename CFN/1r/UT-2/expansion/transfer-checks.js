@@ -1,6 +1,7 @@
 (() => {
   const panel = document.createElement('section');
   panel.id = 'mission-transfer';
+  panel.classList.add('piu-keep-title');
   panel.hidden = true;
   panel.setAttribute('aria-labelledby', 'transfer-title');
   panel.innerHTML = `
@@ -23,6 +24,7 @@
   const cases = {
     1: {
       title: 'Un nouveau départ en jaune',
+      intro: 'Ici, seule la couleur de départ change. Utilise ton premier essai pour prévoir ce que recevra le télescope à partir de 580 nm.',
       context: 'Nous refaisons le même voyage dans un Univers sans expansion. Nous gardons la même distance et nous changeons seulement la couleur de départ.',
       signal: 'Nouveau départ · Jaune · 580 nm',
       question: 'Pendant ce voyage sans expansion, la lumière va-t-elle changer de couleur ?',
@@ -33,7 +35,8 @@
     },
     2: {
       title: 'Un autre signal pour notre capteur',
-      context: 'Nous gardons le modèle avec expansion et une distance de 4 milliards d’années-lumière au départ. Cette fois, la lumière part dans l’orange.',
+      intro: 'Cette fois, nous recevons la lumière d’une autre galaxie. Lis les nouveaux réglages et décide si le signal peut arriver dans l’infrarouge.',
+      context: 'Pour ce voyage avec expansion, la galaxie est à 4 milliards d’années-lumière au départ. Elle émet une lumière orange.',
       signal: 'Nouveau départ · Orange · 610 nm',
       question: 'Avec cette expansion, la lumière peut-elle arriver dans l’infrarouge, invisible pour nos yeux ?',
       answer: 'yes',
@@ -43,6 +46,7 @@
     },
     3: {
       title: 'Un arrêt à une autre mesure',
+      intro: 'Imagine que tu arrêtes l’expansion à 620 nm. Utilise ton dernier essai pour prévoir la suite du voyage.',
       context: 'Imaginons un autre voyage. Nous arrêtons l’expansion quand la longueur d’onde vaut 620 nm. La lumière doit encore rejoindre l’observatoire.',
       signal: 'À l’arrêt de l’expansion · 620 nm',
       question: 'Après cet arrêt, la lumière va-t-elle continuer à s’étirer pendant son voyage ?',
@@ -103,17 +107,17 @@
     window.echoAnswers.clear(get('feedback'));
     get('feedback').classList.toggle('verified', free);
     if (free) get('feedback').textContent = 'Réponse attendue · ' + (trial.answer === 'yes' ? 'Oui. ' : 'Non. ') + trial.explanation;
-    else if (saved.answer && saved.answer !== trial.answer) explain(trial, selected, true);
-    else window.echoTutor.guide('transfer-' + n, 'Nous avons gardé le résultat de ton essai. Pour savoir si nous pouvons l’utiliser dans une autre situation, je te propose un nouveau cas.\nLis le cadre sous ta preuve. Choisis « Oui » ou « Non », puis clique sur « Vérifier mon idée ».',
-      'Voir le nouveau cas', '#transfer-title', 'Nous gardons le même modèle et nous changeons une seule situation. Utilise ce que tu viens d’observer.', 'thinking', [],
-      ['transfer-context', 'transfer-signal', 'transfer-form']);
+    else if (saved.submitted && saved.answer && saved.answer !== trial.answer) explain(trial, selected, true);
+    else window.echoTutor.guide('transfer-' + n, trial.intro + '\nChoisis « Oui » ou « Non », puis clique sur « Vérifier mon idée ».',
+      'Voir le nouveau cas', '#transfer-title', trial.help, 'thinking', [],
+      ['mission-transfer']);
     window.echoReveal(panel);
   };
   get('form').addEventListener('change', () => {
     if (window.isEchoFreeMode()) return;
     const value = new FormData(get('form')).get('transfer-answer');
     window.echoAnswers.clear(get('feedback'));
-    window.recordEchoTransfer(active, value, false);
+    window.recordEchoTransfer(active, value, false, false);
   });
   get('form').addEventListener('submit', event => {
     event.preventDefault();

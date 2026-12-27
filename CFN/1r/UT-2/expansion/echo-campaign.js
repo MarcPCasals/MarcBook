@@ -9,7 +9,7 @@
   const names = ['Sans expansion', 'Avec expansion', 'Arrêt de l’expansion'];
   const levels = {guided: 'Facile', normal: 'Normal', challenge: 'Difficile'};
   const nextLevel = {guided: 'normal', normal: 'challenge'};
-  const empty = (level = 'normal', earned = []) => ({started: false, level, earned, flights: [], evidence: [], visits: [], intro: 0, chosen: null, complete: false, oralModel: null, notebook: {drawings: false, transfer: false}, transferChecks: [false, false, false], transferAnswers: ['', '', ''], transferOpen: 0, notebookVerified: false});
+  const empty = (level = 'normal', earned = []) => ({started: false, level, earned, flights: [], evidence: [], visits: [], intro: 0, chosen: null, complete: false, oralModel: null, notebook: {drawings: false, transfer: false}, transferChecks: [false, false, false], transferAnswers: ['', '', ''], transferSubmitted: [false, false, false], transferOpen: 0, notebookVerified: false});
   let demoFlights = [];
   let studyFlights = [];
   let studying = false;
@@ -47,13 +47,18 @@
   };
   let game = empty();
   window.echoProofs = () => window.isEchoFreeMode() ? [] : game.evidence.map(row => ({...row}));
+  window.echoReturningPupil = () => game.earned.length > 0;
   window.echoFirstVisit = n => !window.isEchoFreeMode() && game.started && n === game.evidence.length + 1;
   window.echoOralModel = () => window.isEchoFreeMode() ? null : game.oralModel;
-  window.echoTransferState = n => ({passed: game.transferChecks[n - 1] === true, answer: game.transferAnswers[n - 1] || ''});
-  window.recordEchoTransfer = (n, answer, passed) => {
+  window.echoTransferState = n => ({
+    open: game.transferOpen === n, passed: game.transferChecks[n - 1] === true,
+    answer: game.transferAnswers[n - 1] || '', submitted: game.transferSubmitted[n - 1]
+  });
+  window.recordEchoTransfer = (n, answer, passed, submitted = true) => {
     if (window.isEchoFreeMode() || n !== page || n > game.evidence.length) return;
     game.transferAnswers[n - 1] = answer;
     game.transferChecks[n - 1] = passed;
+    game.transferSubmitted[n - 1] = submitted;
     if (passed) game.transferOpen = 0;
     refreshRoute();
     flushSave();
@@ -62,6 +67,7 @@
   let practising = false;
   let studentView = null;
   let restoring = false;
+  window.echoRestoring = () => restoring;
   let saveTimer;
 
   function unlockStudy() {
@@ -186,6 +192,10 @@
     const next = nextLevel[game.level];
     el('echo-level-finish').hidden = free || !game.complete || !notebookDone();
     el('echo-workspace').hidden = page === 0;
+    // At the bottom of an exercise the footnote must not push Piu's unread badge off screen.
+    const footnote = document.querySelector('.foot');
+    const footnoteHost = document.querySelector(page === 0 ? 'main.wrap' : '.activity-work');
+    if (footnote.parentElement !== footnoteHost) footnoteHost.append(footnote);
     window.showEchoNotebook(game.notebook, !teacher && notebookDone(), game.notebookVerified);
     el('echo-next-level').hidden = !next;
     el('echo-level-message').textContent = next
@@ -229,6 +239,11 @@
       list.append(item);
     });
   }
+  function guideNotebook() {
+    const remaining = game.notebook.drawings ? (game.notebookVerified ? 'confirm' : 'drawings')
+      : game.notebook.transfer ? 'transfer' : '';
+    window.echoTutor.notebook(notebookDone(), remaining);
+  }
   function open(n, announce = '', focus = true, resume = null) {
     if (n !== 0 && !canOpen(n)) return;
     window.hideEchoTransfer?.();
@@ -245,7 +260,7 @@
     window.echoTutor.enterPage(n);
     if (n === 4) {
       window.openDistanceGame({completed: !window.isEchoFreeMode() && game.complete, review: resume?.review === true});
-      window.echoTutor.notebook(notebookDone(), game.notebook.drawings ? 'drawings' : game.notebook.transfer ? 'transfer' : '');
+      guideNotebook();
     } else if (n > 0) {
       if (resume?.flight) resume.flight();
       else if (!window.isEchoFreeMode() && game.visits[n - 1]) window.restoreEchoFlight(game.visits[n - 1]);
@@ -376,6 +391,7 @@
     unlockStudy();
     save();
     refreshRoute();
+    guideNotebook();
     el('echo-transmission').textContent = game.oralModel || game.notebook.drawings || game.notebook.transfer
       ? 'Tu as retrouvé Écho ! Tu gardes ton travail de cahier.'
       : 'Écho est sur la carte ! Il te reste à préparer ta réponse pour les visiteurs, puis à ouvrir ton cahier.'
@@ -393,12 +409,13 @@
     unlockStudy();
     save();
     refreshRoute();
-    window.echoTutor.notebook(notebookDone(), game.notebook.drawings ? 'drawings' : game.notebook.transfer ? 'transfer' : '');
+    guideNotebook();
     el('echo-transmission').textContent = notebookDone() ? 'Mission terminée. Tu as confirmé les deux tâches dans ton cahier.' : 'Écho est localisée. Termine les deux tâches dans ton cahier.';
   });
   document.addEventListener('echo-notebook-verified', () => {
     if (window.isEchoFreeMode() || page !== 4 || !game.complete) return;
     game.notebookVerified = true;
+    guideNotebook();
     flushSave();
   });
   stations.forEach((button, i) => button.addEventListener('click', () => {

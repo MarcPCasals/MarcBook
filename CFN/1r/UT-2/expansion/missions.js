@@ -371,8 +371,9 @@
     if (first && needsIdea && !context) get('mission-prediction').open = true;
     get('mission-observation-check').hidden = !drawing && !(state.arrived && !arrivalObserved && !window.isEchoFreeMode() && !state.stagePassed);
     get('mission-observation-ready').textContent = drawing ? 'J’ai regardé les deux dessins' : 'J’ai terminé mon observation';
-    get('mission-observation-note').textContent = drawing
-      ? 'Le voyage n’a pas commencé. Lis le texte au-dessus du premier dessin, puis celui au-dessus du second. Repère ce que tu vas comparer.'
+    get('mission-observation-note').textContent = drawing && n === 3
+      ? 'Le voyage est déjà en cours. Pendant cette pause, repère la petite onde et lis la mesure actuelle sur la règle.'
+      : drawing ? 'Le voyage n’a pas commencé. Lis le texte au-dessus du premier dessin, puis celui au-dessus du second. Repère ce que tu vas comparer.'
       : 'Les dessins restent à l’arrêt. Regarde le résultat du voyage à ton rythme. Clique ici quand tu es prêt à utiliser tes observations.';
     get('mission-phase').hidden = !first;
     const fixedFirst = n === 1 && !window.isEchoFreeMode();
@@ -385,7 +386,7 @@
     }
     get('mission-phase').textContent = context ? '1 sur 6 · Le contexte de notre essai'
       : needsIdea ? '2 sur 6 · Mon idée avant l’essai'
-      : drawing || inspect ? '3 sur 6 · Observer les dessins avant le départ'
+      : drawing || inspect ? (n === 3 ? '3 sur 6 · Observer les dessins avant de reprendre' : '3 sur 6 · Observer les dessins avant le départ')
       : !state.arrived ? '4 sur 6 · Observer le voyage'
       : !arrivalObserved ? '5 sur 6 · Prendre le temps de comparer'
       : '6 sur 6 · Utiliser mes observations';
@@ -411,7 +412,10 @@
     if (context) {
       const welcome = 'Avant de préparer notre essai, je vais te présenter la situation que nous allons tester et ce que nous voulons comparer.\nLis ce message, puis clique sur « Pas encore lu ». Le contexte apparaîtra à droite. Lis-le à ton rythme, puis clique sur « J’ai lu le contexte de cet essai ».';
       const introductions = [
-        '', welcome,
+        '', window.echoReturningPupil() ? 'Tu connais déjà notre mission. ' + (challenge
+          ? 'Dans ce niveau, tu organiseras deux voyages pour comparer les distances.'
+          : easy ? 'Je t’aiderai à repérer les mesures à chaque étape.' : 'Tu vas choisir parmi plusieurs réponses pour expliquer tes observations.')
+          + '\nMarque ce message comme lu pour retrouver le contexte du premier modèle. Lis-le, puis clique sur « J’ai lu le contexte de cet essai ».' : welcome,
         'Le premier modèle est terminé. Passons au deuxième : cette fois, l’espace grandit. Tu vas pouvoir comparer ce voyage avec le précédent.\nLis le contexte à droite, puis clique sur « J’ai lu le contexte de cet essai » pour donner ton idée avant le voyage.',
         'Nous avons comparé les deux premiers modèles. Pour ce dernier essai, tu vas arrêter l’expansion en plein voyage. Nous comparerons la mesure à l’arrêt et celle à l’arrivée.\nLis le contexte à droite, puis clique sur « J’ai lu le contexte de cet essai » pour préparer ta prédiction.'
       ];
@@ -432,7 +436,15 @@
       window.echoTutor.guide(key + 'predict', prompts[n] + '\n' + instruction,
         'Voir les choix', '#mission-guesses', 'Donne ton avis. Tu peux choisir « Je ne sais pas encore ». Tu vérifieras après le voyage.', n === 1 ? 'hello' : 'thinking', ['prediction']);
     } else if (drawing) {
-      window.echoTutor.guide(key + 'drawings', 'La lumière attend. Les deux dessins sont à droite, à l’arrêt. Prenons le temps de les regarder avant de lancer le voyage.\nD’abord, lis le texte de « L’espace entre les galaxies » et repère la petite onde. Fais défiler la page pour voir le second dessin, « Les deux crêtes ». Le rond marque la crête 1, sur le 0 de la règle. Le losange marque la crête 2. Lis sa position en nm pour mesurer leur écart.\nLes cases très claires sous l’onde représentent l’espace, comme les cases entre les galaxies.\nAprès avoir marqué mon message comme lu, termine ton observation. Clique sur « J’ai regardé les deux dessins » quand tu es prêt.',
+      const drawings = [
+        '',
+        'Lis « L’espace entre les galaxies » et repère la petite onde. Sur les deux dessins, les cases représentent l’espace.\nDans « Les deux crêtes », le rond (crête 1) est sur le 0 de la règle. Lis la position du losange (crête 2) en nm.',
+        'Pour comparer ce modèle au premier, repère les cases entre A et B. Regarde ensuite les cases sous l’onde, entre le rond et le losange.\n' + (challenge
+          ? 'Tu feras deux voyages avec la même couleur. Repère la distance de départ dans les réglages au-dessus des dessins.'
+          : 'Garde en tête la position du losange sur la règle. Tu la retrouveras après le voyage.'),
+        'Nous retrouvons la lumière en chemin. Repère la petite onde entre les galaxies.\nSur la règle, compare le trait pointillé du départ et la position actuelle du losange. L’expansion continue dès que tu relances le voyage.'
+      ];
+      window.echoTutor.guide(key + 'drawings', drawings[n] + '\nQuand tu as fini, clique sous les dessins sur « J’ai regardé les deux dessins ».',
         'Regarder les dessins au repos', '#space-figure', 'Les dessins sont visibles à droite. Descends du premier au second. Le bouton de confirmation est sous les dessins.', 'thinking', [], ['experiment', 'settings', 'stage-instructions', 'scenario']);
     } else if (inspect) {
       const note = n === 2
@@ -442,12 +454,18 @@
       window.echoTutor.guide(key + 'inspect', note, n === 2 ? 'Repérer A et B' : 'Repérer la mesure',
         n === 2 ? '#point-space' : '#mark-reading', n === 2 ? 'Sous les galaxies, cherche les lettres A et B. Clique dans le rectangle en pointillés qui les relie.' : 'Sous les galaxies, tu verras « Les deux crêtes ». Clique sur le grand nombre violet à droite du titre.');
     } else {
+      const comparison = n === 2 && challenge && window.echoSavedFlights().some(row => row.start === state.initialNm && row.distance !== state.initialDistance);
       const observation = n === 3
-        ? 'Tu vas tester l’effet de l’arrêt de l’expansion. Pendant le voyage, clique sur « Arrêter l’expansion » quand tu veux intervenir. L’animation s’arrêtera pour te laisser regarder.\nLis cette consigne avant de commencer, puis clique sur « Lire ».'
+        ? 'Clique sur « Lire » pour reprendre le voyage. Le bouton « Arrêter l’expansion » apparaîtra à côté.\nClique dessus au moment de ton choix. L’animation s’arrêtera pour te laisser lire la mesure.'
+        : comparison
+          ? 'Cette fois, la distance de départ est de ' + state.initialDistance + ' milliards d’années-lumière. La lumière part toujours à ' + state.initialNm + ' nm.\nClique sur « Lire ». Observe le losange sur la règle pour comparer ce voyage au précédent.'
         : n === 2
-          ? 'Avant de partir, choisis ce que tu vas suivre. Regarde les cases entre A et B pendant que la lumière voyage. À l’arrivée, nous comparerons aussi les crêtes.\nTu peux utiliser « Pause », puis « Lire » pour reprendre. Quand tu es prêt à observer, clique sur « Lire ».'
+          ? 'Pendant ce voyage, suis les cases entre A et B. À l’arrivée, nous les comparerons aux cases entre les crêtes.\nTu peux utiliser « Pause », puis « Lire » pour reprendre. Quand tu es prêt à observer, clique sur « Lire ».'
           : 'Au départ, tu lis ' + state.nm + ' nm. En haut, suis la petite onde.\nEn bas, le rond marque la crête 1. Le losange marque la crête 2. Regarde si l’écart entre ces deux crêtes change pendant le voyage.\nTu peux utiliser « Pause », puis « Lire » pour reprendre. Quand tu es prêt à observer, clique sur « Lire ».';
-      window.echoTutor.guide(key + 'launch', observation, 'Aller au bouton « Lire »', '#toggle', observation, 'pleased', [], ['flight-controls', 'flight-hint']);
+      const launchHint = n === 3
+        ? 'Le bouton « Lire » est au-dessus des galaxies. Après le départ, clique sur « Arrêter l’expansion » pour garder la mesure de cet instant.'
+        : 'Cherche le bouton « Lire » au-dessus des galaxies. Pendant le voyage, ce même bouton devient « Pause ».';
+      window.echoTutor.guide(key + 'launch', observation, 'Aller au bouton « Lire »', '#toggle', launchHint, 'pleased', [], ['flight-controls', 'flight-hint']);
     }
     return true;
   }
@@ -496,7 +514,8 @@
       'Retrouvons la bande que tu as observée au départ. Tu vas comparer le nombre de cases entre A et B avant et après le voyage.',
       'Pour comprendre ce qui a changé sur la bande, regarde une seule case. Tu vas comparer sa largeur au départ et à l’arrivée.',
       'Après l’arrêt, la mesure reste à ' + state.nm + ' nm.\nRevenons au modèle 2. Compare les lignes du tableau pour voir ce que change la distance de départ.',
-      'Pour comparer les deux mesures, écris le nombre en nm que tu lis à l’arrivée.' + (easy ? ' Mets seulement les chiffres dans la case.' : ''),
+      (state.step === 1 ? 'Pour comparer les deux mesures, écris le nombre en nm que tu lis à l’arrivée.'
+        : 'Nous avons comparé les cases. Pour choisir le bon appareil, relève maintenant la longueur d’onde à l’arrivée. Écris sa valeur en nm.') + (easy ? ' Mets seulement les chiffres dans la case.' : ''),
       ['','Compare ton idée avec ce que tu as vu. Tu vas choisir la phrase qui décrit à la fois le voyage de la lumière et ce qui se passe entre les crêtes.',
         'Nous devons choisir le bon appareil pour recevoir le signal. Regarde la bande de couleurs avant de faire ton choix.',
         'Il nous manque encore la distance d’Écho. Tu vas choisir comment utiliser les mesures des autres galaxies pour la trouver.'][state.step]
@@ -526,7 +545,7 @@
       'L’espace grandit et les crêtes s’écartent. La mesure passe de ' + proof.start + ' à ' + proof.end + ' nm.',
       'Après l’arrêt, la lumière avance encore. L’écart reste à ' + proof.end + ' nm. Le voyage seul ne suffit donc pas à écarter les crêtes.'
     ][n];
-    const transferPassed = window.echoTransferState(n).passed;
+    const {passed: transferPassed, open: transferOpen} = window.echoTransferState(n);
     const label = transferPassed ? (n === 3 ? 'Ouvrir le défi d’Écho' : 'Passer à l’étape ' + (n + 1))
       : n === 1 ? 'Tester un départ en jaune' : 'Vérifier avec un autre cas';
     get('proof-name').textContent = 'Preuve ' + n + ' sur 3 · ' + trials[n].proofTitle;
@@ -539,13 +558,20 @@
       'Nous avons nos trois preuves. Retrouvons maintenant le signal d’Écho pour voir quel modèle peut nous aider à le comprendre.'
     ][n];
     get('mission-continue').textContent = label;
+    // Restoring an open case must not first announce its already completed proof.
+    if (transferOpen && !transferPassed) return;
     const next = [
       '',
       'La mesure est restée à ' + proof.end + ' nm. Nous pouvons maintenant comparer ce résultat avec un voyage en expansion.',
       'Nous sommes passés de ' + proof.start + ' à ' + proof.end + ' nm. Vérifions ce qui a écarté les crêtes.',
       'Après l’arrêt, la mesure reste à ' + proof.end + ' nm. Utilisons nos trois preuves pour situer Écho.'
     ][n];
-    const check = transferPassed ? next : 'Avant de passer à la suite, vérifions si tu peux utiliser ce résultat dans un autre cas.';
+    const check = transferPassed ? next : [
+      '',
+      'Tu as suivi la lumière sans expansion. Imagine maintenant le même trajet avec de la lumière jaune.',
+      'Tu as choisi un appareil pour ton signal. Voyons si le même appareil convient pour un autre signal.',
+      'Avant de placer Écho sur la carte, utilise ta dernière observation pour prévoir le résultat d’un autre arrêt.'
+    ][n];
     window.echoTutor.guide(state.runId + ':proof', comparison + '\n' + check + '\nClique sur « ' + label + ' ».',
       'Voir ma preuve', '#mission-continue', 'Relis le résultat dans le cadre vert. Le bouton sous la conclusion te permet de poursuivre notre enquête.', 'proud');
   }
@@ -580,7 +606,7 @@
     ]) get(id).classList.toggle('mission-completed', muted && complete);
     const task = gate || {text: 'Le voyage est terminé. Réponds aux questions.', link: 'Aller aux questions', target: '#mission-title'};
     get('mission-observe').querySelector('span').textContent = task.text;
-    get('flight-next').hidden = !next.arrived || passed;
+    get('flight-next').hidden = !next.arrived || passed || (!window.isEchoFreeMode() && !arrivalObserved);
     for (const link of [get('guide-action'), get('mission-explain-link')]) {
       link.textContent = task.link;
       link.href = task.target;

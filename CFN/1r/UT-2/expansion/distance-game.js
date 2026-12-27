@@ -303,7 +303,7 @@
     }
     window.echoAnswers.clear(get('oral-feedback'));
     const free = window.isEchoFreeMode();
-    correct('L’essai ' + model + ' te permet de répondre au visiteur. Tu peux t’appuyer sur tes mesures pour lui expliquer ton choix.', free ? 'Revoir cet essai' : 'Préparer mon cahier', () => {
+    correct('L’essai ' + model + ' te permet de répondre au visiteur. Tu peux t’appuyer sur tes mesures pour lui expliquer ton choix.', free ? 'Lire l’explication' : 'Préparer mon cahier', () => {
       if (free) {
         get('oral-feedback').textContent = explanationFor(model);
         return;
@@ -512,8 +512,8 @@
     }
     window.echoAnswers.clear(get('new-galaxy-feedback'));
     notebookVerified = true;
-    document.dispatchEvent(new Event('echo-notebook-verified'));
     notebookTasks();
+    document.dispatchEvent(new Event('echo-notebook-verified'));
     window.echoAnswers.celebrate(get('new-galaxy-feedback'));
     window.echoReveal(get('transfer-check'));
   });

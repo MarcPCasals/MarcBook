@@ -51,6 +51,16 @@ test('New application checks retain wrong answers and the pending screen across 
   const passed = normaliseGame({...game,transferChecks:[true,true,true]});
   assert.deepEqual(passed.transferChecks,[true,false,false]);
 });
+test('A draft choice and a submitted answer remain distinct after reopening a new case', () => {
+  const game = {...base(), evidence: [{start: 450, end: 450}], transferOpen: 1, transferAnswers: ['yes']};
+  assert.equal(normaliseGame(game).transferSubmitted[0], false);
+  for (const submitted of [false, true]) {
+    const saved = parseBackup(JSON.stringify(makeBackup({...game, transferSubmitted: [submitted]}))).game;
+    assert.equal(saved.transferAnswers[0], 'yes');
+    assert.equal(saved.transferSubmitted[0], submitted);
+    assert.equal(saved.transferChecks[0], false);
+  }
+});
 test('Older games keep access to the stages and notebook work they had already reached', () => {
   const evidence = [{start:450,end:450},{start:450,end:675},{start:450,end:560}];
   assert.deepEqual(normaliseGame({...base(),evidence:evidence.slice(0,1),view:{page:1}}).transferChecks,[false,false,false]);
