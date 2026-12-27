@@ -239,6 +239,15 @@
     }
     // New instructions replace commands for an action already performed.
     if (kind === 'guidance') cancelPending(message => message.kind === 'guidance');
+    const previous = messages.at(-1);
+    // Repair the active introduction from older saves without adding a second
+    // message or changing whether the pupil has already marked it as read.
+    if (options.replaceText && previous?.sender === 'prof' && previous.text === options.replaceText) {
+      previous.text = text;
+      previous.mood = options.mood || 'working';
+      displayHistory();
+      save();
+    }
     const reveal = coverContent(options.beforeRead);
     const revealOnDelivery = coverContent(options.withMessage);
     const tail = pending.at(-1) || current || messages.at(-1);
@@ -443,13 +452,13 @@
       if (window.echoLevel() === 'challenge') intros[2] = 'Pour tester l’effet de la distance, organise deux voyages de même couleur à des distances différentes.\nAppuie sur « Lire » pour commencer.';
       send(intros[next], 'prof', {kind: 'context', mood: next === 1 ? 'hello' : 'working'});
     },
-    guide(key, text, label, target, hint, mood = 'working', beforeRead = [], withMessage = []) {
+    guide(key, text, label, target, hint, mood = 'working', beforeRead = [], withMessage = [], replaceText = '') {
       if (!page || phase === key) return;
       cancelPending();
       phase = key;
       entryReady = false;
       highlighted?.classList.remove('prof-target');
-      send(text, 'prof', {mood, beforeRead, withMessage});
+      send(text, 'prof', {mood, beforeRead, withMessage, replaceText});
       setAction(label, target, hint || text);
     },
     flight(state, task) {

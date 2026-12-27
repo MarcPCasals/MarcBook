@@ -409,8 +409,17 @@
     const easy = window.echoLevel() === 'guided';
     const key = state.runId + ':';
     if (context) {
-      window.echoTutor.guide(key + 'context', 'Avant de préparer notre essai, je vais te présenter la situation que nous allons tester et ce que nous voulons comparer.\nLis ce message, puis clique sur « Pas encore lu ». Le contexte apparaîtra à droite. Lis-le à ton rythme, puis clique sur « J’ai lu le contexte de cet essai ».',
-        'Lire le contexte', '#mission-scene', 'Marque d’abord mon message comme lu. Lis ensuite le contexte qui apparaît sous le titre.', 'hello', ['mission-context', 'mission-phase', 'mission-context-ready']);
+      const welcome = 'Avant de préparer notre essai, je vais te présenter la situation que nous allons tester et ce que nous voulons comparer.\nLis ce message, puis clique sur « Pas encore lu ». Le contexte apparaîtra à droite. Lis-le à ton rythme, puis clique sur « J’ai lu le contexte de cet essai ».';
+      const introductions = [
+        '', welcome,
+        'Le premier modèle est terminé. Passons au deuxième : cette fois, l’espace grandit. Tu vas pouvoir comparer ce voyage avec le précédent.\nLis le contexte à droite, puis clique sur « J’ai lu le contexte de cet essai » pour donner ton idée avant le voyage.',
+        'Nous avons comparé les deux premiers modèles. Pour ce dernier essai, tu vas arrêter l’expansion en plein voyage. Nous comparerons la mesure à l’arrêt et celle à l’arrivée.\nLis le contexte à droite, puis clique sur « J’ai lu le contexte de cet essai » pour préparer ta prédiction.'
+      ];
+      const content = ['mission-context', 'mission-phase', 'mission-context-ready'];
+      window.echoTutor.guide(key + 'context', introductions[n],
+        n === 1 ? 'Lire le contexte' : n === 2 ? 'Préparer l’essai avec expansion' : 'Préparer l’arrêt de l’expansion', '#mission-scene',
+        n === 1 ? 'Marque d’abord mon message comme lu. Lis ensuite le contexte qui apparaît sous le titre.' : 'Le contexte de ce nouvel essai est sous le titre, à droite. Lis-le avant de confirmer.',
+        n === 1 ? 'hello' : 'working', n === 1 ? content : [], n === 1 ? [] : content, n === 1 ? '' : welcome);
     } else if (needsIdea) {
       const prompts = [
         '',
