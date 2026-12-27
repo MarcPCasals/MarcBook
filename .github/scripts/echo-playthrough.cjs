@@ -34,6 +34,13 @@ async function play(browser, level) {
       assert.equal(await find('#prof-action').getAttribute('aria-disabled'), 'true');
     }
     const text = (await find('.prof-bubble.unread p').allTextContents()).join(' ');
+    // DOM visibility alone doesn't tell us if the chat is still showing an older message.
+    const chat = await find('#prof-messages').boundingBox();
+    const bubble = await find('.prof-bubble.unread').boundingBox();
+    const mark = await receipt.boundingBox();
+    assert.ok(bubble.y >= chat.y - 1 && bubble.y < chat.y + chat.height,
+      'Beginning of Piu’s message outside chat: ' + text);
+    assert.ok(mark.y + mark.height <= chat.y + chat.height + 1, 'Unread receipt below chat: ' + text);
     if (words) assert.match(text, words);
     assert.ok(!messages.has(text), 'Repeated message: ' + text);
     messages.add(text);
@@ -115,6 +122,7 @@ async function play(browser, level) {
       await click(mark);
     }
     await read('#toggle', /Lire/);
+    assert.ok((await find('#second').boundingBox()).y < viewport.height, 'Crests below the launch screen');
     await click('#toggle');
     let stopped;
     if (n === 3) {
@@ -125,6 +133,7 @@ async function play(browser, level) {
       }
       await click('#freeze');
       await read('#reading', /animation est en pause/);
+      await visible('#freeze.prof-target', false);
       stopped = await find('#reading').innerText();
       await click('#toggle');
     }
@@ -135,8 +144,11 @@ async function play(browser, level) {
       await measure(675, 3);
       if (hard) {
         await read('#initial-distance', /autre distance/);
+        await visible('#settings.mission-completed', false);
+        assert.ok(await find('#initial-color').isDisabled());
         await find('#initial-distance').selectOption('2');
         await read('#toggle', /2 milliards/);
+        assert.ok((await find('#second').boundingBox()).y < viewport.height);
         await click('#toggle');
         await arrive();
       }
@@ -154,19 +166,34 @@ async function play(browser, level) {
     }
     await read('#mission-evidence');
     if (n === 2) {
+      await visible('#cell-comparison');
+      const [start, end] = await find('#cell-comparison i').evaluateAll(rows =>
+        rows.map(row => Number(row.style.getPropertyValue('--cells'))));
+      assert.equal(start, hard ? 1 : 2);
+      assert.ok(Math.abs(end - start * (hard ? Math.sqrt(1.5) : 1.5)) < 1e-6);
       await choose('mission-cell-count', 'more');
       await answerNext();
+      if (!hard) await visible('li:not(.answered) > #cell-comparison');
       await choose('mission-cell-width', 'same');
       await answerNext();
     }
-    if (n === 3) await choose('relation', 'far');
-    else await find('#mission-nm').fill((await find('#reading').innerText()).match(/\d+/)[0]);
+    if (n === 3) {
+      assert.doesNotMatch(await find('#mission-vocabulary').textContent(), /la galaxie la plus éloignée/);
+      await choose('relation', 'far');
+    } else {
+      const nm = (await find('#reading').innerText()).match(/\d+/)[0];
+      assert.ok((await find('#mission-reading-reference').innerText()).includes('À l’arrivée · ' + nm + ' nm'));
+      await find('#mission-nm').fill(nm);
+    }
     await answerNext();
     await choose('mission-proof', ['stationary-gap', 'visible', 'calibration'][n - 1]);
     await click('#mission-check');
     await read('#mission-proof-card');
     await click('#mission-continue');
     await read('#transfer-question', /Vérifier mon idée/);
+    const piu = await find('.prof-bubble.prof').last().innerText();
+    assert.ok(piu.includes(await find('#transfer-question').innerText()));
+    if (n === 2) assert.match(piu, /610 nm.*1,5.*700 nm/);
     await choose('transfer-answer', n === 2 ? 'yes' : 'no');
     await click('#transfer-check-button');
     await success();
@@ -204,6 +231,10 @@ async function play(browser, level) {
     await click('#echo-send');
     await success();
     await read('#echo-oral-question', /voix haute/);
+    for (const key of ['first', 'second', 'stop']) {
+      await visible('#echo-oral-proof-' + key);
+      assert.equal(await find('#echo-oral-proof-' + key).textContent(), await find('#echo-proof-' + key).textContent());
+    }
     await click('[data-model="1"]');
     await success();
     await read('#echo-notebook-title', /cahier/);

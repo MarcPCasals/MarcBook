@@ -18,7 +18,7 @@
 
   stopRecord.innerHTML = `
     <h3>Les trois mesures</h3>
-    <p>Pour vérifier ton idée, compare surtout les deux dernières valeurs. Elles correspondent au moment où tu arrêtes l’expansion et au moment où la lumière nous arrive.</p>
+    <p>Le tableau se remplit pendant le voyage. À l’arrivée, tu pourras comparer les deux dernières mesures.</p>
     <dl class="measure-record">
       <div><dt>Au départ</dt><dd id="record-start"></dd></div>
       <div><dt>À l’arrêt de l’expansion</dt><dd id="record-freeze"></dd></div>

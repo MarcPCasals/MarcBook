@@ -11,6 +11,12 @@
   ];
   const lower = references.filter(ref => ref.received < signal.received).at(-1);
   const upper = references.find(ref => ref.received > signal.received);
+  const proofCards = prefix => `
+    <ol class="echo-proofs" aria-label="Mesures des trois essais">
+      <li><strong>1 · Sans expansion</strong>Départ → arrivée<span id="echo-${prefix}first"></span></li>
+      <li><strong>2 · Avec expansion</strong>Départ → arrivée<span id="echo-${prefix}second"></span></li>
+      <li><strong>3 · Après l’arrêt</strong>Arrêt → arrivée<span id="echo-${prefix}stop"></span></li>
+    </ol>`;
 
   game.innerHTML = `
     <h2 id="echo-title" tabindex="-1">Défi final · Où est Écho ?</h2>
@@ -27,11 +33,7 @@
       <h3 id="echo-shift-title" tabindex="-1">1 sur 3 · Compare les trois modèles</h3>
       <p>Reprenons la carte que nous présenterons demain. Avant d’y placer Écho, nous devons trouver lequel de nos essais ressemble au voyage de sa lumière.</p>
       <p>Compare les deux mesures de chaque essai. Pour le troisième, regarde seulement ce qui se passe entre l’arrêt de l’expansion et l’arrivée.</p>
-      <ol class="echo-proofs">
-        <li><strong>1 · Sans expansion</strong>Départ → arrivée<span id="echo-proof-first"></span></li>
-        <li><strong>2 · Avec expansion</strong>Départ → arrivée<span id="echo-proof-second"></span></li>
-        <li><strong>3 · Après l’arrêt</strong>Arrêt → arrivée<span id="echo-proof-stop"></span></li>
-      </ol>
+      ${proofCards('proof-')}
       <div id="echo-compare" hidden>
         <p><strong>Dans quel modèle la longueur d’onde augmente-t-elle entre les deux mesures indiquées ?</strong></p>
         <div role="group" aria-label="Choisis un modèle">
@@ -84,21 +86,16 @@
 
     <form id="echo-estimate" hidden>
       <h3 id="echo-estimate-title" tabindex="-1">3 sur 3 · La distance d’Écho</h3>
-      <p id="echo-departure"></p>
-      <p>Sur la carte, nous cherchons la distance d’Écho <strong>au moment où sa lumière nous arrive</strong>. Voici les distances des deux galaxies que tu as choisies.</p>
-      <p>Dans notre catalogue, pour la même raie, la galaxie la plus éloignée donne la plus grande longueur d’onde. Puisque la mesure d’Écho se trouve entre les deux, que peux-tu dire de sa distance ?</p>
+      <p id="echo-departure">Tu as choisi une distance <strong>au départ</strong> dans le simulateur. Pour notre carte, cherche celle d’Écho <strong>à l’arrivée</strong> de sa lumière.</p>
+      <p>Pour une même raie, plus la galaxie est loin, plus l’onde s’étire.</p>
       <table>
         <caption>Distances au moment où la lumière arrive (arrondies)</caption>
         <thead><tr><th scope="col">Galaxie</th><th scope="col">Mesure reçue</th><th scope="col">Distance <small>(milliards d’années-lumière)</small></th></tr></thead>
         <tbody>${[lower, upper].map(ref => `<tr><th scope="row">${ref.name}</th><td>${ref.received} nm</td><td>${ref.distance}</td></tr>`).join('')}</tbody>
       </table>
-      <details class="echo-word word-help" data-words="annee milliard"><summary>Année-lumière, milliard · <span lang="ca">Ajuda en català</span></summary></details>
       <fieldset>
-        <legend>Entre quelles distances placerais-tu Écho sur la carte ?</legend>
-        <ol class="instruction-points" id="echo-distance-unit">
-          <li>Repère les deux valeurs de la colonne « Distance ». Tu vas t’en servir pour indiquer une zone sur la carte.</li>
-          <li>Écris la plus petite dans la première case et la plus grande dans la seconde. Écris seulement les nombres.</li>
-        </ol>
+        <legend>Avec ce signal de ${signal.received} nm, où placerais-tu Écho sur la carte ?</legend>
+        <p id="echo-distance-unit">Dans la colonne « Distance », lis les deux nombres. Écris le plus petit dans la première case, puis le plus grand dans la seconde.</p>
         <div class="echo-bounds">
           <label>Petite valeur <input id="echo-min" type="number" step="any" required inputmode="decimal" aria-describedby="echo-distance-unit"></label>
           <label>Grande valeur <input id="echo-max" type="number" step="any" required inputmode="decimal" aria-describedby="echo-distance-unit"></label>
@@ -112,6 +109,7 @@
         </div>
       </fieldset>
       <button id="echo-send">Placer Écho sur la carte</button>
+      <details class="echo-word word-help" data-words="annee milliard"><summary>Année-lumière, milliard · <span lang="ca">Ajuda en català</span></summary></details>
     </form>
 
     <p id="echo-feedback" role="status"></p>
@@ -134,8 +132,9 @@
           <p>Imaginons la visite de demain. Devant notre carte, un élève te dit « Je crois que la lumière s’étire juste parce qu’elle voyage longtemps. »</p>
           <div id="echo-oral-question">
             <p><strong>Quel essai lui montrerais-tu pour le faire changer d’avis ?</strong></p>
+            ${proofCards('oral-proof-')}
             <ol class="instruction-points">
-              <li>Réponds à voix haute comme si cet élève était avec toi. Dis ce que tu as observé et cite les deux mesures que tu as comparées.</li>
+              <li>Réponds à voix haute. Dis ce que tu as observé dans cet essai<span id="echo-cite-measures"> et cite les deux mesures en nm</span>.</li>
               <li>Quand tu as fini de parler, clique sur le bouton de l’essai que tu as utilisé.</li>
             </ol>
           </div>
@@ -231,7 +230,7 @@
     get('notebook-transfer').disabled = !free && !notebookVerified && !get('notebook-transfer').checked;
     if (notebookVerified && !free) {
       get('new-galaxy-feedback').classList.add('verified');
-      get('new-galaxy-feedback').textContent = '✓ Tu as bien situé la nouvelle galaxie entre 3 et 5 milliards d’années-lumière. Tu peux confirmer ta phrase dans le cahier.';
+      get('new-galaxy-feedback').textContent = '✓ Bravo ! 600 nm est entre 560 nm et 630 nm. Ma galaxie est donc entre 3 et 5 milliards d’années-lumière.';
     } else if (free) {
       window.echoAnswers.clear(get('new-galaxy-feedback'));
       get('new-galaxy-feedback').classList.add('verified');
@@ -239,8 +238,12 @@
     }
   }
 
-  function previousAnswers() {
-    const proofs = window.echoProofs?.() || [];
+  // Study mode keeps its practice flights separate from the pupil’s saved mission.
+  function missionProofs() {
+    return window.isEchoStudyMode?.() ? window.echoGameSnapshot().evidence : window.echoProofs?.() || [];
+  }
+
+  function previousAnswers(proofs) {
     get('notes').hidden = stage === 0 || proofs.length !== 3;
     if (get('notes').hidden) return;
     const lines = [
@@ -257,16 +260,14 @@
     }));
   }
 
-  function compareModels() {
-    const [first, second, stop] = window.echoProofs?.() ?? [];
+  function compareModels([first, second, stop]) {
     const measure = (from, to) => from + ' → ' + to + ' nm';
-    get('proof-first').textContent = first ? measure(first.start, first.end) : 'Même écart';
-    get('proof-second').textContent = second ? measure(second.start, second.end) : 'Écart plus grand';
-    // Compare only the part of the flight after expansion stopped.
-    get('proof-stop').textContent = stop ? measure(stop.end, stop.end) : 'Même écart';
-    get('departure').textContent = second
-      ? 'Dans ton deuxième essai, les galaxies étaient à ' + second.distance + ' milliards d’années-lumière l’une de l’autre au départ.'
-      : 'Dans les essais, tu choisis la distance au départ.';
+    const prefix = stage === 3 ? 'oral-proof-' : 'proof-';
+    get(prefix + 'first').textContent = first ? measure(first.start, first.end) : 'Même écart';
+    get(prefix + 'second').textContent = second ? measure(second.start, second.end) : 'Écart plus grand';
+    // The third flight saves the frozen value as its end, both at the stop and at arrival.
+    get(prefix + 'stop').textContent = stop ? measure(stop.end, stop.end) : 'Même écart';
+    get('cite-measures').hidden = !stop;
   }
 
   function showExplanation() {
@@ -286,7 +287,7 @@
   }
 
   function explanationFor(model) {
-    const proof = window.echoProofs()[model - 1];
+    const proof = missionProofs()[model - 1];
     const when = model === 1 ? 'Sans expansion' : 'Après l’arrêt de l’expansion';
     const value = proof ? ' à ' + proof.end + ' nm' : ' identique';
     return 'Essai ' + model + ' · ' + when + ', la lumière avance. L’écart entre les crêtes reste' + value + '. Tu peux donc lui montrer que le voyage seul ne suffit pas à écarter les crêtes.';
@@ -325,11 +326,12 @@
     get('catalogue').querySelector('legend').textContent = level === 'challenge'
       ? 'Coche les deux galaxies dont les mesures sont les plus proches de 675 nm, une de chaque côté.'
       : 'La mesure d’Écho est de 675 nm.';
-    if (stage === 0 || stage === 2) compareModels();
+    const proofs = missionProofs();
+    if (stage === 0 || stage === 3) compareModels(proofs);
     const needsExplanation = stage === 3 && showExplanation();
     get('title').textContent = window.isEchoStudyMode?.() ? 'Mode étude · Le défi d’Écho' : stage === 3 ? 'Écho localisée · Ton bilan' : 'Défi final · Où est Écho ?';
     notebookTasks();
-    previousAnswers();
+    previousAnswers(proofs);
     const compare = stage === 0 && !compared && level !== 'challenge' && window.echoProofs?.().length === 3;
     get('compare').hidden = !compare;
     get('signal').hidden = Boolean(compare);
@@ -342,7 +344,7 @@
     }
     window.echoAnswers.clear(feedback);
     if (compare) {
-      window.echoTutor.guide('compare-proofs', 'Voici tes 3 preuves. Pour retrouver le modèle qui nous aidera à placer Écho, compare les mesures.\nClique sur le modèle où la longueur d’onde augmente.', 'Comparer les 3 preuves', '#echo-shift-title',
+      window.echoTutor.guide('compare-proofs', 'Voici tes 3 preuves. Pour retrouver le modèle qui nous aidera à placer Écho, compare les mesures. Pour le modèle 3, compare seulement l’arrêt et l’arrivée.\nClique sur le modèle où la longueur d’onde augmente.', 'Comparer les 3 preuves', '#echo-shift-title',
         'Compare les nombres avant et après chaque flèche. Pour le modèle 3, compare seulement l’arrêt et l’arrivée.', 'thinking', [], ['echo-shift']);
     } else window.echoTutor.finalStage(stage, needsExplanation);
   }

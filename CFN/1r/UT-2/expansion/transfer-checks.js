@@ -24,7 +24,7 @@
   const cases = {
     1: {
       title: 'Un nouveau départ en jaune',
-      intro: 'Ici, seule la couleur de départ change. Utilise ton premier essai pour prévoir ce que recevra le télescope à partir de 580 nm.',
+      intro: 'Refaisons le premier voyage avec une lumière jaune de 580 nm.',
       context: 'Nous refaisons le même voyage dans un Univers sans expansion. Nous gardons la même distance et nous changeons seulement la couleur de départ.',
       signal: 'Nouveau départ · Jaune · 580 nm',
       question: 'Pendant ce voyage sans expansion, la lumière va-t-elle changer de couleur ?',
@@ -35,18 +35,18 @@
     },
     2: {
       title: 'Un autre signal pour notre capteur',
-      intro: 'Cette fois, nous recevons la lumière d’une autre galaxie. Lis les nouveaux réglages et décide si le signal peut arriver dans l’infrarouge.',
-      context: 'Pour ce voyage avec expansion, la galaxie est à 4 milliards d’années-lumière au départ. Elle émet une lumière orange.',
+      intro: 'La galaxie est à 4 milliards d’années-lumière au départ. Sa lumière orange part à 610 nm. L’expansion multiplie cette mesure par 1,5. Au-delà de 700 nm, c’est l’infrarouge.',
+      context: 'Au départ, la galaxie est à 4 milliards d’années-lumière. Pendant ce voyage, l’expansion multiplie la longueur d’onde par 1,5. Dans ce jeu, au-delà de 700 nm, la lumière est infrarouge.',
       signal: 'Nouveau départ · Orange · 610 nm',
-      question: 'Avec cette expansion, la lumière peut-elle arriver dans l’infrarouge, invisible pour nos yeux ?',
+      question: 'La lumière arrivera-t-elle dans l’infrarouge ?',
       answer: 'yes',
-      help: 'Dans notre jeu, nos yeux ne voient plus la lumière quand sa longueur d’onde dépasse 700 nm.',
+      help: 'Calcule 610 × 1,5. Compare ton résultat à 700 nm.',
       explanation: 'Dans ce modèle, l’espace grandit pendant le voyage et la distance entre les crêtes augmente aussi. Avec ces réglages, la mesure passe de 610 nm à 915 nm. Elle dépasse 700 nm, donc la lumière arrive dans l’infrarouge. Nos yeux ne la voient plus, mais le capteur infrarouge peut la détecter.',
-      success: 'Tu as prévu le bon appareil pour un autre signal. L’expansion fait passer ce signal orange à 915 nm, dans l’infrarouge.'
+      success: 'Tu as vu juste ! 610 × 1,5 donne 915 nm. C’est plus de 700 nm. Il faut donc le capteur infrarouge pour détecter ce signal.'
     },
     3: {
       title: 'Un arrêt à une autre mesure',
-      intro: 'Imagine que tu arrêtes l’expansion à 620 nm. Utilise ton dernier essai pour prévoir la suite du voyage.',
+      intro: 'Cette fois, nous arrêtons l’expansion quand la règle indique 620 nm.',
       context: 'Imaginons un autre voyage. Nous arrêtons l’expansion quand la longueur d’onde vaut 620 nm. La lumière doit encore rejoindre l’observatoire.',
       signal: 'À l’arrêt de l’expansion · 620 nm',
       question: 'Après cet arrêt, la lumière va-t-elle continuer à s’étirer pendant son voyage ?',
@@ -108,7 +108,7 @@
     get('feedback').classList.toggle('verified', free);
     if (free) get('feedback').textContent = 'Réponse attendue · ' + (trial.answer === 'yes' ? 'Oui. ' : 'Non. ') + trial.explanation;
     else if (saved.submitted && saved.answer && saved.answer !== trial.answer) explain(trial, selected, true);
-    else window.echoTutor.guide('transfer-' + n, trial.intro + '\nChoisis « Oui » ou « Non », puis clique sur « Vérifier mon idée ».',
+    else window.echoTutor.guide('transfer-' + n, trial.intro + '\n' + trial.question + '\nChoisis « Oui » ou « Non », puis clique sur « Vérifier mon idée ».',
       'Voir le nouveau cas', '#transfer-title', trial.help, 'thinking', [],
       ['mission-transfer']);
     window.echoReveal(panel);
