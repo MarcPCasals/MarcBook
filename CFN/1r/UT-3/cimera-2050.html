@@ -232,6 +232,9 @@ main>.grid>*{width:100%}
 .phases{flex-wrap:wrap}
 .letter45{font-size:17px}
 }
+.veuConsell,.fil{margin:.65em 0;padding:.5em .8em;border-left:4px solid #cc9140;background:#fff5dc;color:#143b40;font-size:1rem;line-height:1.42;max-width:75ch}
+.veuConsell b{display:inline-block;color:#005e56;margin-right:.35em}
+.fil{border-color:#288277;background:#e6f3ec}
 
 /* La crònica i l'arxiu comparteixen enquadrament, controls i codi de colors. */
 .ob-grid{display:grid;grid-template-columns:minmax(0,1.46fr) minmax(0,1fr);gap:clamp(22px,2.5vw,40px);align-items:start}
@@ -1145,7 +1148,7 @@ const Relat = (() => {
         : 'Hem pintat les ratlles de la pista per a la jornada esportiva. Quan el sol toca de ple al pati, ens fan tornar a classe.',
       e.prioritat === 'port' ? noor : pau,
       (e.prioritat ? 'El Consell es va comprometre a protegir ' + lloc(e.prioritat) + '. ' : 'Cap escola té els plànols a punt. ') +
-        'Arriba un avís urgent. La Salma té el mapa de la zona en perill.',
+        'Arriba un avís urgent. La Salma sap on hi ha perill. Demaneu-li què diu l’avís.',
       'Localitza el risc. Compara què passa si les obres acaben abans o després de l’alerta.'),
       'Quina obra corre més pressa? Què podem fer també per deixar de cremar gas?', 'ODS 11 i 13 · Ciutats i acció climàtica')
     const invitacions = economia().ofertes(e)
@@ -1156,7 +1159,7 @@ const Relat = (() => {
       invitacions.length === 2 ? 'Hi ha dues invitacions damunt la taula. El termini per signar s’acaba aquesta nit.' :
         invitacions.length ? 'Només hi ha una invitació, la de ' + (invitacions[0] === 'ciutats' ? 'Ciutats' : 'la xarxa industrial') + '. Què va passar amb l’altra?' :
           'No ha arribat cap invitació. Les dues regions encara volen saber què passaria si combinessin els projectes.',
-      'Calcula primer què passaria amb les dues aliances. Després mira quines pots signar.'),
+      'Indústria ofereix renovables i Ciutats, autobusos elèctrics. Calculeu què farien juntes, encara que us falti alguna invitació.'),
       'El mateix projecte evitaria les mateixes emissions als dos llocs?', 'ODS 13 i 17 · Clima i aliances')
   }
 
@@ -1271,6 +1274,98 @@ const Relat = (() => {
   return {ronda, pistes, cronica}
 })()
 if (typeof module !== 'undefined') module.exports = Relat
+
+// Veus i contextos del Consell. Les opcions, els preus i les conseqüències provenen del motor.
+const Consell=(()=>{
+ const E=Economia
+ const nomes=(a,b)=>[a,b].filter(Boolean).join(' ')
+ const diu=(autor,frase)=>'<p class="veuConsell"><b>'+autor+'</b> «'+frase+'»</p>'
+ const lloc=e=>e.q.risc==='port'?'el port':'el pati'
+ const perdut=e=>e.dany==='port'?'la biblioteca':'el partit'
+ const extra=e=>e.dany==='port'?'La Noor podrà tornar a la biblioteca.':e.dany==='pati'?'En Pau podrà recuperar el partit.':'Una altra escola tindrà ombra.'
+ function durada(e){
+  return ['La Lena espera el pare a la mina.','La Greta mira la xemeneia de la central.',e.q.risc==='port'?'La Noor acaba de tornar un llibre.':'En Pau ja porta el dorsal.','Les conductores esperen a la cotxera.'][e.r]
+ }
+ function fons(e){
+  const doble=E.opcions(e,e.q).find(x=>x.id==='doble')
+  if(doble?.fons)return 'Us falta un punt. Si justifiqueu el projecte amb tres proves, el fons pagarà la segona signatura.'
+  if(!doble)return 'Falta alguna invitació. Ens ajuda a fer plans saber què passaria amb les dues xarxes.'
+  if(doble.diners<0)return 'El pacte doble és massa car. Què passaria si poguéssim pagar-lo?'
+  return 'Podeu pagar el pacte doble. Ens servirà a les dues regions?'
+ }
+ function previsio(e,i){
+  if(!e.r)return diu('Lena','Si s’apaguen les xemeneies, encara emetrem CO₂?')
+  if(e.r===1)return diu('Greta',e.via==='carbo'?'Si fem el taller a la central, qui donarà corrent al tren?':'Abans de fabricar el tren, necessito saber d’on vindrà el corrent.')
+  if(e.r===2)return diu('Cap d’obres','També ens demanen canviar la calefacció. Ens arriba el corrent?')
+  return [()=>diu('Conductora de la vall',fons(e)),()=>diu('Conductora de la badia','Abans de canviar els busos, ens cal una prova del vostre cas.'),()=>diu('Conductora de la vall','Quan el riu torni a portar prou aigua, podrem cobrir la mateixa ruta sense carbó?')][i]()
+ }
+ function reunio(e){
+  if(e.r===0)return 'Sona la sirena. Què dirà la Lena al pare quan surti de la mina?'
+  if(e.r===1)return 'La Greta espera la comanda. Els arquitectes només poden preparar els plànols d’una escola. Quina trieu?'
+  if(e.r===2)return (e.q.risc==='port'?'Temporal al port.':'Calorada a València.')+' '+(e.prioritat?'Teniu els plànols del '+e.prioritat+'.':'No teniu plànols.')+' On envieu la brigada?'
+  return 'Queda una hora per signar. '+(e.dany?'L’escola demana un punt per recuperar '+perdut(e)+'.':'Una altra escola demana ombra.')+' Què podeu pagar?'
+ }
+ function pla(e,o){
+  const n=o.nou
+  if(e.r===0){
+   const via=n.via
+   if(via==='ofici')return diu('Biel','Tanquem la mina i formem els miners. Qui els contractarà el 2040 per instal·lar bombes de calor?')+'<p>Instal·leu 4 unitats d’electricitat neta.</p>'
+   if(via==='xarxa')return diu('Aina','Amb 6 unitats netes preparem la xarxa per als vehicles. La mina tanca sense feina per als miners.')
+   return diu('Lena','Dilluns el pare treballarà. Jo tancaré la finestra.')+'<p>Carbó fins al 2035. Llavors podreu transformar la central en taller.</p>'
+  }
+  if(e.r===1){
+   const taller=e.via==='carbo'
+   const prioritat=n.prioritat
+   let text=n.mobil==='tren'?(taller?'Farem un taller a la central amb els miners i instal·larem 4 unitats netes. El tren substitueix la gasolina i demana 1 unitat més.':'Fabricarem el tren. Estalviem la gasolina, però cal 1 unitat més de corrent.') :
+    n.mobil==='cotxe'?'Fabricarem cotxes elèctrics. Estalviem la gasolina, però calen 2 unitats més de corrent.' :
+    'Seguim amb gasolina. El 2040 podrem fer autobusos si ajornem les reformes.'
+   if(taller&&n.mobil!=='tren')text+=' La central continuarà cremant carbó.'
+   return diu('Greta',text)+'<p>'+(prioritat?(prioritat==='pati'?'Plànols de tendals per al pati d’en Pau.':'Plànols d’aiguamolls per protegir la biblioteca de la Noor.')+' Encara no es construeix res.':'Sense plànols no hi ha descompte ni compromís.')+'</p>'
+  }
+  if(e.r===2){
+   const temps=o.id.startsWith('tard')?'Primer farem '+(n.prioritat==='port'?'els aiguamolls':'els tendals')+'. Acabarem '+lloc(e)+' quan ja hagi passat l’alerta.':
+    n.pati&&n.port?'Els tendals i els aiguamolls estaran a punt abans de l’alerta.':
+    n.pati?'En Pau tindrà ombra. La biblioteca continuarà exposada al temporal.':
+    n.port?'Els aiguamolls retindran aigua davant de l’escola. El pati d’en Pau continuarà sense ombra.':
+    'Les dues escoles hauran d’esperar. No hi haurà ni tendals ni aiguamolls durant l’alerta.'
+   return diu('Cap d’obres',temps)+'<p>'+o.txt.split(' Cada protecció')[0]+(n.casa&&e.via==='ofici'?' Contracteu els miners formats.':'')+'</p>'
+  }
+  const id=o.id.replace(/-llibres$/,'')
+  const plans={
+   suport:['Ciutats','Paguem dos punts de les obres europees si només signeu amb nosaltres. Hi haurà busos elèctrics, però les nostres centrals seguiran cremant carbó.'],
+   doble:['Conductora de la vall','Indústria ens portarà les renovables i Ciutats, els autobusos elèctrics. Tindrem prou corrent a les dues regions?'],
+   'pacte-indústria':['Indústria','Instal·larem renovables a les dues regions. Sense Ciutats, els busos continuaran gastant gasoil.'],
+   'pacte-ciutats':['Ciutats','Canviarem els busos de les dues regions. Sense Indústria, els carregarem amb electricitat del carbó.'],
+   eu:['Presidència','Acabem totes les obres d’Europa. Els busos de fora seguiran amb gasoil.'],
+   energia:['Aina','Podem deixar els tres sectors a zero, però les zones que encara esperen protecció continuaran exposades.'],
+   refugi:['Cap d’obres','Protegirem els dos llocs. Per a les centrals, els motors i les calderes tot quedarà igual.'],
+   difon:['Conductora de la badia','Ens envieu els projectes que ja heu provat. Quines obres queden pendents a Europa?'],
+   espera:['Presidència','Avui ja no signarem amb ningú. Les obres pendents a Europa es quedaran com estan.']
+  }
+  const veu=plans[id]
+  const nota=id==='difon'?'Compartiu amb '+n.socis.map(x=>x==='ciutats'?'Ciutats':'Indústria').join(' i ')+'. Cap altra obra europea.':
+   ['suport','doble','pacte-indústria','pacte-ciutats','eu'].includes(id)?'Acabeu les obres europees per '+money(E.obres(e).total)+' abans dels ajuts.'+(id==='eu'?'':' Cada soci costa 1 punt.'):''
+  const detall=nomes(nota,n.llibres?'Reserveu 1 punt més. '+extra(e):e.dany?'Queda pendent recuperar '+perdut(e)+'.':'')
+  return diu(...veu)+(detall?'<p>'+detall+'</p>':'')
+ }
+ function acord(e,o){
+  if(e.r===0)return o.nou.via==='carbo'?'Dilluns tornarà a sonar la sirena.':o.nou.via==='ofici'?'S’obren les inscripcions al curs.':'La mina tanca sense un pla de feina.'
+  if(e.r===1)return o.nou.prioritat?'Els arquitectes dibuixen els plànols del '+o.nou.prioritat+'.':'La taula dels arquitectes queda buida.'
+  if(e.r===2)return o.id.startsWith('tard')?'Primer arriba la brigada al '+o.nou.prioritat+'.':o.nou.casa?'Les cases estrenen calefacció elèctrica.':o.nou.mobil==='bus'?'Circulen els autobusos nous.':'Les calderes encara cremen gas.'
+  return o.nou.socis.length?'Les xarxes signants envien els equips.':'Les regions reben la carta sense signatures.'
+ }
+ function resposta(e,i){
+  const d=['Vint anys després, la Lena obre l’acta. «Què marcava el comptador el 2035?»',
+   'La Lena dubta. «Hauria valgut la pena instal·lar més renovables aquell any?»',
+   'Les conductores truquen. «Com expliqueu les nostres xifres?»',
+   'A Ordino volen publicar un titular sobre la neu. Què els pot dir la Lena?']
+  return '<p class="fil">'+d[i]+'</p>'
+ }
+ function rebuig(e){
+  return ['Sense acord, la central continuarà cremant carbó i no se signarà cap conveni.','Sense acord, continuaran els cotxes de gasolina i no hi haurà plànols.','Sense acord, les escoles i les reformes quedaran pendents.','Sense acord, no hi haurà més obres, reparacions ni aliances.'][e.r]
+ }
+ return {durada,previsio,reunio,pla,acord,resposta,rebuig}
+})()
 
 'use strict'
 // Log ordenat i immutable de decisions. Els clients reprodueixen el mateix
@@ -1543,11 +1638,11 @@ function obreRelat(){
  '<div class="actions">'+btn('mapa','Obre la carpeta del Consell →')+btn('format','Ja sé jugar','text')+'</div>'+
  (torna?'<div class="actions">'+torna+'</div>':'')+'</div>'+
  '<div class="sobreR" aria-hidden="true"><svg viewBox="0 0 180 106"><rect x="2" y="2" width="176" height="102" rx="4" fill="#c1e0f2"/><path d="M3 102 L79 39 Q89 28 102 40 L177 102" fill="#99c5dd" stroke="#719eb7"/><path d="M3 4 L82 63 Q90 69 99 62 L177 4" fill="#e2f2fa" stroke="#719eb7"/><circle cx="90" cy="62" r="13" fill="#a03c27"/><path d="M83 64l6-8 4 5 2-2 4 6" fill="none" stroke="#ffe0b6" stroke-width="2"/></svg></div><div class="escutR">'+nations.map((_,i)=>flag(i)).join('')+'Consell climàtic europeu</div></section>'+
- '<div class="row foot"><span class="fine">Ordino · CFN · UT 1.3 &nbsp; / &nbsp; 45 min · Relat de ficció. Els mandats i els pressupostos són inventats.</span>'+(teacher?btn('sample','Assaig docent','text'):'')+'</div>')
+ '<div class="row foot"><span class="fine">Ordino · CFN · UT 1.3 &nbsp; / &nbsp; Sessió de 55 min · Relat de ficció. Els mandats i els pressupostos són inventats.</span>'+(teacher?btn('sample','Assaig docent','text'):'')+'</div>')
 }
 function mapaMissio(){
  show('<section class="fitxaRuta">'+posicio(1,'Vint anys per canviar la ciutat')+
- '<div class="dobleR"><div class="colR"><p>Al Consell, defenses els interessos d’un país. Si jugues en solitari, presideixes les reunions i decideixes després d’escoltar les quatre delegacions.</p>'+
+ '<div class="dobleR"><div class="colR"><p>Hi ha quatre carpetes a la taula, una per país. Quins interessos defensaràs? Si jugues en solitari, presideixes les reunions i decideixes després d’escoltar les quatre delegacions.</p>'+
  '<p>Els diners són limitats. Cal protegir els patis i la costa, arribar a acords amb altres països i demostrar amb dades què ha canviat.</p>'+
  '<div class="fontsR"><b>Avui emetem 10 fitxes de '+terme('co2','CO₂')+' cada cinc anys.</b><div class="barresR" aria-label="4 fitxes de les centrals, 3 dels motors i 3 de les calderes"><span>Centrals · 4</span><span>Motors · 3</span><span>Calderes · 3</span></div><b>Objectiu del 2045 al 2050 · '+terme('zero','zero emissions')+' en aquests tres sectors.</b></div>'+
  '<p class="fine">Pots obrir les paraules subratllades amb punts. Hi trobaràs una explicació curta. '+terme('acord','Què diu l’Acord de París?')+'</p></div>'+
@@ -1562,7 +1657,7 @@ function provaCaixa(pla,ajut,top=false){
  const d=2
  const plans=[['coal','Allarguem el carbó'],['school','Renovables i formació'],['fast','Una xarxa més gran']]
  show('<section class="fitxaRuta">'+posicio(2,'Qui pagarà les obres?')+
- '<div class="dobleR"><div class="colR"><p>El Consell comparteix un pressupost. Cada '+terme('pressupost','ecopunt')+' representa una part dels diners i del treball disponibles. Els punts que sobren passen a la reunió següent.</p>'+
+ '<div class="dobleR"><div class="colR"><p>El tresorer obre la caixa comuna. «Si avui ho gastem tot, què ens quedarà per al tren?» Cada '+terme('pressupost','ecopunt')+' representa una part dels diners i del treball disponibles. Els punts que sobren passen a la reunió següent.</p>'+
  '<div class="ingressosR">'+income.map((n,i)=>'<div>'+(2030+5*i)+'<b>+'+n+'</b></div>').join('')+'</div>'+
  '<p><b>Fes una prova.</b> Tria una despesa i mira què et quedarà el 2035. Pots canviar de pla. La partida encara no ha començat.</p>'+
  '<div class="provaR">'+plans.map(([id,t])=>btn('assaig-'+id,'<span>'+t+'</span><b>'+money(preusInici[id])+'</b>','triaR','aria-pressed="'+(id===pla)+'"')).join('')+'</div></div>'+
@@ -1576,7 +1671,7 @@ function provaCaixa(pla,ajut,top=false){
 }
 function triaConsell(){
  show('<section class="fitxaRuta">'+posicio(3,'Qui vols al teu costat?')+
- '<p>En solitari, tria la primera veu que vols escoltar. En equip, indica la teva preferència. Cada delegació confirmarà un assessor diferent quan tingui país. El Piu us guiarà.</p>'+
+ '<p>Quatre especialistes s’acosten a la taula. A qui vols escoltar primer? En equip, ara només tries una preferència. Cada delegació confirmarà un assessor diferent quan tingui país. El Piu us guiarà.</p>'+
  '<div class="equipR">'+equipExpert.map(([nom,feina,veu],i)=>btn('persona-'+i,cara(i)+'<span class="textR"><strong>'+nom+'</strong><b>'+feina+'</b><span>«'+veu+'»</span></span>','targetaR','aria-pressed="'+(veuTriada===i)+'"')).join('')+'</div>'+
  '<div class="peuRuta">'+fletxaEnrere('caixa')+'<span class="fine">En equip, cadascú tindrà un assessor diferent. A la sala confirmareu la tria.</span></div></section>')
 }
@@ -1590,7 +1685,7 @@ function escullFormat(){
  'He marcat al mapa els patis sense ombra i les cases prop del mar. Qui parlarà per aquestes famílies?',
  'Tenim cinc punts. Guarda els rebuts. El 2040 caldrà comprovar qui ha complert el que va prometre.'
  ][veuTriada])
- show('<section class="fitxaRuta">'+posicio(4,'La reunió està a punt de començar')+
+ show('<section class="fitxaRuta">'+posicio(4,'S’encenen els quatre micròfons')+
  '<div class="dobleR"><div>'+expert+'<div class="instruccionsR">'+
  '<p><b>1. Compartiu les dades.</b> Cada país té una pista. Poseu-les en comú i feu una predicció.</p>'+
  '<p><b>2. Negocieu.</b> Compareu què costa cada pla i com canviarà la ciutat. La presidència proposa un pla. La resta pot demanar canvis abans del vot.</p>'+
@@ -1705,18 +1800,18 @@ const Informe=(()=>{
    '<p>Invitacions rebudes · <b>'+nom(ofertes)+'</b></p><p>Aliances signades · <b>'+nom(s.socis)+'</b></p><p>'+motiu+'</p></div>'+
    '<div><h3>'+fitxes(badia+vall)+' de CO₂ entre les dues regions</h3>'+fila('Abans, a cada lloc',7,3)+fila('Badia del Vent',badia,bus?0:3)+fila('Vall dels Pins',vall,bus?0:3)+
    '<div class="if-clau"><span><i class="if-central"></i>Carbó</span><span><i class="if-motor"></i>Gasoil</span><span><i></i>Emissió evitada</span></div></div></div>'+
-   '<p class="if-illes">'+(industria&&bus?'La Badia del Vent ha mantingut el servei sense emetre CO₂. La Xarxa de les Illes proposa un assaig. Encara no en comptem cap estalvi.':'La Xarxa de les Illes espera veure un servei que funcioni sense carbó ni gasoil abans de provar-lo.')+'</p>'+
+   '<p class="if-illes">'+(industria&&bus?'La Badia del Vent ha mantingut el servei sense emetre CO₂. Una altra regió, les Illes, vol provar el projecte. Encara no en comptem cap estalvi.':'Una altra regió, les Illes, només provarà el projecte si pot prescindir del carbó i del gasoil.')+'</p>'+
    '<small>Són dues regions inventades. Les seves fitxes corresponen a cinc anys. Les d’Europa acumulades al gràfic en cobreixen vint.</small></section>'
  }
  function cartes(s){
-  const lena=s.feina?(s.via==='carbo'?'El pare ha estrenat unes botes. Ara treballa al taller del tren.':'Ahir vam passar per una casa on el pare havia instal·lat la calefacció. Va assenyalar la finestra i va somriure.'):
+  const lena=s.feina?(s.via==='carbo'?'Encara guardem les botes del dia que el pare va començar al taller del tren.':'Ahir vam passar per una casa on el pare havia instal·lat la calefacció. Va assenyalar la finestra i va somriure.'):
    s.via==='ofici'?'El pare va acabar el curs. Encara espera que el truquin per instal·lar la primera bomba de calor.':
-   'A casa encara tenim la mateixa pregunta. Si deixem el carbó, on trobaran feina els miners?'
+   s.via==='xarxa'||s.actes[3].fum.central===0?'Veig les renovables al gràfic, però al pla del Consell no hi he trobat feina per al pare.':'A casa encara tenim la mateixa pregunta. Si deixem el carbó, on trobaran feina els miners?'
   const noor=s.dany==='port'?(s.llibres?'Avui hem tornat a la biblioteca. Al primer prestatge ja hi ha llibres nous.':'Els llibres es van mullar. Encara els tornem a consergeria perquè la biblioteca continua tancada.'):
    s.port?'Des dels finestrals de la biblioteca es veuen els aiguamolls. Ara tenim una mica més de protecció si torna a pujar el mar.':
    'Encara tenim la biblioteca als baixos. Si l’aigua arriba fins aquí, on posarem els llibres?'
   const pau=s.dany==='pati'?(s.llibres?'El pati va tancar per la calor. Hem pogut tornar a organitzar la jornada esportiva!':'Quan va fer tanta calor vam haver de tancar el pati. La jornada esportiva encara està pendent.'):
-   s.pati?'Avui hem pogut jugar a l’ombra. A l’hora del pati ja no ens hem d’amagar sota l’escala.':'Encara busquem un racó amb ombra a l’hora del pati.'
+   s.pati?'He tornat a l’escola. Ara els petits juguen a l’ombra dels tendals.':'Encara busquem un racó amb ombra a l’hora del pati.'
   const carta=(origen,text)=>'<blockquote>'+k(origen)+'<p>«'+text+'»</p></blockquote>'
   return '<section class="if-cartes"><h2>Han arribat tres cartes</h2><div>'+carta('Lena · Silèsia',lena)+carta('Noor · Rotterdam',noor)+carta('Pau · València',pau)+'</div>'+
    (s.llibres&&!s.dany?'<p>Amb l’ecopunt de prevenció, una altra escola també tindrà ombra.</p>':'')+
@@ -1743,13 +1838,13 @@ const Informe=(()=>{
   const titol=v.ple?(s.validada?'Heu guanyat la cimera!':'El pacte necessita una defensa'):'Què ha quedat pendent?'
   const filtres=Object.entries(noms).map(([id,nom])=>control(id,j,(id==='total'?'':'<i aria-hidden="true" class="if-'+id+'"></i>')+nom,'if-filtre',id===t)).join('')
   return '<section class="if-final" aria-labelledby="if-titol">'+k('Consell europeu simulat · 2030–2050')+
-   '<h1 id="if-titol">'+titol+'</h1>'+objectius(s,v)+
+   '<h1 id="if-titol">'+titol+'</h1><p class="fil">La Lena obre el sobre blau. «Què li dic al pare?» Trieu un sector i responeu-li amb una dada.</p>'+objectius(s,v)+
    '<div class="if-filtres" role="group" aria-label="Sector del gràfic">'+filtres+'</div>'+
    '<div class="if-centralitat">'+grafica(s,t,j)+assessor(s,t,j)+'</div>'+
    '<p class="if-total">Els tres sectors europeus han emès <b>'+fitxes(ultim)+' en l’últim torn</b> i <b>'+fitxes(v.acum)+' en vint anys.</b> '+(ultim===0?'Arribar a zero no esborra el CO₂ emès abans.':'Quina font de CO₂ quedava per substituir?')+'</p>'+
    convenis(s,v)+altresRegions(s)+cartes(s)+
    '<details class="if-detall"><summary>Què hauria canviat amb una altra decisió o un altre clima?</summary><p>'+canvi(s)+'</p></details>'+
-   hint('Tornem a Arcalís. Les fitxes del joc no ens diuen quants centímetres de neu hi haurà. Quines dades de molts hiverns compararies per saber si cada vegada hi ha menys neu?')+'</section>'
+   hint('Abans d’enviar l’acta a Ordino, obriu l’arxiu. Busqueu una decisió que hauria canviat la vida d’algú. Quina dada ho demostra?')+'</section>'
  }
  return {html}
 })()
@@ -2130,7 +2225,7 @@ const Observatoris=(()=>{
    const acord='<p class="ob-acord"><b>'+nomPla(pla,r)+'</b></p>'+voteStory(r)
    if(!vista){
      return '<div id="observatori" class="ob-grid ob-inici"><div><div class="ob-comanda"><strong>'+llocs[lloc]+'</strong><span class="fine">Abans de l’acord</span></div>'+foto.marc+
-     '<div class="ob-origen">'+acord+'</div></div><section class="actionpane">'+cap+'<h1>Què veurem ara?</h1>'+
+     '<div class="ob-origen">'+acord+'</div></div><section class="actionpane">'+cap+'<h1>Què veurem ara?</h1><p class="fil">'+Consell.durada(abans)+'</p>'+
      hint(test.ask)+'<p class="fine ob-ajuda">'+(local&&s.size>1?'Trieu una resposta entre tots.':'Tria què creus que passarà.')+' La predicció no resta punts.</p>'+
      '<div class="ob-opcions">'+test.options.map((v,i)=>btn('prediu-'+i,v,'choice')).join('')+'</div>'+participacio+'</section></div>'
    }
@@ -2140,7 +2235,7 @@ const Observatoris=(()=>{
    return '<div class="ob-grid" id="observatori"><div class="ob-finestra">'+comandaments(r,lloc,instant)+foto.marc+
    foto.testimoni+'<div class="ob-accessos">'+(r===2?btn('visita-'+(lloc==='port'?'pati':'port'),lloc==='port'?'Visita el pati de València':'Visita el port de Rotterdam','mini'):'')+revisa+
    btn('log','Acta i objectius','mini')+btn('science','Butlletí científic','mini')+'</div></div>'+
-   '<section class="actionpane">'+cap+'<h1>'+m.titol+'</h1>'+acord+contrast+
+   '<section class="actionpane">'+cap+'<h1>'+m.titol+'</h1>'+acord+'<p class="fil">'+Consell.acord(abans,pla)+'</p>'+contrast+
    hint(foto.pista)+participacio+'<div class="ob-avanca">'+segueix+'</div></section></div>'+
    '<div class="ob-justificacio">'+quadre(e)+'<details><summary>Revisa l’acord i els ecopunts</summary><p>'+m.context+'</p><p>'+money(E.cost(abans))+' − '+a.preu+' = '+money(e.saldo)+'</p>'+bonus(a)+
    a.notes.map(n=>'<p>'+n+'</p>').join('')+account(e)+'<p>'+m.piu+'</p></details></div>'
@@ -2166,7 +2261,7 @@ const Observatoris=(()=>{
    const opcions=possibles.map(o=>'<option value="'+o.id+'" '+(o===altre?'selected':'')+'>'+nomPla(o,r)+' · '+money(o.preu)+'</option>').join('')
    const compara=opcions?'<label class="ob-altra">I si haguéssim triat un altre pla?<select id="ob-alternativa"><option value="">Només l’acord de l’equip</option>'+opcions+'</select></label>':'<p>Amb aquest saldo no hi havia cap altre acord disponible.</p>'
    return '<div class="ob-arxiu-top"><div>'+k('Arxiu dels observatoris')+'<h2>Què hauria canviat?</h2></div>'+controls+'</div>'+
-   '<p class="fine">Torna a una ronda. Canvia un acord amb el mateix pressupost inicial i el mateix temps. La comparació acaba en aquella ronda i no modifica la partida.</p>'+
+   '<p class="fine">La Lena vol saber si hi havia una altra sortida. Tria una ronda. Canvia només l’acord. Conserves el pressupost i el temps que feia. La comparació acaba en aquella ronda i no modifica la partida.</p>'+
    compara+comandaments(r,lloc,instant,true)+'<div class="ob-contrast '+(altre?'ob-dues':'')+'">'+full(real,'Vot del Consell')+(altre?full(altre,'Alternativa'):'')+'</div>'
  }
  function actualitza(focusId){
@@ -2297,11 +2392,11 @@ function lan(){
  pop('Connectar 3 o 4 pantalles','<ol class="steps"><li>Al Mac del docent, obriu «Inicia la cimera 45.command» de la carpeta del joc. Cal Node 18 o posterior.</li><li>Obriu l’adreça del terminal a cada dispositiu de la mateixa xarxa privada.</li><li>Trieu «Una pantalla per persona». Una persona crea la sala i comparteix el codi amb les altres.</li></ol><p>Si la xarxa de l’escola no permet la connexió, podeu passar-vos aquesta pantalla. El joc té les mateixes regles.</p>'+btn('close','Tria el nombre de persones','primary space'))
 }
 function room(){
- pop('Una sala per a cada equip','<p>Una persona crea la sala. La resta només necessita el codi.</p>'+(usesCloud?'<p>Obriu el joc a cada Chromebook. No cal cap compte de Google. Compartiu el codi només amb el vostre equip.</p>'+note('La sala dura dues hores. Manteniu la pestanya oberta. Quan acabeu, qui l’ha creada ha de prémer «Tanca la sala».'):'')+'<div class="actions">'+btn('create-3','Crea una sala de 3')+btn('create-4','Crea una sala de 4')+'</div><h3 class="space">Ja tens un codi?</h3><label>Codi de sis caràcters<input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="ABC123"></label>'+btn('lookup','Entra amb el codi →','alt')+'<p id="err" class="danger"></p>')
+ pop('Una sala per a cada equip','<p>Cada equip té una taula de negociació. Una persona crea la sala i passa el codi a les altres.</p>'+(usesCloud?'<p>Obriu el joc a cada Chromebook. No cal cap compte de Google. Compartiu el codi només amb el vostre equip.</p>'+note('La sala dura dues hores. Manteniu la pestanya oberta. Quan acabeu, qui l’ha creada ha de prémer «Tanca la sala».'):'')+'<div class="actions">'+btn('create-3','Crea una sala de 3')+btn('create-4','Crea una sala de 4')+'</div><h3 class="space">Ja tens un codi?</h3><label>Codi de sis caràcters<input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="ABC123"></label>'+btn('lookup','Entra amb el codi →','alt')+'<p id="err" class="danger"></p>')
 }
 function seats(status){
  size=status.length
- pop('Tria el teu país',k((hostKey?'Sala '+hostKey:'Nova sala')+' · '+size+' persones')+'<div class="countrylist">'+nations.slice(0,size).map((n,r)=>btn('seat-'+r,'<div><b>'+flagName(r)+'</b><span class="fine">'+(status[r]?'Seient ocupat':n[2])+'</span></div>','country',status[r]?'disabled':'')).join('')+'</div>'+(size===3?note('El dossier dels Països Baixos canvia de mans a cada ronda. Qui el llegeix té un sol vot.'):'')+'<p id="err" class="danger"></p>')
+ pop('Tria el teu país',k((hostKey?'Sala '+hostKey:'Nova sala')+' · '+size+' persones')+'<p>A cada cadira hi ha una petició. Quina defensaràs quan calgui repartir els diners?</p><div class="countrylist">'+nations.slice(0,size).map((n,r)=>btn('seat-'+r,'<div><b>'+flagName(r)+'</b><span class="fine">'+(status[r]?'Seient ocupat':n[2])+'</span></div>','country',status[r]?'disabled':'')).join('')+'</div>'+(size===3?note('El dossier dels Països Baixos canvia de mans a cada ronda. Qui el llegeix té un sol vot.'):'')+'<p id="err" class="danger"></p>')
 }
 async function api(path,payload){
  if(usesCloud){
@@ -2355,16 +2450,16 @@ const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 const who=i=>s.size===1?'Presidència':flagName(i)
 const nomA=i=>equipExpert[i][0]
 const resum=h=>h.fum.central+' de carbó + '+h.fum.motor+' dels motors + '+h.fum.gas+' de gas = <b>'+h.fum.total+(h.fum.total===1?' fitxa':' fitxes')+' de CO₂</b>'
-const versio=()=>'<div class="row foot"><span class="fine">Cimera 2050 · 45 min · Ordino · Situacions i pressupostos ficticis</span>'+closeControl()+'</div>'
+const versio=()=>'<div class="row foot"><span class="fine">Cimera 2050 · Sessió de 55 min · Ordino · Situacions i pressupostos ficticis</span>'+closeControl()+'</div>'
 const butlletiControl=()=>'<details><summary>Butlletí d’imprevistos · '+bulletin+'</summary><p class="fine">Deixeu la B per a la primera partida. Per comparar equips, trieu la mateixa lletra. En una sala decideix qui la crea.</p><div class="actions">'+[...'ABCD'].map(x=>btn('cas-'+x,x,'mini','aria-pressed="'+(x===bulletin)+'"')).join('')+'</div></details>'
 function cover(){
  unwatch();active=false;epoch++;ticket=null;s=null;version=-1;selected=null;stage='';zone='total';period=3;weather=false;warn();shut()
- $('where').textContent='CONSELL EUROPEU · 45 MIN'
+ $('where').textContent='CONSELL EUROPEU · 55 MIN'
  obreRelat()
 }
 function help(){
  pop('Regles de la cimera',agenda+
- '<h3>Quatre reunions</h3><ol class="steps"><li>Repartiu els assessors. Cada país explica la seva pista. Amb tres persones la quarta pista és comuna.</li><li>El país que presideix recull la predicció i proposa un acord. La presidència canvia cada torn.</li><li>Calen 3 vots de 4 o 2 de 3. Si no hi ha majoria, la primera delegació en contra pot fer una esmena. Si torna a fallar, les obres d’aquest torn s’ajornen.</li><li>En solitari, escolta les quatre veus i compara dos plans. Tens l’última paraula.</li></ol>'+
+ '<h3>Quatre reunions</h3><ol class="steps"><li>Repartiu els assessors. Cada país explica la seva pista. Amb tres persones la quarta pista és comuna.</li><li>La presidència recull la predicció i proposa un acord. La presidència canvia cada torn.</li><li>Calen 3 vots de 4 o 2 de 3. Si no hi ha majoria, la primera delegació en contra pot fer una esmena. Si torna a fallar, les obres d’aquest torn s’ajornen.</li><li>En solitari, escolta les quatre veus i compara dos plans. Tens l’última paraula.</li></ol>'+
  '<h3>Els observatoris</h3><p>Després de cada acord, fes una predicció amb el Piu. Si compartiu pantalla, responeu junts. Si cadascú té un Chromebook, respon al teu. Mira què ha canviat i escolta el testimoni. A la tercera ronda també pots veure el moment de l’alerta. Al balanç final podràs provar un altre pla sense canviar els vots.</p>'+
  '<h3>La caixa</h3><p>Rebeu 5, 1, 4 i 3 ecopunts. Guardeu el sobrant. Els convenis descompten punts quan compliu la promesa. Si trenqueu el primer perdeu Indústria. Si trenqueu el dels plànols perdeu Ciutats.</p>'+
  '<h3>Les dues aliances</h3><p>Abans del 2045, Indústria demana renovables i haver electrificat el transport o la calefacció. Ciutats vol transport elèctric i almenys una zona protegida. Cada soci costa 1.</p>'+
@@ -2424,7 +2519,7 @@ const account=e=>'<div class="accounts">'+[
 const agendaCheck=e=>'<details class="guanyarR"><summary>Els sis objectius del Consell</summary>'+agenda+'</details>'
 function log(){
  const e=s.e
- pop('Acta del Consell',agendaCheck(e)+account(e)+
+ pop('Acta del Consell','<p>La secretària hi ha guardat les decisions i les factures. Busca l’any que vols comprovar.</p>'+agendaCheck(e)+account(e)+
  (e.actes.length?e.actes.map((h,i)=>'<section class="sheet">'+k(periods[i])+'<h3>'+h.titol+'</h3><p>'+h.txt+'</p><p>'+((e.actes[i-1]?.diners||0)+income[i])+' disponibles − '+h.preu+' gastats = '+money(h.diners)+'</p>'+bonus(h)+
   '<p>Consum elèctric <b>'+h.fum.consum+'</b> · Producció neta <b>'+h.fum.oferta+'</b></p>'+resum(h)+
   (s.answers[i]?'<p class="fine">'+s.answers[i].ask+' La vostra predicció era de '+s.answers[i].options[s.answers[i].value]+'. '+s.answers[i].why+'</p>':'')+
@@ -2433,11 +2528,11 @@ function log(){
 }
 function voteStory(i){
  const r=s.torns[i]
- return '<p class="fine">'+(s.size===1?'Decisió de la presidència.':r.descartat?'Sense majoria després de l’esmena. S’aplica l’ajornament.':(r.esmena?'Esmena aprovada. ':'')+r.si+' de '+s.size+' vots favorables.')+'</p>'
+ return '<p class="fine">'+(s.size===1?'Decisió de la presidència.':r.descartat?'La segona votació ha fallat. Veieu què passa sense acord.':(r.esmena?'Esmena aprovada. ':'')+r.si+' de '+s.size+' vots favorables.')+'</p>'
 }
 function mentors(){
  const chosen=s.mentors[role]
- return '<section class="fitxaRuta">'+k('Consell · Especialitats · '+who(role))+'<h1>Qui t’assessorarà?</h1>'+hint(chosen!==null?'Ja tens assessor. Espereu que tothom hagi triat.':'Cada especialista rep una dada diferent. '+(local?'Passeu la pantalla a '+nameOf(role)+'. ':'')+'Tria qui et farà arribar la pista.')+
+ return '<section class="fitxaRuta">'+k('Consell · Especialitats · '+who(role))+'<h1>Qui t’assessorarà?</h1>'+hint(chosen!==null?'Ja tens assessor. Espereu que tothom hagi triat.':'S’obren els dossiers. Cada especialista té una pista diferent. '+(local?'Passeu la pantalla a '+nameOf(role)+'. ':'')+'Tria qui et farà arribar la pista.')+
  '<div class="equipR">'+equipExpert.map(([nom,feina,veu],i)=>{
    const j=s.mentors.indexOf(i)
    return btn('mentor-'+i,cara(i)+'<span class="textR"><strong>'+nom+'</strong><b>'+feina+'</b>'+(j<0?(i===veuTriada?'La teva primera tria · ':'')+veu:flagName(j)+' · triat')+'</span>','targetaR',j>=0||chosen!==null?'disabled':'')
@@ -2475,10 +2570,10 @@ function sources(e){
 function checkPanel(e){
  const t=forecastTest(s),me=chair(s)===role
  const intro=s.r===3?['Dos socis · Un cas per comprovar','Una prova del transport que vam triar','Canviem una condició'][s.item]:'Abans del vot · Predicció'
- return k(intro)+'<h1>'+t.ask+'</h1>'+sources(e)+
+ return k(intro)+Consell.previsio(e,s.item)+'<h1>'+t.ask+'</h1>'+sources(e)+
  (s.r===3&&s.item===1?btn('log','Obre el registre del 2035','mini'):'')+
  (s.errors?note('Reviseu la pista i torneu-ho a provar. '+['Compteu per separat els dos llocs. Quina xarxa perd una unitat?','Compareu demanda i producció del 2035.','Manteniu el consum dels autobusos.'][s.item]):'')+
- hint((s.size===1?'':nameOf(chair(s))+' recull la resposta. ')+(s.r===3?'Expliqueu-ho en veu alta. Si voleu el punt del fons obert, cal justificar els tres passos.':'Feu una predicció. Podreu revisar-la abans de decidir.'))+
+ hint((s.size===1?'':nameOf(chair(s))+' recull la resposta. ')+(s.r===3?'Justifiqueu la tria. Teniu dos intents.':'És un càlcul de prova. El vot vindrà després.'))+
  answers(t,me,'check')
 }
 function answers(t,me,a){
@@ -2502,6 +2597,9 @@ function variant(o){
  return o.nou.llibres?Economia.reparacio(s.e):'Sense despesa extra'
 }
 function groupName(o){
+ if(!s.r)return {ofici:'Renovables i formació',xarxa:'Més renovables sense formació',carbo:'Cinc anys més de carbó'}[o.nou.via]
+ if(s.r===1&&o.nou.mobil==='tren'&&s.e.via==='carbo')return 'Taller i tren a l’antiga central'
+ if(s.r===2&&o.id.startsWith('tard'))return 'Pati i port · '+(o.nou.dany==='pati'?'pati':'port')+' amb retard'
  if(s.r<3)return o.titol
  return o.titol.split(' · ')[0]
 }
@@ -2517,8 +2615,8 @@ function costs(o){
  const left=Economia.cost(s.e)-quotes
  // L’acta dona el desenllaç després de la predicció. Abans, es veuen preu i termini.
  const notes=o.notes.filter(n=>!(s.r===2&&o.nou.dany&&(n.includes('biblioteca del port')||n.includes('pati tanca'))))
- return '<p>'+o.txt+'</p>'+(blocked?note('El fons no s’ha concedit. Podeu continuar amb els altres acords.'):bonus(o))+notes.map(n=>'<p class="fine">'+n+'</p>').join('')+
- (left<0?'<p class="expense">Cost de '+money(quotes)+' amb '+money(Economia.cost(s.e))+' disponibles.</p>':'<p class="expense">'+money(Economia.cost(s.e))+' − '+quotes+' = <b>'+money(left)+'</b></p>')+
+ return Consell.pla(s.e,o)+(s.r===3&&['eu','doble','pacte-indústria','pacte-ciutats','suport'].includes(groupId(o))?'<details><summary>Què inclouen les obres?</summary><p>'+o.txt.split('.')[0]+'.</p></details>':'')+(blocked?note('El fons no s’ha concedit. Podeu continuar amb els altres acords.'):bonus(o))+notes.map(n=>'<p class="fine">'+n+'</p>').join('')+
+ (left<0?'<p class="expense">Cost de '+money(quotes)+' amb un saldo de '+money(Economia.cost(s.e))+'.</p>':'<p class="expense">'+money(Economia.cost(s.e))+' − '+quotes+' = <b>'+money(left)+'</b></p>')+
  (s.r<3&&left>=0?'<p class="fine">Amb l’aportació següent disposareu de '+money(o.diners+income[s.r+1])+'.</p>':'')
 }
 function reason(o,i){
@@ -2550,11 +2648,11 @@ function choosePlan(e){
    (compare?'<p class="fine">Obre un altre pla per comparar-lo. Després podràs tornar aquí.</p>':'')+
    (me&&!block&&!compare?btn('offer',s.size===1?'Aprova aquest pla →':'Porta aquest pla a votació →','primary space'):'')+'</div></div>'
  }).join('')
- const info=s.r<3?'<p class="feedback45"><b>'+(a.correct?'La predicció encaixa.':'Reviseu la predicció de '+a.options[a.value]+'.')+'</b> '+a.why+'</p>':
-  invitations(e)+'<details><summary>'+(s.provaOK?'Projecte justificat amb dades':'Reviseu les proves abans de votar')+'</summary>'+[0,1,2].map(i=>'<p>'+forecastTest(s,i).why+'</p>').join('')+'</details>'
- return k((s.rejected!==null?'Esmena · ':'Negociació · ')+who(chair(s)))+'<h1>'+m.pregunta+'</h1>'+info+
- (s.rejected!==null?note('Sense majoria per a «'+list[s.rejected].titol+'». Canvieu el pla o una condició. Si torna a fallar, ajorneu les obres.'):'')+
- hint(me?(s.size===1?'Obre dos plans i compara què et quedarà. Decideix quin compromís pots complir.':'Escolta una altra proposta i obre el pla que vulguis votar. Revisa les condicions abans de confirmar-lo.'):'Compara els plans i defensa el teu. '+nameOf(chair(s))+' enviarà la proposta a votació.')+
+ const info=s.r<3?'<p class="feedback45"><b>'+(a.correct?'La predicció encaixa.':'Reviseu la predicció de '+a.options[a.value]+'.')+'</b> '+a.why+' Cas calculat · '+['4 unitats netes','tren','bombes de calor'][s.r]+'.</p>':
+  invitations(e)+(list.some(o=>o.fons)?note(s.provaOK?'El fons paga 1 punt si signeu amb les dues xarxes.':'El fons no pot validar les proves. Busqueu un acord que pugueu pagar.'):'')+'<details><summary>'+(s.provaOK?'Projecte justificat amb dades':'Reviseu les proves abans de votar')+'</summary>'+[0,1,2].map(i=>'<p>'+forecastTest(s,i).why+'</p>').join('')+'</details>'
+ return k((s.rejected!==null?'Esmena · ':'Negociació · ')+who(chair(s)))+'<h1>'+m.pregunta+'</h1>'+(s.rejected===null?'<p class="fil">'+Consell.reunio(e)+'</p>':'')+info+
+ (s.rejected!==null?note('Sense majoria per a «'+list[s.rejected].titol+'». Ara '+nameOf(chair(s))+' pot canviar el pla o una condició. '+Consell.rebuig(e)):'')+
+ hint(me?(s.size===1?'Obre dos plans. Quin compromís pots complir?':'Escolta l’equip. Obre un pla i revisa les condicions.'):'Defensa el teu pla. '+nameOf(chair(s))+' proposarà l’acord.')+
  (s.r===2?note('El 2045, per protegir cada zona pendent caldran 3 punts. A les obres d’energia cal sumar-hi també qualsevol ampliació de la xarxa.'):'')+
  '<div class="plans45">'+cards+'</div>'+sources(e)
 }
@@ -2563,17 +2661,17 @@ function votePanel(){
  return k((s.rejected!==null?'Esmena':'Proposta')+' · '+who(chair(s)))+'<h1>'+o.titol+'</h1><b>'+variant(o)+'</b>'+costs(o)+
  marks(local?s.votes.map(x=>x!==null):s.received)+
  (sent?hint('Vot registrat. Les paperetes es comptaran quan hagi votat tothom.'):
- hint((local?'Passa la pantalla a '+nameOf(role)+'. ':'')+'Calen '+maj(s)+' vots a favor. Pensa en el teu mandat i en els altres països.')+
+ hint((local?'Passa la pantalla a '+nameOf(role)+'. ':'')+'Calen '+maj(s)+' vots a favor. '+(s.rejected!==null?Consell.rebuig(s.e):'Podeu canviar el pla si falla el vot.'))+
  (local&&!openCard?btn('reveal','Obre la papereta de '+nameOf(role),'primary space'):
  '<div class="actions">'+btn('yes','Hi voto a favor')+btn('no',s.rejected===null?'Hi voto en contra':'Rebutjo l’esmena','alt')+'</div>'))
 }
 function defensePanel(e){
  const t=defenseTest(s), me=role===s.item%s.size
- return k('Defensa del Consell · '+(s.item+1)+' / 4 · '+who(s.item%s.size))+'<h1>'+t.ask+'</h1>'+
+ return k('Defensa del Consell · '+(s.item+1)+' / 4 · '+who(s.item%s.size))+Consell.resposta(e,s.item)+'<h1>'+t.ask+'</h1>'+
  (s.item===0?'<p>El 2035 vau predir '+s.answers[1].options[s.answers[1].value]+' per al pla del tren. El Consell va triar «'+e.actes[1].titol+'». Què va passar realment?</p>':'')+
  '<div class="actions">'+btn('log','Consulta l’acta i les dades','alt')+'</div>'+
  (s.errors?note('Teniu un segon intent. '+t.why):'')+
- hint(me?'Explica el raonament als altres. Confirma la resposta quan hi estigueu d’acord.':'Comparteix el teu raonament amb '+nameOf(s.item%s.size)+'. Ara li toca respondre.')+
+ hint(me?'Explica la tria abans de confirmar-la.':'Ajuda '+nameOf(s.item%s.size)+' a justificar la resposta.')+
  (t.nums?'<div class="inputs45"><label>Consum<input type="number" min="0" max="10" id="consum" '+(me?'':'disabled')+'></label><label>Producció neta<input type="number" min="0" max="10" id="oferta" '+(me?'':'disabled')+'></label></div>'+(me?btn('calculate','Comprova les dues dades'):''):answers(t,me,'proof'))
 }
 function endView(top=true){
@@ -2582,7 +2680,7 @@ function endView(top=true){
  const detail=s.defenses.some(p=>!p.correct)?'<details><summary>Què havíem de revisar en la defensa?</summary>'+[0,1,2,3].filter(i=>s.defenses.some(d=>d.i===i&&!d.correct)).map(i=>'<p><b>'+defenseTest(s,i).ask+'</b></p><p>'+defenseTest(s,i).why+(i===0?' Les dades eren '+defenseTest(s,i).nums.join(' i ')+'.':'')+'</p>').join('')+'</details>':''
  show('<div id="informe">'+Informe.html({...e,mentor:s.mentors[role]},zone,period)+'</div>'+detail+'<section id="ob-arxiu" aria-label="Arxiu dels observatoris">'+Observatoris.arxiuHTML()+'</section>'+
  '<div class="actions">'+btn('log','Acta dels quatre torns','alt')+btn('restart','Torna a jugar')+closeControl()+'</div>'+
- '<section id="mon2050" class="grid finale45"><div>'+k('Laboratori de futurs · Fora de la puntuació')+'<h2>Observatori de Tristaina · Dos geners possibles</h2><p>Tria un escenari mundial per comparar hiverns. Els vots del Consell no determinen el clima mundial.</p><div class="actions">'+
+ '<section id="mon2050" class="grid finale45"><div>'+k('Laboratori de futurs · Fora de la puntuació')+'<h2>Observatori de Tristaina · Dos geners possibles</h2><p>A Ordino es pregunten si encara pot nevar molt en un món més càlid. Tria un escenari mundial i compara-hi dos geners. El Consell tot sol no decideix el clima.</p><div class="actions">'+
  worlds.map((w,i)=>btn('world-'+i,w.label,'mini','aria-pressed="'+(i===(selected??0))+'"')).join('')+'</div>'+forecast(selected??0)+
  '<p>En aquests exemples inventats sempre precipiten 8 fitxes d’aigua. Canvia la part que cau en forma de neu. Les xifres de neu no són projeccions de l’IPCC.</p></div>'+
  '<aside><h3>'+(weather?'Un altre gener més fred':'Un gener possible')+'</h3><canvas class="covercanvas" id="valley" width="400" height="204" aria-label="Vall simulada amb '+snow+' fitxes de neu de 8"></canvas>'+
@@ -2595,7 +2693,7 @@ function render(top=true){
  if(stage!==newStage){stage=newStage;pick=null;openCard=false;looked=new Set()}
  $('where').textContent=(local?(s.size===1?'En solitari':'Equip de '+s.size):'Sala '+ticket.code+' · '+nameOf(role))+' · Butlletí '+'ABCD'[s.cas]
  if(!local&&(!connected.length||!connected.every(Boolean))){
-  show('<section class="fitxaRuta">'+k('Sala de '+s.size+' · '+flagName(role))+'<h1>Codi de sala · '+esc(ticket.code)+'</h1>'+marks(connected)+hint('Comparteix el codi amb el teu equip. Quan s’hagi connectat tothom, triareu els assessors.')+versio()+'</section>',top)
+  show('<section class="fitxaRuta">'+k('Sala de '+s.size+' · '+flagName(role))+'<h1>Codi de sala · '+esc(ticket.code)+'</h1>'+marks(connected)+hint('Queden cadires buides. Passa el codi a l’equip. Quan hi sigueu tots, triareu els assessors.')+versio()+'</section>',top)
   return
  }
  if(s.phase==='mentor'){show(mentors()+versio(),top);return}
