@@ -1,9 +1,10 @@
 // The film reuses the simulator's galaxies, wave, ruler and physical time.
-// Only playback time is scripted. The middle shot holds the image for reading.
+// Piu's captions appear before the corresponding movement and stay in place.
 window.echoFilm = (() => {
   const el = id => document.getElementById(id);
   const progress = el('film-progress');
-  const duration = progress.max;
+  const {start, freeze, cue, resume, duration} = window.echoProgressData.filmTiming;
+  progress.max = duration;
   const pause = el('film-pause');
   let active = false;
   let paused = false;
@@ -15,11 +16,11 @@ window.echoFilm = (() => {
   let finish;
 
   function render() {
-    const scene = elapsed < 6 ? 0 : elapsed < 10 ? 1 : elapsed < duration ? 2 : 3;
+    const scene = elapsed < freeze ? 0 : elapsed < cue ? 1 : elapsed < duration ? 2 : 3;
     freezeTime = scene === 0 ? null : stop;
-    time = scene === 0 ? stop * elapsed / 6
-      : scene === 1 ? stop
-      : scene === 2 ? stop + (arrivalTime() - stop) * (elapsed - 10) / (duration - 10)
+    time = elapsed < freeze ? stop * Math.max(0, elapsed - start) / (freeze - start)
+      : elapsed < resume ? stop
+      : elapsed < duration ? stop + (arrivalTime() - stop) * (elapsed - resume) / (duration - resume)
       : arrivalTime();
     draw();
     progress.value = elapsed;
@@ -27,10 +28,10 @@ window.echoFilm = (() => {
     shot = scene;
     const nm = frozenWavelength();
     const captions = [
-      ['L’Univers est en expansion', 'La lumière part à ' + initialNm + ' nm. Pendant son voyage, l’espace grandit et les deux crêtes s’écartent.'],
-      ['Arrêt sur image', 'Dans ce modèle, l’expansion s’arrête ici. La règle indique ' + nm + ' nm.'],
-      ['La lumière continue son voyage', 'La petite onde avance vers nous. L’espace ne grandit plus et les crêtes gardent le même écart.'],
-      ['La lumière est arrivée', 'À l’arrêt de l’expansion, on lisait ' + nm + ' nm. À l’arrivée, on lit encore ' + nm + ' nm. Le voyage seul n’a pas étiré l’onde.']
+      ['L’Univers est en expansion', 'Regarde les deux crêtes. Elles vont s’écarter.'],
+      ['Arrêt sur image', 'Ici, l’expansion s’arrête. Le losange indique ' + nm + ' nm.'],
+      ['En haut, la lumière avance', 'En bas, le losange reste à ' + nm + ' nm.'],
+      ['La lumière est arrivée', 'Depuis l’arrêt de l’expansion, l’écart est resté à ' + nm + ' nm. C’est l’expansion qui a étiré l’onde.']
     ];
     el('film-phase').textContent = captions[scene][0];
     el('film-caption').textContent = captions[scene][1];
@@ -54,6 +55,10 @@ window.echoFilm = (() => {
     }
     if (elapsed < duration) frame = requestAnimationFrame(tick);
   }
+  function showFilm() {
+    if (active) el('experiment').scrollIntoView({block: 'start', behavior: 'instant'});
+  }
+  el('reading-dialog').addEventListener('close', showFilm);
   function open(reference, proof, savedTime, onFinish) {
     active = true;
     paused = false;
@@ -74,7 +79,7 @@ window.echoFilm = (() => {
     resize();
     render();
     el('film-title').focus({preventScroll: true});
-    el('experiment').scrollIntoView({block: 'start', behavior: 'instant'});
+    showFilm();
     if (elapsed < duration) frame = requestAnimationFrame(tick);
   }
   function close() {
@@ -90,7 +95,7 @@ window.echoFilm = (() => {
     if (elapsed === duration) {
       elapsed = 0;
       paused = false;
-      el('experiment').scrollIntoView({block: 'start'});
+      showFilm();
     } else paused = !paused;
     previous = shot = null;
     render();

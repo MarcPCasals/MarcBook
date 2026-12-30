@@ -81,10 +81,15 @@ test('Free flights do not replace the recorded proof, and the film resumes witho
   assert.equal(free.visits[1].initialNm,450);
   assert.deepEqual(free.evidence[1],trip);
   assert.equal(free.flights.length,2);
-  for (const [position, expected] of [[7.5,7.5],[15,15],[200,0]]) {
-    const view = {page:3,flight:{step:3,filmTime:position}};
+  for (const [position, duration, expected] of [
+    [0,undefined,0], [3,undefined,10], [7.5,undefined,17], [10,undefined,22],
+    [12.5,undefined,32], [15,undefined,36], [200,undefined,0],
+    [3,36,3], [17.5,36,17.5], [31.5,36,31.5], [36,36,36], [200,36,0]
+  ]) {
+    const view = {page:3,flight:{step:3,filmTime:position,filmDuration:duration}};
     const film = parseBackup(JSON.stringify(makeBackup({...free,view}))).game;
     assert.equal(film.view.flight.filmTime,expected);
+    assert.equal(film.view.flight.filmDuration,36);
     assert.equal(film.transferSubmitted[2],false);
     assert.equal(film.transferAnswers[2],'');
   }

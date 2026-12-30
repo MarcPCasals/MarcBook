@@ -387,7 +387,7 @@ function resize() {
 }
 window.echoFlightSnapshot = () => ({
   step, time, initialNm, initialDistance, freezeTime, stopReviewed,
-  ...(window.echoFilm.active() ? {filmTime: window.echoFilm.elapsed()} : {}),
+  ...(window.echoFilm.active() ? {filmTime: window.echoFilm.elapsed(), filmDuration: window.echoProgressData.filmTiming.duration} : {}),
   pressed: targetPairs.map(item => get(item.target).getAttribute('aria-pressed') === 'true'),
   guideExpanded: get('drawing-help').open,
   wordsExpanded: get('stage-words').open,

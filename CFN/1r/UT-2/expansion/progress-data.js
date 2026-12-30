@@ -3,6 +3,8 @@
   const format = 'marcbook-operation-echo';
   const levels = ['guided', 'normal', 'challenge'];
   const colours = [420, 450, 530, 580, 610, 650];
+  // Seconds on the film's timeline, independent of the simulated journey.
+  const filmTiming = Object.freeze({start: 6, freeze: 14, cue: 22, resume: 28, duration: 36});
   const object = value => value && typeof value === 'object' && !Array.isArray(value);
   const text = (value, limit = 1600) => typeof value === 'string' ? value.slice(0, limit) : '';
   const pairs = (value, width = 2) => Array.isArray(value) ? value.slice(0, 30).filter(row => Array.isArray(row) && row.length === width && row.every(item => typeof item === 'string')).map(row => row.map(item => text(item, 128))) : [];
@@ -18,10 +20,21 @@
       vocabularyOpen: value.vocabularyOpen === true, answers: pairs(value.answers), feedback: text(value.feedback),
       feedbackTarget: text(value.feedbackTarget, 80), feedbackLabel: text(value.feedbackLabel, 100)};
   }
+  function filmPosition(value) {
+    const {start, freeze, cue, resume, duration} = filmTiming;
+    if (value.filmDuration === duration) return number(value.filmTime, 0, duration);
+    // Saves from the 15-second film used shots of 6, 4 and 5 seconds.
+    // Keep the same position of the wave when resuming an old journey.
+    const t = number(value.filmTime, 0, 15);
+    if (!t) return 0;
+    if (t < 6) return start + t / 6 * (freeze - start);
+    if (t <= 10) return freeze + (t - 6) / 4 * (cue - freeze);
+    return resume + (t - 10) / 5 * (duration - resume);
+  }
   function flight(value) {
     if (!object(value) || ![1, 2, 3].includes(value.step)) return null;
     return {step: value.step, initialNm: colours.includes(value.initialNm) ? value.initialNm : 450,
-      filmTime: value.step === 3 ? number(value.filmTime, 0, 15) : 0,
+      filmTime: value.step === 3 ? filmPosition(value) : 0, filmDuration: filmTiming.duration,
       initialDistance: [2, 3, 4].includes(value.initialDistance) ? value.initialDistance : 4,
       time: number(value.time, 0, 60), freezeTime: value.freezeTime === null ? null : number(value.freezeTime, 0, 60, null),
       stopReviewed: value.stopReviewed === true, pressed: [value.pressed?.[0] === true, value.pressed?.[1] === true],
@@ -83,7 +96,7 @@
     if (!object(saved) || saved.format !== format || saved.version !== 2) throw new Error('Ce fichier ne contient pas une partie d’Écho');
     return makeBackup(saved.game, saved.piu, saved.reading);
   }
-  const api = {normaliseGame, normaliseMessages, makeBackup, parseBackup};
+  const api = {normaliseGame, normaliseMessages, makeBackup, parseBackup, filmTiming};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.echoProgressData = api;
 })();

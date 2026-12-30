@@ -183,7 +183,33 @@ async function play(browser, level) {
       await visible('#' + id, false);
     }
     await find('#film-caption').filter({hasText: /\S/}).waitFor();
-    await find('#film-next').waitFor({timeout: 26000});
+    const duration = await find('#film-progress').evaluate(el => el.max);
+    assert.equal(duration, 36);
+    async function shotAt(seconds) {
+      await page.waitForFunction(t => document.getElementById('film-progress').value >= t,
+        seconds, {timeout: 20000});
+      const caption = await find('#film-caption').boundingBox();
+      assert.ok(caption.y >= 0 && caption.y + caption.height <= viewport.height);
+      return {
+        light: await find('#space-light').getAttribute('transform'),
+        wave: await find('#reading').textContent(),
+        text: await find('#film-caption').innerText()
+      };
+    }
+    const start = await shotAt(1);
+    assert.deepEqual(await shotAt(5), start, 'Give time to read before departure');
+    const moving = await shotAt(10);
+    assert.equal(moving.text, start.text);
+    assert.notEqual(moving.wave, start.wave);
+    const stop = await shotAt(16);
+    const cue = await shotAt(24);
+    assert.notEqual(cue.text, stop.text);
+    assert.equal(cue.light, stop.light, 'Show the next caption before resuming');
+    const travelling = await shotAt(32);
+    assert.equal(travelling.text, cue.text);
+    assert.notEqual(travelling.light, stop.light);
+    assert.equal(travelling.wave, stop.wave);
+    await find('#film-next').waitFor();
     const stopped = (await find('#record-freeze').textContent()).trim();
     assert.match(stopped, /\d+\s*nm/);
     assert.equal((await find('#record-end').textContent()).trim(), stopped);
