@@ -29,13 +29,21 @@
     el('flight-log').hidden = page !== 2 || !rows.length;
     el('flight-rows').replaceChildren(...rows.map(row => {
       const tr = document.createElement('tr');
-      for (const label of [row.distance, row.start + ' nm', row.end + ' nm']) {
+      tr.insertCell().textContent = row.distance;
+      for (const nm of [row.start, row.end]) {
         const cell = tr.insertCell();
-        cell.textContent = label;
+        cell.textContent = nm + ' nm';
+        if (window.echoExploring()) {
+          const colour = document.createElement('small');
+          colour.textContent = nm > 700 ? 'infrarouge' : waveColor(nm).name;
+          cell.append(colour);
+        }
       }
       return tr;
     }));
-    el('flight-compare-tip').textContent = window.echoLevel() === 'challenge' && !window.echoHasComparison(initialNm)
+    el('flight-compare-tip').textContent = window.echoExploring()
+      ? 'Chaque ligne correspond à un essai différent. Pour voir l’effet de la distance, compare deux lignes avec la même couleur au départ.'
+      : window.echoLevel() === 'challenge' && !window.echoHasComparison(initialNm)
       ? 'Pour savoir ce que la distance change, refais le voyage avec la même couleur. Choisis une autre distance au départ.'
       : 'Les résultats de tes voyages restent dans ce tableau. Tu pourras les comparer si tu refais un essai avec une autre distance.';
   }
@@ -65,6 +73,8 @@
   };
   let page = 0;
   let practising = false;
+  // Practising saves the current flight separately from the completed assessment.
+  window.echoExploring = () => page === 2 && practising && game.transferChecks[1] && !window.isEchoFreeMode();
   let studentView = null;
   let restoring = false;
   window.echoRestoring = () => restoring;
@@ -84,6 +94,7 @@
     try {
       const saved = JSON.parse(json);
       game = window.echoProgressData.normaliseGame({...saved, level: saved.level || 'normal'});
+      if (game.transferOpen === 3) game.transferOpen = 0;
       initialDistance = game.settings.distance;
       initialNm = game.settings.color;
       el('initial-color').value = String(initialNm);
@@ -124,10 +135,10 @@
   document.addEventListener('echo-teacher-open', flushSave);
   window.addEventListener('pagehide', flushSave);
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); });
-  setInterval(() => { if (playing) flushSave(); }, 1000);
+  setInterval(() => { if (playing || window.echoFilm.running()) flushSave(); }, 1000);
   function canOpen(n) {
     return n >= 1 && n <= stations.length &&
-      (window.isEchoFreeMode() || (game.started && n <= game.evidence.length + 1 && game.transferChecks.slice(0, n - 1).every(Boolean)));
+      (window.isEchoFreeMode() || (game.started && n <= game.evidence.length + 1 && game.transferChecks.slice(0, Math.min(2, n - 1)).every(Boolean)));
   }
   function showIntro() {
     window.echoAnswers.clear(el('intro-retry'));
@@ -139,7 +150,7 @@
     el('intro-instruction').textContent = [
       'Salut, c’est Piu ! Cette nuit, on fait équipe. Si un mot souligné te pose problème, je peux t’aider en catalan. Essaie en cliquant sur « galaxie », puis ferme l’aide.',
       'Avant de commencer, mettons-nous d’accord sur notre mission. Après avoir lu la suite, choisis ce que nous cherchons à découvrir.',
-      game.chosen ? 'On est prêts ! Ouvre le plan de la mission pour voir comment nous allons organiser nos trois essais.' : 'Exactement ! Pour préparer la visite, nous allons avoir besoin de tes observations. Choisis le niveau qui te convient pour faire les essais.'
+      game.chosen ? 'On est prêts ! Ouvre le plan de la mission pour découvrir les deux essais, le film et le défi final.' : 'Exactement ! Pour préparer la visite, nous allons avoir besoin de tes observations. Choisis le niveau qui te convient pour faire les essais.'
     ][game.intro];
   }
   el('echo-brief').addEventListener('click', event => {
@@ -204,7 +215,8 @@
     if (next) el('echo-next-level').textContent = 'Commencer le niveau ' + levels[next];
     renderFlights();
     el('echo-reset').textContent = teacher ? 'Recommencer la démonstration' : 'Recommencer le jeu';
-    el('echo-lab').hidden = el('missions').hidden = page < 1 || page > 3;
+    el('echo-lab').hidden = page < 1 || page > 3;
+    el('missions').hidden = el('echo-lab').hidden || (page === 3 && !free) || window.echoExploring();
     el('distance-game').hidden = page !== 4;
     for (const [index, button] of stations.entries()) {
       const n = index + 1;
@@ -217,7 +229,7 @@
       if (button.disabled) status = 'Fermée';
       if (!free && !game.started && n === 1) status = 'Départ';
       if (page === n) status = 'En cours';
-      if (passed) status = n === 4 ? 'Écho trouvée' : game.transferChecks[n - 1] ? 'Réussie' : 'Nouveau cas à vérifier';
+      if (passed) status = n === 4 ? 'Écho trouvée' : n === 3 ? 'Film vu' : game.transferChecks[n - 1] ? 'Réussie' : 'Nouveau cas à vérifier';
       button.querySelector('small').textContent = status;
     }
     el('echo-count').textContent = 'Dossier · ' + count + '/3 preuves';
@@ -246,12 +258,13 @@
   }
   function open(n, announce = '', focus = true, resume = null) {
     if (n !== 0 && !canOpen(n)) return;
+    window.echoFilm.close();
     window.hideEchoTransfer?.();
     page = n;
     if (studying && !window.isEchoTeacherMode()) {
       try { sessionStorage.setItem(studyPageKey, String(n)); } catch { /* Navigation also works without storage. */ }
     }
-    practising = resume?.practising ?? false;
+    practising = resume?.practising ?? (n === 2 && !window.isEchoFreeMode() && game.transferChecks[1]);
     stopClock();
     el('space-extension').open = false;
     el('echo-journal').open = resume?.journalOpen ?? false;
@@ -261,9 +274,17 @@
     if (n === 4) {
       window.openDistanceGame({completed: !window.isEchoFreeMode() && game.complete, review: resume?.review === true});
       guideNotebook();
+    } else if (n === 3 && !window.isEchoFreeMode()) {
+      practising = false;
+      const saved = game.view?.page === 3 ? game.view.flight : game.visits[2];
+      window.echoFilm.open(game.evidence[1], game.evidence[2], saved?.filmTime, proof => {
+        if (game.evidence.length === 2) game.evidence.push(proof);
+        refreshRoute();
+        flushSave();
+      });
     } else if (n > 0) {
       if (resume?.flight) resume.flight();
-      else if (!window.isEchoFreeMode() && game.visits[n - 1]) window.restoreEchoFlight(game.visits[n - 1]);
+      else if (!window.isEchoFreeMode() && !window.echoExploring() && game.visits[n - 1]) window.restoreEchoFlight(game.visits[n - 1]);
       else selectStep(n);
       if (focus) el('step-title').focus({preventScroll: true});
     }
@@ -275,6 +296,9 @@
     }
     flushSave();
   }
+  el('film-next').addEventListener('click', () => {
+    if (page === 3 && canOpen(4)) open(4);
+  });
   const dialog = el('echo-reset-dialog');
   function enterStudy(n = 1, review = false) {
     if (!studyUnlocked || studying || window.isEchoTeacherMode()) return;
@@ -345,12 +369,21 @@
     el('step-title').focus();
   };
   window.continueEchoGame = () => {
+    if (page === 2 && !window.isEchoFreeMode() && game.transferChecks[1]) {
+      open(2);
+      return;
+    }
     if (!window.isEchoFreeMode() && page <= 3 && !game.transferChecks[page - 1]) {
       game.transferOpen = page;
       flushSave();
       window.showEchoTransfer(page);
     } else open(page + 1);
   };
+  function leaveExploration() {
+    if (window.echoExploring()) open(3);
+  }
+  el('explore-next').addEventListener('click', leaveExploration);
+  el('explore-finish').addEventListener('click', leaveExploration);
   window.passEchoStage = n => {
     if (page !== n) return;
     if (window.isEchoFreeMode()) {

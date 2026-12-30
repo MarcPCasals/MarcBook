@@ -135,7 +135,7 @@
       button.type = 'button';
       button.className = 'science-term';
       button.dataset.term = term;
-      const inActivity = node.parentElement.closest('#echo-workspace');
+      const inActivity = node.parentElement.closest('#echo-workspace:not(.watch-film)');
       button.setAttribute('aria-controls', inActivity ? 'prof-lexicon' : 'term-dialog');
       if (!inActivity) button.setAttribute('aria-haspopup', 'dialog');
       // Keep the counters' text unchanged; the visual reference is added in CSS.
@@ -223,7 +223,7 @@
     if (!button) return;
     source = button;
     const entry = words.get(button.dataset.term);
-    if (button.getAttribute('aria-controls') === 'prof-lexicon' && !el('echo-workspace').hidden) {
+    if (button.getAttribute('aria-controls') === 'prof-lexicon' && el('prof-virtuel').checkVisibility()) {
       pauseForLexicon();
       lexicon.open = true;
       const row = rows.get(button.dataset.term);

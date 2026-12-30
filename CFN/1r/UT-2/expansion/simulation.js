@@ -251,7 +251,7 @@ function updateControls() {
   const finished = time >= arrivalTime();
   const waiting = step === 3 && freezeTime === null && time >= predictionTime();
   const label = playing ? 'Pause' : 'Lire';
-  get('toggle').disabled = finished || waiting;
+  get('toggle').disabled = (finished && !window.echoExploring()) || waiting;
   get('teacher-arrival').hidden = !window.isEchoFreeMode();
   get('teacher-arrival').disabled = finished;
   get('toggle').setAttribute('aria-label', label);
@@ -265,16 +265,16 @@ function updateControls() {
     get('space-extension').dataset.arrivalCells = 2 * initialDistance / referenceDistance * positionAt(time).scale;
     window.recordEchoFlight(initialDistance, initialNm, nm);
   }
-  const needsComparison = step === 2 && finished && !window.isEchoFreeMode()
+  const needsComparison = step === 2 && finished && !window.isEchoFreeMode() && !window.echoExploring()
     && window.echoLevel() === 'challenge' && !window.echoHasComparison(initialNm);
   const canInspectArrival = window.isEchoFreeMode() || window.echoArrivalObserved?.();
-  get('point-space').hidden = step !== 2 || !finished || needsComparison || !canInspectArrival;
+  get('point-space').hidden = step !== 2 || !finished || needsComparison || !canInspectArrival || window.echoExploring();
   get('point-wave').hidden = get('point-space').hidden || (window.echoFirstVisit(step) &&
     window.echoLevel() !== 'challenge' && get('point-space').getAttribute('aria-pressed') !== 'true');
-  get('space-extension').hidden = !(step === 2 && finished);
+  get('space-extension').hidden = !(step === 2 && finished) || window.echoExploring();
   if (step === 1 && finished) {
     get('result').textContent = `À l’arrivée, l’écart entre les crêtes est de ${nm} nm.`;
-  } else if (step === 2 && finished) {
+  } else if (step === 2 && finished && !window.echoExploring()) {
     get('result').textContent = needsComparison ? 'Mesure gardée. Garde cette couleur et change la distance de départ.'
       : pointsFound() ? 'Les deux zones sont trouvées. Passe aux questions.' : 'Touche la zone en pointillés dans chaque dessin. Au clavier, utilise Tab puis Entrée.';
   } else if (step === 3 && freezeTime !== null) {
@@ -373,16 +373,26 @@ function selectStep(next, restoring = false) {
   }
 }
 function resize() {
-  waveWidth = get('wave').getBoundingClientRect().width;
+  const wave = get('wave');
+  const rect = wave.getBoundingClientRect();
+  // Scale both axes together so the entire ruler fits under the wave on short screens.
+  if (window.echoFilm.active() && rect.height) {
+    waveWidth = rect.width * 247 / rect.height;
+    wave.setAttribute('viewBox', '0 0 ' + waveWidth + ' 247');
+  } else {
+    waveWidth = rect.width;
+    wave.removeAttribute('viewBox');
+  }
   draw();
 }
 window.echoFlightSnapshot = () => ({
   step, time, initialNm, initialDistance, freezeTime, stopReviewed,
+  ...(window.echoFilm.active() ? {filmTime: window.echoFilm.elapsed()} : {}),
   pressed: targetPairs.map(item => get(item.target).getAttribute('aria-pressed') === 'true'),
   guideExpanded: get('drawing-help').open,
   wordsExpanded: get('stage-words').open,
   extensionOpen: get('space-extension').open,
-  mission: window.echoMissionSnapshot(), review: window.echoReviewSnapshot()
+  mission: window.echoFilm.active() ? null : window.echoMissionSnapshot(), review: window.echoReviewSnapshot()
 });
 window.restoreEchoFlight = saved => {
   if (!saved || ![1, 2, 3].includes(saved.step)) return;
@@ -433,7 +443,10 @@ get('initial-distance').addEventListener('change', event => {
 get('restart').addEventListener('click', window.replayEchoStage);
 get('toggle').addEventListener('click', () => {
   if (playing) pause();
-  else play();
+  else {
+    if (window.echoExploring() && time >= arrivalTime()) selectStep(2);
+    play();
+  }
 });
 get('freeze').addEventListener('click', () => {
   const guided = !window.isEchoFreeMode();

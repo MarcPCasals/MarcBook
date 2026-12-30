@@ -129,7 +129,8 @@
     window.recordEchoTransfer(active, selected.value, passed);
     if (!passed) { explain(trial, selected); return; }
     window.echoAnswers.clear(get('feedback'));
-    window.echoAnswers.correct(trial.success, active === 3 ? 'Ouvrir le défi d’Écho' : 'Passer à l’étape ' + (active + 1), () => {
+    const label = active === 2 ? 'Découvrir les essais libres' : active === 3 ? 'Ouvrir le défi d’Écho' : 'Passer à l’étape 2';
+    window.echoAnswers.correct(trial.success, label, () => {
       window.hideEchoTransfer();
       window.continueEchoGame();
     });

@@ -57,8 +57,9 @@ async function play(browser, level) {
     assert.ok(await find('.prof-bubble.prof').last().locator('.prof-read svg').isVisible());
   }
 
+  const waitForArrival = () => find('#status').filter({hasText: 'Lumière arrivée'}).waitFor({timeout: 25000});
   async function arrive() {
-    await find('#status').filter({hasText: 'Lumière arrivée'}).waitFor({timeout: 25000});
+    await waitForArrival();
     await read('#space-figure', /J’ai terminé mon observation/);
     await visible('#missions', false);
     await click('#mission-observation-ready');
@@ -77,19 +78,64 @@ async function play(browser, level) {
     await click('#mission-check');
     await read('#mission-questions > li:not([hidden]):not(.answered)');
   }
-  async function model(n) {
-    await read(n === 1 ? null : '#mission-context', [/Le contexte apparaîtra/, /deuxième/, /arrêter l’expansion/][n - 1]);
+  async function changeSettings(color, distance) {
+    for (const [selector, value] of [['#initial-color', color], ['#initial-distance', distance]]) {
+      await visible(selector);
+      assert.ok(await find(selector).isEnabled());
+      await find(selector).selectOption(String(value));
+      assert.equal(await find(selector).inputValue(), String(value));
+      assert.equal(await receipt.count(), 0);
+      await visible('#prof-typing', false);
+    }
+    await measure(color, color / 225);
+  }
+  async function explore() {
+    await read('#settings', /Lire/);
+    await visible('#flight-controls #explore-next');
+    await visible('#missions', false);
+    const proofs = await find('#echo-evidence li').allTextContents();
+    assert.equal(proofs.length, 2);
+    if (!easy) {
+      const trace = await find('.prof-bubble.prof p').allTextContents();
+      const flights = await find('#flight-rows tr').count();
+      await changeSettings(610, 4);
+      await click('#toggle');
+      await waitForArrival();
+      await measure(915, 915 / 225);
+      await visible('#missions', false);
+      await visible('#mission-observation-ready', false);
+      await visible('#point-space', false);
+      await visible('#point-wave', false);
+      await visible('#prof-typing', false);
+      if (!hard) await page.reload();
+      await visible('#flight-log');
+      assert.equal(await find('#flight-rows tr').count(), flights + 1);
+      await click('#explore-results');
+      assert.deepEqual(await find('#flight-rows tr').last().locator('td').allInnerTexts(), ['4', '610 nm\norange', '915 nm\ninfrarouge']);
+      assert.deepEqual(await find('#echo-evidence li').allTextContents(), proofs);
+      assert.deepEqual(await find('.prof-bubble.prof p').allTextContents(), trace);
+      assert.equal(await receipt.count(), 0);
+      await visible('#prof-typing', false);
+      assert.ok(await find('#initial-color').isEnabled());
+      assert.ok(await find('#initial-distance').isEnabled());
+    }
+    // Free flights are optional, including at the easiest level.
+    await click(hard ? '#explore-finish' : '#explore-next');
+  }
+  async function prepare(n) {
+    await read(n === 1 ? null : '#mission-context', n === 1 ? /Le contexte apparaîtra/ : /deuxième/);
     await visible('#prediction', false);
     await click('#mission-context-ready');
     await visible('#mission-question', false);
     await read(null, /Mon idée/);
     await visible('#mission-question');
     await choose('mission-guess', 'unsure');
-    await read('#space-figure', /J’ai regardé les deux dessins/);
+    await read(n === 1 ? '#space-figure' : '#settings', /J’ai regardé les deux dessins/);
+    await visible('#space-figure');
     await visible('#wave-figure');
     await visible('#toggle', false);
     assert.equal(await find('#prediction').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(228, 226, 230)');
-    if (n < 3) await measure(450, 2);
+    await measure(450, 2);
     if (n === 1) {
       await visible('#initial-color', false);
       await visible('#initial-distance', false);
@@ -114,6 +160,13 @@ async function play(browser, level) {
       assert.deepEqual(await find('.prof-bubble p').allTextContents(), history);
       assert.equal(await receipt.count(), hard ? 1 : 0);
       if (hard) await receipt.click();
+    } else {
+      const intro = await find('.prof-bubble.prof').last().innerText();
+      assert.match(intro, /Couleur au départ/i);
+      assert.match(intro, /Distance au départ/i);
+      await changeSettings(580, 3);
+      await changeSettings(450, 4);
+      assert.ok(await find('input[name="mission-guess"][value="unsure"]').isChecked());
     }
     await click('#mission-observation-ready');
     if (!hard) {
@@ -121,25 +174,34 @@ async function play(browser, level) {
       await read(mark);
       await click(mark);
     }
+  }
+  async function watchFilm() {
+    // No receipt or student action should be required to start or finish the example.
+    await find('#echo-film').waitFor();
+    await visible('#film-next', false);
+    for (const id of ['missions', 'mission-context-ready', 'prediction', 'flight-controls', 'settings', 'mission-observation-ready']) {
+      await visible('#' + id, false);
+    }
+    await find('#film-caption').filter({hasText: /\S/}).waitFor();
+    await find('#film-next').waitFor({timeout: 26000});
+    const stopped = (await find('#record-freeze').textContent()).trim();
+    assert.match(stopped, /\d+\s*nm/);
+    assert.equal((await find('#record-end').textContent()).trim(), stopped);
+    assert.equal(await receipt.count(), 0);
+    await visible('#prof-typing', false);
+    await visible('#missions', false);
+    assert.equal(await find('#echo-evidence li').count(), 3);
+    await click('#film-next');
+    console.log(level, 'model 3 automatic example OK');
+  }
+  async function model(n) {
+    if (n === 3) return watchFilm();
+    await prepare(n);
     await read('#toggle', /Lire/);
     assert.ok((await find('#second').boundingBox()).y < viewport.height, 'Crests below the launch screen');
     await click('#toggle');
-    let stopped;
-    if (n === 3) {
-      if (easy) {
-        await read('#freeze', /Arrêter l’expansion/);
-        await click('#prof-action');
-        assert.equal(await page.evaluate(() => document.activeElement.id), 'freeze');
-      }
-      await click('#freeze');
-      await read('#reading', /animation est en pause/);
-      await visible('#freeze.prof-target', false);
-      stopped = await find('#reading').innerText();
-      await click('#toggle');
-    }
     await arrive();
     if (n === 1) await measure(450, 2);
-    if (n === 3) assert.equal(await find('#reading').innerText(), stopped);
     if (n === 2) {
       await measure(675, 3);
       if (hard) {
@@ -157,13 +219,6 @@ async function play(browser, level) {
         await click(target);
       }
     }
-    if (n === 3) {
-      await read('#stop-record');
-      await find('.stop-answers button').first().click();
-      await success();
-      await find('.stop-answers button').last().click();
-      await success();
-    }
     await read('#mission-evidence');
     if (n === 2) {
       await visible('#cell-comparison');
@@ -177,16 +232,11 @@ async function play(browser, level) {
       await choose('mission-cell-width', 'same');
       await answerNext();
     }
-    if (n === 3) {
-      assert.doesNotMatch(await find('#mission-vocabulary').textContent(), /la galaxie la plus éloignée/);
-      await choose('relation', 'far');
-    } else {
-      const nm = (await find('#reading').innerText()).match(/\d+/)[0];
-      assert.ok((await find('#mission-reading-reference').innerText()).includes('À l’arrivée · ' + nm + ' nm'));
-      await find('#mission-nm').fill(nm);
-    }
+    const nm = (await find('#reading').innerText()).match(/\d+/)[0];
+    assert.ok((await find('#mission-reading-reference').innerText()).includes('À l’arrivée · ' + nm + ' nm'));
+    await find('#mission-nm').fill(nm);
     await answerNext();
-    await choose('mission-proof', ['stationary-gap', 'visible', 'calibration'][n - 1]);
+    await choose('mission-proof', n === 1 ? 'stationary-gap' : 'visible');
     await click('#mission-check');
     await read('#mission-proof-card');
     await click('#mission-continue');
@@ -197,6 +247,7 @@ async function play(browser, level) {
     await choose('transfer-answer', n === 2 ? 'yes' : 'no');
     await click('#transfer-check-button');
     await success();
+    if (n === 2) await explore();
     console.log(level, 'model', n, 'OK');
   }
 
@@ -254,6 +305,8 @@ async function play(browser, level) {
     await read('#echo-report-title');
     await click('[data-step="3"]');
     await read('#step-title', /Modèle 3/);
+    await visible('#echo-film', false);
+    await visible('#flight-controls');
     assert.deepEqual(errors, []);
     console.log(level, messages.size, 'unique automatic messages, final challenge, notebook and study OK');
   } finally {

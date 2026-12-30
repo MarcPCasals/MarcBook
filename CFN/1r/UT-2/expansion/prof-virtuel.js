@@ -459,6 +459,12 @@
       phase = '';
       notebookStatus = '';
       seen.clear();
+      // A saved instruction for the former interactive third task no longer applies.
+      if (next === 3 && !window.isEchoFreeMode() && messages.some(message => message.unread)) {
+        messages = messages.filter(message => !message.unread);
+        displayHistory();
+        save();
+      }
       entryReady = next > 0 && next < 4;
       watchFeedback();
       get('prof-context').textContent = teacher ? 'Démonstration' : next === 4 ? 'Le défi d’Écho' : 'Étape ' + next + ' sur 3';
@@ -630,7 +636,7 @@
         ['Dans ton cahier, recopie les deux titres côte à côte (450 nm et 675 nm). Dessine deux crêtes sous chaque titre.\nRelie les crêtes par une flèche sur chaque dessin. Écris « longueur d’onde » dessous, puis coche la case à l’écran.', 'Voir les dessins à faire', '#echo-notebook-title']
       ];
       const hints = [
-        'Repense aux essais. Que devenait la séparation entre les crêtes quand l’espace grandissait ? Compare avec l’essai où tu as arrêté l’expansion.',
+        'Repense aux essais. Que devenait la séparation entre les crêtes quand l’espace grandissait ? Repense au film où l’expansion s’est arrêtée.',
         'Lis la colonne « Mesure à l’arrivée ». Cherche la valeur juste plus petite que 675 nm. Coche sa galaxie. Puis cherche la valeur juste plus grande et coche aussi sa galaxie.',
         'Lis la colonne « Distance ». Écris uniquement les nombres dans les cases « Petite valeur » et « Grande valeur ».',
         'Dessine deux crêtes. Sur le second dessin, espace-les davantage. Ajoute les flèches, puis coche la case sur ton écran.'

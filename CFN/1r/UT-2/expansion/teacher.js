@@ -31,6 +31,7 @@
       </div>
       <p id="teacher-error" role="status"></p>
     </form>
+    <p id="teacher-film" hidden>À l’étape 3, les élèves regardent un film commenté sans questions. En mode enseignant et en mode étude, le modèle reste manipulable. Les questions de cette étape peuvent servir au débat en classe.</p>
     <div id="teacher-content" hidden></div>`;
   document.body.append(dialog);
   const el = id => dialog.querySelector('#teacher-' + id);
@@ -44,6 +45,7 @@
   function updateMode(sheet) {
     answerSheet = sheet;
     const active = window.isEchoTeacherMode();
+    el('film').hidden = !active;
     modeStatus.textContent = active ? 'Mode enseignant' : '';
     opener.textContent = active ? 'Voir les réponses' : 'Espace enseignant';
     exit.hidden = !active;

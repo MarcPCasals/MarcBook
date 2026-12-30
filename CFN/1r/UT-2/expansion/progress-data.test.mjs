@@ -69,6 +69,26 @@ test('Older games keep access to the stages and notebook work they had already r
   assert.deepEqual(normaliseGame({...base(),evidence,view:{page:1}}).transferChecks,[true,true,false]);
   assert.equal(normaliseGame({...base(),evidence,complete:true,notebook:{drawings:true,transfer:true}}).notebookVerified,true);
 });
+test('Free flights do not replace the recorded proof, and the film resumes without a quiz answer', () => {
+  const trip = {start:450, end:675, distance:4};
+  const game = {...base(), evidence:[{start:450, end:450, distance:4}, trip],
+    transferChecks:[true,true,false], flights:[trip, {start:610,end:915,distance:4}],
+    visits:[null, {step:2, initialNm:450, initialDistance:4, time:18}],
+    view:{page:2, practising:true, flight:{step:2, initialNm:610, initialDistance:4, time:18}}};
+  const free = parseBackup(JSON.stringify(makeBackup(game))).game;
+  assert.equal(free.view.practising,true);
+  assert.equal(free.view.flight.initialNm,610);
+  assert.equal(free.visits[1].initialNm,450);
+  assert.deepEqual(free.evidence[1],trip);
+  assert.equal(free.flights.length,2);
+  for (const [position, expected] of [[7.5,7.5],[15,15],[200,0]]) {
+    const view = {page:3,flight:{step:3,filmTime:position}};
+    const film = parseBackup(JSON.stringify(makeBackup({...free,view}))).game;
+    assert.equal(film.view.flight.filmTime,expected);
+    assert.equal(film.transferSubmitted[2],false);
+    assert.equal(film.transferAnswers[2],'');
+  }
+});
 test('The pupil resumes at the context, drawing or arrival observation checkpoint they reached', () => {
   for (const flags of [
     {contextRead: false, drawingsRead: false, arrivalObserved: false},

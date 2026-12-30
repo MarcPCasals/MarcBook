@@ -21,6 +21,7 @@
   function flight(value) {
     if (!object(value) || ![1, 2, 3].includes(value.step)) return null;
     return {step: value.step, initialNm: colours.includes(value.initialNm) ? value.initialNm : 450,
+      filmTime: value.step === 3 ? number(value.filmTime, 0, 15) : 0,
       initialDistance: [2, 3, 4].includes(value.initialDistance) ? value.initialDistance : 4,
       time: number(value.time, 0, 60), freezeTime: value.freezeTime === null ? null : number(value.freezeTime, 0, 60, null),
       stopReviewed: value.stopReviewed === true, pressed: [value.pressed?.[0] === true, value.pressed?.[1] === true],
