@@ -178,7 +178,7 @@ function describeSpaceCells(cases) {
       host.classList.toggle('space-ir', ir);
     }
     const signalName = ir ? 'Infrarouge · invisible à l’œil' : 'Onde lumineuse · ' + state.hue;
-    if (signal.textContent !== signalName) signal.textContent = signalName;
+    if (window.echoSpanish.text(signal) !== signalName) signal.textContent = signalName;
     const countText = describeSpaceCells(visibleCount);
     if (lastFactor !== currentFactor || previousIR !== ir || lastCount !== countText) {
       if (lastCount !== countText) count.textContent = countText;
@@ -219,7 +219,7 @@ function describeSpaceCells(cases) {
   function draw(cases) {
     ruler.style.setProperty('--rule-start', (1 - cases / 8) * 100 + '%');
     const text = describeSpaceCells(cases);
-    if (text !== count.textContent) count.textContent = text;
+    if (text !== window.echoSpanish.text(count)) count.textContent = text;
   }
   function showExtension() {
     cancelAnimationFrame(frame);

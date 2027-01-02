@@ -294,7 +294,7 @@
   function recordPrediction(input) {
     prediction = input.value;
     get('mission-prediction').querySelector('summary span').textContent = '(choix gardé)';
-    get('mission-recall').textContent = 'Mon idée de départ · ' + input.getAttribute('aria-label');
+    get('mission-recall').textContent = 'Mon idée de départ · ' + window.echoSpanish.original(input, 'aria-label');
   }
   get('mission-guesses').addEventListener('change', event => {
     if (!flight.atStart) return;
@@ -403,7 +403,7 @@
       get(id).disabled = fixedFirst || (comparing && id === 'initial-color') || reviewArrival || (state.playing && !window.isEchoFreeMode());
       const fixed = get('fixed-' + id);
       fixed.hidden = !fixedFirst;
-      fixed.textContent = get(id).selectedOptions[0].textContent;
+      fixed.textContent = window.echoSpanish.text(get(id).selectedOptions[0]);
     }
     get('mission-phase').textContent = context ? '1 sur 6 · Le contexte de notre essai'
       : needsIdea ? '2 sur 6 · Mon idée avant l’essai'
@@ -490,7 +490,7 @@
     const result = document.createElement('p');
     result.className = 'answer-valid';
     result.textContent = '✓ Très bien ! ' + [
-      'Entre A et B, tu as compté ' + get('cell-after').textContent,
+      'Entre A et B, tu as compté ' + window.echoSpanish.text(get('cell-after')),
       'Chaque case a gardé la même largeur.',
       'Avec la même couleur au départ, c’est la galaxie la plus éloignée qui donne la plus grande mesure à l’arrivée.',
       'La mesure à l’arrivée est bien de ' + state.nm + ' nm.'
@@ -567,7 +567,7 @@
     const label = transferPassed ? ['', 'Passer à l’étape 2', 'Découvrir les essais libres', 'Ouvrir le défi d’Écho'][n]
       : n === 1 ? 'Tester un départ en jaune' : 'Vérifier avec un autre cas';
     get('proof-name').textContent = 'Preuve ' + n + ' sur 3 · ' + trials[n].proofTitle;
-    get('proof-idea').textContent = get('mission-recall').textContent || comparison;
+    get('proof-idea').textContent = window.echoSpanish.text(get('mission-recall')) || comparison;
     get('proof-result').textContent = result;
     get('proof-next').textContent = !transferPassed ? [
       '',

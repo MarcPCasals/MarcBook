@@ -175,7 +175,7 @@ function draw() {
   drawWaveRuler(firstX, initialSpacing, spacing, nm);
   get('reading').firstChild.nodeValue = nm + ' ';
   get('pointer').style.left = (nm - 400) / 6 + '%';
-  if (get('hue').textContent !== color.name) get('hue').textContent = color.name;
+  if (window.echoSpanish.text(get('hue')) !== color.name) get('hue').textContent = color.name;
   const arrived = time >= arrivalTime();
   window.drawMeasurements({step, initialNm, nm, scale, freezeNm: frozenWavelength(), arrived, initialSpacing, firstX, runId});
   if (step === 2) positionTargets(firstX, spacing);

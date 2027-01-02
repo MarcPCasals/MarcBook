@@ -116,7 +116,7 @@
     game.version = 2;
     try {
       localStorage.setItem(key, JSON.stringify(game));
-      if (el('echo-save-status').textContent !== 'Progression enregistrée sur cet appareil.') el('echo-save-status').textContent = 'Progression enregistrée sur cet appareil.';
+      if (window.echoSpanish.text(el('echo-save-status')) !== 'Progression enregistrée sur cet appareil.') el('echo-save-status').textContent = 'Progression enregistrée sur cet appareil.';
     } catch {
       el('echo-save-status').textContent = 'Sauvegarde impossible ici. Télécharge ta partie avec « Ma sauvegarde ».';
     }
@@ -305,7 +305,7 @@
     studyView = {
       page, practising, color: initialNm, distance: initialDistance,
       journalOpen: el('echo-journal').open,
-      message: el('echo-transmission').textContent,
+      message: window.echoSpanish.text(el('echo-transmission')),
       flight: page > 0 && page < 4 ? window.captureEchoFlight() : null
     };
     flushSave();
@@ -342,7 +342,7 @@
       studentView = {
         page, practising, color: initialNm, distance: initialDistance,
         journalOpen: el('echo-journal').open,
-        message: el('echo-transmission').textContent,
+        message: window.echoSpanish.text(el('echo-transmission')),
         flight: page > 0 && page < 4 ? window.captureEchoFlight() : null
       };
       el('teacher-level').value = game.level;

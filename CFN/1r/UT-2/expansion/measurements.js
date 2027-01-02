@@ -58,7 +58,7 @@
   let reviewIndex = 0;
 
   function setText(element, value) {
-    if (element.textContent !== value) element.textContent = value;
+    if (window.echoSpanish.text(element) !== value) element.textContent = value;
   }
 
   function drawArrow(group, left, width, y) {

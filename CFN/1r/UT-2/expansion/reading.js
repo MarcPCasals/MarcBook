@@ -12,7 +12,6 @@
       row.dataset.word = key;
       const definition = document.createElement('dl');
       const term = entry.querySelector('dt').cloneNode(true);
-      term.lang = 'fr';
       const number = document.createElement('span');
       number.className = 'lexicon-number';
       number.textContent = row.value;
@@ -83,7 +82,7 @@
     apply();
     references = new Map(Array.isArray(saved?.references) ? saved.references.filter(pair => Array.isArray(pair) && words.has(pair[0]) && typeof pair[1] === 'string') : []);
     activeReferences.clear();
-    for (const button of document.querySelectorAll('.science-term')) button.replaceWith(button.textContent);
+    window.echoSpanish.removeLinks();
     linkTerms(document.querySelector('main'));
     saveReading();
   };
@@ -97,13 +96,31 @@
     dialog.showModal();
   });
 
+  const spanishForms = {
+    galaxie: 'galaxia|galaxias', expansion: 'expansión',
+    onde: 'onda|ondas|onda luminosa|ondas luminosas', crete: 'cresta|crestas',
+    longueur: 'longitud de onda|longitudes de onda', nm: 'nm|nanómetro|nanómetros',
+    ecart: 'separación|separaciones|distancia entre las crestas',
+    infrarouge: 'infrarrojo|infrarrojos|infrarroja|infrarrojas',
+    capteur: 'sensor|sensores', spectre: 'espectro|espectros',
+    raie: 'línea espectral|líneas espectrales', annee: 'año luz|años luz',
+    milliard: 'mil millones', decalage: 'desplazamiento hacia el rojo',
+    modele: 'modelo|modelos', losange: 'rombo|rombos'
+  };
   const forms = new Map();
-  for (const [key, entry] of words) {
-    for (const form of entry.dataset.forms.split('|')) forms.set(form, key);
+  let termPattern;
+  function refreshTerms() {
+    activeReferences.clear();
+    forms.clear();
+    for (const [key, entry] of words) {
+      const variants = document.documentElement.lang === 'es' ? spanishForms[key] : entry.dataset.forms;
+      for (const form of variants.split('|')) forms.set(form, key);
+    }
+    // Match the whole expression before looking for a word such as « onde ».
+    const variants = [...forms.keys()].sort((a, b) => b.length - a.length);
+    termPattern = new RegExp('(?<![\\p{L}\\p{N}])(?:' + variants.join('|') + ')(?![\\p{L}\\p{N}])', 'giu');
+    linkTerms(document.querySelector('main'));
   }
-  // Match the whole expression before looking for a word such as « onde ».
-  const variants = [...forms.keys()].sort((a, b) => b.length - a.length);
-  const termPattern = new RegExp('(?<![\\p{L}\\p{N}])(?:' + variants.join('|') + ')(?![\\p{L}\\p{N}])', 'giu');
   const excluded = 'button, a, label, select, summary, svg, dialog, nav, .word-help, [lang="ca"], .observation-figure, [hidden], details:not([open])';
   const termDialog = el('term-dialog');
   let source;
@@ -123,7 +140,7 @@
     const result = document.createDocumentFragment();
     const linked = new Set();
     for (const match of original.matchAll(termPattern)) {
-      const term = forms.get(match[0].toLocaleLowerCase('fr'));
+      const term = forms.get(match[0].toLowerCase());
       const place = referencePlace(node, term);
       const savedPlace = references.get(term);
       // The first glossary action must also work with word references from older backups.
@@ -140,7 +157,8 @@
       if (!inActivity) button.setAttribute('aria-haspopup', 'dialog');
       // Keep the counters' text unchanged; the visual reference is added in CSS.
       button.dataset.number = numbers.get(button.dataset.term);
-      button.setAttribute('aria-label', match[0] + ' · aide ' + button.dataset.number);
+      const help = document.documentElement.lang === 'es' ? ' · ayuda ' : ' · aide ';
+      button.setAttribute('aria-label', match[0] + help + button.dataset.number);
       button.textContent = match[0];
       references.set(term, place);
       activeReferences.set(term, button);
@@ -150,6 +168,7 @@
     }
     if (end) {
       result.append(original.slice(end));
+      window.echoSpanish.trackLinks(node, result);
       node.replaceWith(result);
       saveReading();
     }
@@ -162,7 +181,8 @@
     while (walker.nextNode()) nodes.push(walker.currentNode);
     nodes.forEach(linkText);
   }
-  linkTerms(document.querySelector('main'));
+  window.echoSpanish.start(refreshTerms);
+  refreshTerms();
   // Observe rewritten instructions and feedback, away from the animated SVG and counters.
   const observer = new MutationObserver(records => {
     for (const record of records) {

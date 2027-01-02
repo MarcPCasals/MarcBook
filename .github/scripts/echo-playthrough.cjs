@@ -1,8 +1,9 @@
-// Run with Playwright installed: node .github/scripts/echo-playthrough.cjs <simulator URL>
+// Run with Playwright installed: node .github/scripts/echo-playthrough.cjs <simulator URL> [fr|es]
 // Each level uses a fresh browser context. No teacher shortcuts or saved answers.
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
 const url = process.argv[2];
+const es = process.argv[3] === 'es';
 assert.ok(url, 'Pass the URL of the expansion simulator');
 
 async function play(browser, level) {
@@ -30,7 +31,7 @@ async function play(browser, level) {
     const badge = await find('#prof-unread').boundingBox();
     assert.ok(badge.y >= 0 && badge.y + badge.height <= viewport.height, 'Unread badge outside the viewport');
     await visible('#prof-typing', false);
-    if (await find('#prof-context').innerText() !== 'Mode étude · Accès libre') {
+    if (await find('#prof-context').innerText() !== (es ? 'Modo de estudio · Acceso libre' : 'Mode étude · Accès libre')) {
       assert.equal(await find('#prof-action').getAttribute('aria-disabled'), 'true');
     }
     const text = (await find('.prof-bubble.unread p').allTextContents()).join(' ');
@@ -57,10 +58,10 @@ async function play(browser, level) {
     assert.ok(await find('.prof-bubble.prof').last().locator('.prof-read svg').isVisible());
   }
 
-  const waitForArrival = () => find('#status').filter({hasText: 'Lumière arrivée'}).waitFor({timeout: 25000});
+  const waitForArrival = () => find('#status').filter({hasText: es ? 'La luz ha llegado' : 'Lumière arrivée'}).waitFor({timeout: 25000});
   async function arrive() {
     await waitForArrival();
-    await read('#space-figure', /J’ai terminé mon observation/);
+    await read('#space-figure', (es ? /He terminado de observar/ : /J’ai terminé mon observation/));
     await visible('#missions', false);
     await click('#mission-observation-ready');
   }
@@ -90,7 +91,7 @@ async function play(browser, level) {
     await measure(color, color / 225);
   }
   async function explore() {
-    await read('#settings', /Lire/);
+    await read('#settings', (es ? /Reproducir/ : /Lire/));
     await visible('#flight-controls #explore-next');
     await visible('#missions', false);
     const proofs = await find('#echo-evidence li').allTextContents();
@@ -111,7 +112,7 @@ async function play(browser, level) {
       await visible('#flight-log');
       assert.equal(await find('#flight-rows tr').count(), flights + 1);
       await click('#explore-results');
-      assert.deepEqual(await find('#flight-rows tr').last().locator('td').allInnerTexts(), ['4', '610 nm\norange', '915 nm\ninfrarouge']);
+      assert.deepEqual(await find('#flight-rows tr').last().locator('td').allInnerTexts(), es ? ['4', '610 nm\nnaranja', '915 nm\ninfrarrojo'] : ['4', '610 nm\norange', '915 nm\ninfrarouge']);
       assert.deepEqual(await find('#echo-evidence li').allTextContents(), proofs);
       assert.deepEqual(await find('.prof-bubble.prof p').allTextContents(), trace);
       assert.equal(await receipt.count(), 0);
@@ -123,14 +124,14 @@ async function play(browser, level) {
     await click(hard ? '#explore-finish' : '#explore-next');
   }
   async function prepare(n) {
-    await read(n === 1 ? null : '#mission-context', n === 1 ? /Le contexte apparaîtra/ : /deuxième/);
+    await read(n === 1 ? null : '#mission-context', n === 1 ? (es ? /aparecerá el contexto/ : /Le contexte apparaîtra/) : (es ? /segundo/ : /deuxième/));
     await visible('#prediction', false);
     await click('#mission-context-ready');
     await visible('#mission-question', false);
-    await read(null, /Mon idée/);
+    await read(null, (es ? /Mi idea/ : /Mon idée/));
     await visible('#mission-question');
     await choose('mission-guess', 'unsure');
-    await read(n === 1 ? '#space-figure' : '#settings', /J’ai regardé les deux dessins/);
+    await read(n === 1 ? '#space-figure' : '#settings', (es ? /He observado los dos dibujos/ : /J’ai regardé les deux dessins/));
     await visible('#space-figure');
     await visible('#wave-figure');
     await visible('#toggle', false);
@@ -140,7 +141,7 @@ async function play(browser, level) {
       await visible('#initial-color', false);
       await visible('#initial-distance', false);
       assert.match(await find('#fixed-initial-color').innerText(), /450/);
-      assert.match(await find('#fixed-initial-distance').innerText(), /4 milliards/);
+      assert.match(await find('#fixed-initial-distance').innerText(), (es ? /4 mil millones/ : /4 milliards/));
       await click('.prof-bubble.prof [data-term=losange]');
       assert.match(await find('#lexicon-losange dd').innerText(), /Un rombe/);
       await page.keyboard.press('Escape');
@@ -148,6 +149,7 @@ async function play(browser, level) {
       await page.reload();
       await visible('#space-figure');
       await visible('#prof-typing', false);
+      assert.equal(await find('html').getAttribute('lang'), es ? 'es' : 'fr');
       assert.equal(await find('.prof-bubble.prof').count(), count);
       assert.equal(await receipt.count(), 0);
       // The optional hint must survive reload without replaying the task.
@@ -162,8 +164,8 @@ async function play(browser, level) {
       if (hard) await receipt.click();
     } else {
       const intro = await find('.prof-bubble.prof').last().innerText();
-      assert.match(intro, /Couleur au départ/i);
-      assert.match(intro, /Distance au départ/i);
+      assert.match(intro, (es ? /Color inicial/i : /Couleur au départ/i));
+      assert.match(intro, (es ? /Distancia inicial/i : /Distance au départ/i));
       await changeSettings(580, 3);
       await changeSettings(450, 4);
       assert.ok(await find('input[name="mission-guess"][value="unsure"]').isChecked());
@@ -223,7 +225,7 @@ async function play(browser, level) {
   async function model(n) {
     if (n === 3) return watchFilm();
     await prepare(n);
-    await read('#toggle', /Lire/);
+    await read('#toggle', (es ? /Reproducir/ : /Lire/));
     assert.ok((await find('#second').boundingBox()).y < viewport.height, 'Crests below the launch screen');
     await click('#toggle');
     await arrive();
@@ -231,11 +233,11 @@ async function play(browser, level) {
     if (n === 2) {
       await measure(675, 3);
       if (hard) {
-        await read('#initial-distance', /autre distance/);
+        await read('#initial-distance', (es ? /otra distancia/ : /autre distance/));
         await visible('#settings.mission-completed', false);
         assert.ok(await find('#initial-color').isDisabled());
         await find('#initial-distance').selectOption('2');
-        await read('#toggle', /2 milliards/);
+        await read('#toggle', (es ? /2 mil millones/ : /2 milliards/));
         assert.ok((await find('#second').boundingBox()).y < viewport.height);
         await click('#toggle');
         await arrive();
@@ -259,14 +261,14 @@ async function play(browser, level) {
       await answerNext();
     }
     const nm = (await find('#reading').innerText()).match(/\d+/)[0];
-    assert.ok((await find('#mission-reading-reference').innerText()).includes('À l’arrivée · ' + nm + ' nm'));
+    assert.ok((await find('#mission-reading-reference').innerText()).includes((es ? 'Al llegar · ' : 'À l’arrivée · ') + nm + ' nm'));
     await find('#mission-nm').fill(nm);
     await answerNext();
     await choose('mission-proof', n === 1 ? 'stationary-gap' : 'visible');
     await click('#mission-check');
     await read('#mission-proof-card');
     await click('#mission-continue');
-    await read('#transfer-question', /Vérifier mon idée/);
+    await read('#transfer-question', (es ? /Comprobar mi idea/ : /Vérifier mon idée/));
     const piu = await find('.prof-bubble.prof').last().innerText();
     assert.ok(piu.includes(await find('#transfer-question').innerText()));
     if (n === 2) assert.match(piu, /610 nm.*1,5.*700 nm/);
@@ -279,13 +281,32 @@ async function play(browser, level) {
 
   try {
     await page.goto(url);
+    const changeLanguage = lang => click('#echo-language [lang=' + lang + ']');
+    if (es) await changeLanguage('es');
+    assert.equal(await find('#echo-brief [data-term=galaxie]').innerText(), es ? 'galaxia' : 'galaxie');
     await click('#echo-brief [data-term=galaxie]');
+    assert.match(await find('#term-title').innerText(), es ? /Una galaxia/ : /Une galaxie/);
+    assert.match(await find('#term-meaning').innerText(), /Una galàxia/);
     await page.keyboard.press('Escape');
+    await click('#intro-colour');
+    const hint = await find('#intro-retry').innerText();
+    await changeLanguage(es ? 'fr' : 'es');
+    assert.match(await find('#intro-retry').innerText(), es ? /bonne réponse/ : /respuesta no es correcta/);
+    await changeLanguage(es ? 'es' : 'fr');
+    assert.equal(await find('#intro-retry').innerText(), hint);
     await click('#intro-distance');
     await success();
     await choose('level', level);
     await click('#echo-start');
     await click('#plan-continue');
+    await receipt.waitFor();
+    const firstMessage = await find('.prof-bubble.unread').innerText();
+    await changeLanguage(es ? 'fr' : 'es');
+    assert.equal(await receipt.count(), 1);
+    await visible('#mission-context', false);
+    assert.match(await find('.prof-bubble.unread').innerText(), es ? /Le contexte/ : /aparecerá el contexto/);
+    await changeLanguage(es ? 'es' : 'fr');
+    assert.equal(await find('.prof-bubble.unread').innerText(), firstMessage);
     for (const n of [1, 2, 3]) await model(n);
     if (!hard) {
       await read('#echo-proof-first');
@@ -307,30 +328,30 @@ async function play(browser, level) {
     if (hard) await choose('hard-reason', 'no');
     await click('#echo-send');
     await success();
-    await read('#echo-oral-question', /voix haute/);
+    await read('#echo-oral-question', (es ? /voz alta/ : /voix haute/));
     for (const key of ['first', 'second', 'stop']) {
       await visible('#echo-oral-proof-' + key);
       assert.equal(await find('#echo-oral-proof-' + key).textContent(), await find('#echo-proof-' + key).textContent());
     }
     await click('[data-model="1"]');
     await success();
-    await read('#echo-notebook-title', /cahier/);
+    await read('#echo-notebook-title', (es ? /cuaderno/ : /cahier/));
     await click('#echo-notebook-drawings');
     await read('#echo-transfer', /600 nm/);
     assert.ok(await find('#echo-notebook-transfer').isDisabled());
     await click('#echo-new-range-near');
     await click('#echo-check-new-galaxy');
-    await read('#echo-notebook-transfer', /phrase/);
+    await read('#echo-notebook-transfer', (es ? /frase/ : /phrase/));
     await click('#echo-notebook-transfer');
-    await read('#echo-level-finish', /Mission terminée/);
+    await read('#echo-level-finish', (es ? /Misión cumplida/ : /Mission terminée/));
     await visible('#echo-next-level', !hard);
     await click('#echo-study-final');
-    await read('#step-title', /Modèle 1/);
+    await read('#step-title', (es ? /Modelo 1/ : /Modèle 1/));
     assert.equal(await find('.echo-route button:disabled').count(), 0);
     await click('#echo-study-bilan');
     await read('#echo-report-title');
     await click('[data-step="3"]');
-    await read('#step-title', /Modèle 3/);
+    await read('#step-title', (es ? /Modelo 3/ : /Modèle 3/));
     await visible('#echo-film', false);
     await visible('#flight-controls');
     assert.deepEqual(errors, []);

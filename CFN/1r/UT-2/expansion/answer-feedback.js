@@ -46,7 +46,7 @@
 
   // Keep only the hint in the saved game and in Piu’s chat.
   function hint(box) {
-    return (box.querySelector('.answer-hint') || box).textContent;
+    return window.echoSpanish.text(box.querySelector('.answer-hint') || box);
   }
 
   function wrong(box, text, choice, reveal = true) {
